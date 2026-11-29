@@ -11,7 +11,8 @@
     "bindings": [
       { "name": "ROOMS", "class_name": "ArenaRoom" },
       { "name": "LOBBY", "class_name": "ArenaLobby" }
-    ]
+    ],
+    "code_update_strategy": { "mode": "deferred", "max_delay": 1800 }
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["ArenaRoom", "ArenaLobby"] }
