@@ -388,7 +388,9 @@ Object.assign(R3,{
     this.scene.fog.color.copy(this.c1.set('#0c1428')).lerp(this.c2.set('#a8c4dc'),dk).lerp(this.c2.set('#e8b890'),du*.5);if(moody){this.sun.intensity*=lerp(.8,.5,dk);this.hemi.intensity*=lerp(.85,.55,dk);this.scene.fog.color.lerp(this.c1.set('#14161a'),lerp(.35,.74,dk));if(!inCave)this.plight.intensity+=dk*170}
     this.scene.fog.density=moody?.00017:.000085;if(CURSED)REG.atmo(this,L,dk,inCave);this.scene.background.copy(this.scene.fog.color);
     this.sun.position.set(this.tx-560,this.ly+1300,this.ty+420);this.sun.target.position.set(this.tx,this.ly,this.ty);
-    {const sr=Math.round(Math.min(1500,D/805*820*Math.max(1,W/H/1.78)*1.1+100)/50)*50,sc=this.sun.shadow.camera;if(sc.right!==sr){sc.left=sc.bottom=-sr;sc.right=sc.top=sr;sc.updateProjectionMatrix()}}   // shadow map hugs what the camera sees: sharper shadows
+    {const sc=this.sun.shadow.camera,k=this.shadowFit&&Math.round(D)+'|'+Math.round(W/H*100)+'|'+Math.round(el*100)+'|'+Math.round(yaw*100)+'|'+this.cam.fov;   // arena-perf.js: a box round the view
+      if(k){if(this._shK!==k){const f=this.shadowFit(this.tx,this.ly,this.ty);if(f){this._shK=k;sc.left=f[0];sc.right=f[1];sc.bottom=f[2];sc.top=f[3];sc.updateProjectionMatrix()}}}
+      else{const sr=Math.round(Math.min(1500,D/805*820*Math.max(1,W/H/1.78)*1.1+100)/50)*50;if(sc.right!==sr){sc.left=sc.bottom=-sr;sc.right=sc.top=sr;sc.updateProjectionMatrix()}}}   // shadow map hugs what the camera sees: sharper shadows
     this.staticGlow.material.uniforms.k.value=lerp(1.25,.45,dk);this.staticGlow.material.uniforms.scale.value=H*this.renderer.getPixelRatio()/2;
     const night=1-dk;this.winMat.emissiveIntensity=night*1.6+du*.6;this.lampMat.emissiveIntensity=.3+night*1.8;
     if(this.bloom)this.bloom.strength=lerp(.62,.22,dk);this.stepBoxes(dt);
