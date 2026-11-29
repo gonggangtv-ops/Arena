@@ -78,6 +78,23 @@ def exercise(browser, url, mobile, pictures, gate, password):
     tab.wait_for_selector('iframe')
     page=tab.locator('iframe').element_handle().content_frame()
     wait("window.ArenaEditor && state==='editor'")
+    def rotate_mouse(surface):
+        point=page.evaluate("""id=>{const el=document.getElementById(id);
+          for(let y=80;y<innerHeight-80;y+=24)for(let x=80;x<innerWidth-120;x+=24)
+            if(document.elementFromPoint(x,y)===el)return [x,y];
+          throw Error('No exposed camera surface')}""",surface)
+        yaw=int(page.locator('#viewYaw').input_value())
+        pitch=int(page.locator('#viewPitch').input_value())
+        tab.mouse.move(*point)
+        tab.mouse.down(button='right')
+        tab.mouse.move(point[0]+50,point[1]-12,steps=4)
+        tab.mouse.up(button='right')
+        assert int(page.locator('#viewYaw').input_value())==yaw+20
+        assert int(page.locator('#viewPitch').input_value())==pitch+3
+        if surface!='edStage':
+            tab.mouse.wheel(0,-100)
+            wait("$('viewDistance').value==='95'")
+    if not mobile:rotate_mouse('edStage')
     click('#edBossTrial')
     assert page.locator('#bossTrialPicker').is_visible()
     if mobile:
@@ -92,6 +109,7 @@ def exercise(browser, url, mobile, pictures, gate, password):
     click('#btForm [type=submit]')
     wait("state==='bossTrial'&&$('loading').classList.contains('hidden')")
     assert page.evaluate("units.length===1 && $('btResult').hidden")
+    if not mobile:rotate_mouse(page.evaluate('cv.id'))
     click('#btCamera')
     for selector,value in [('#viewYaw',90),('#viewPitch',45),('#viewDistance',85)]:
         page.locator(selector).evaluate("(el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))}",value)

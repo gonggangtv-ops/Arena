@@ -23,6 +23,32 @@ const ArenaBossTrial=window.ArenaBossTrial=(()=>{
     camera.distance=Number($('viewDistance').value)/100;
     window.ArenaEditor?.refreshView();
   }
+  // Keep mouse gestures and the camera dialog on the same camera settings.
+  for(const [surface,mode] of [[$('edStage'),'editor'],[cv,'bossTrial']]){
+    let drag=null;
+    surface.addEventListener('pointerdown',e=>{
+      if(state!==mode||e.pointerType!=='mouse'||e.button!==2||e.buttons!==2||view.open||picker.open)return;
+      e.preventDefault();
+      surface.setPointerCapture(e.pointerId);
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:+$('viewYaw').value,pitch:+$('viewPitch').value};
+    });
+    surface.addEventListener('pointermove',e=>{
+      if(!drag||drag.id!==e.pointerId||state!==mode||!(e.buttons&2))return;
+      const yaw=drag.yaw+(e.clientX-drag.x)*.4;
+      $('viewYaw').value=((yaw+180)%360+360)%360-180;
+      $('viewPitch').value=drag.pitch-(e.clientY-drag.y)*.25;
+      readView();
+    });
+    function endDrag(e){if(drag?.id===e.pointerId)drag=null}
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(event,endDrag);
+    surface.addEventListener('contextmenu',e=>{if(state===mode)e.preventDefault()});
+  }
+  cv.addEventListener('wheel',e=>{
+    if(state!=='bossTrial'||picker.open||view.open||!e.deltaY)return;
+    e.preventDefault();
+    $('viewDistance').value=+$('viewDistance').value+Math.sign(e.deltaY)*5;
+    readView();
+  },{passive:false});
   view.oninput=readView;
   $('viewReset').onclick=()=>{for(const el of view.querySelectorAll('input'))el.value=el.defaultValue;readView()};
   $('edCamera').onclick=$('btCamera').onclick=()=>{clearInput();view.showModal()};
@@ -273,7 +299,7 @@ const ArenaBossTrial=window.ArenaBossTrial=(()=>{
   stick.onpointermove=steer;
   stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===stickId)resetStick()};
   cv.addEventListener('pointerdown',e=>{
-    if(state!=='bossTrial'||!boss||finished||picker.open)return;
+    if(e.button!==0||state!=='bossTrial'||!boss||finished||picker.open)return;
     const p=view3D&&R3.ok?ArenaEditor.groundAt(e):screenToWorld(e.clientX,e.clientY);if(!p)return;
     if(free){ground={x:p.x,y:p.y,r:0,id:-1};hud.focus({preventScroll:true});return}
     let best=150;marked=null;
