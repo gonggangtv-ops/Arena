@@ -136,11 +136,12 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
     let L=o?[o]:window.AR_MP_SERVER!==undefined?[window.AR_MP_SERVER]:(/^https?:$/.test(location.protocol)?[location.origin]:[]).concat([MP_SERVER]);
     L=[...new Set(L.filter(Boolean).map(s=>String(s).replace(/\/+$/,'')))];
     const next=(i,n)=>{if(i>=L.length){if(!again)this.settle('');if((this.pn=(this.pn||0)+1)<=10)setTimeout(()=>{if(this.base==='')this.probe(true)},30000);return}
-      this.get(L[i]+'/mp/ping',8000,(j,slow)=>{if(j&&j.arena&&!j.down){if(!again||this.base==='')this.settle(L[i])}else if(slow&&n<2)next(i,n+1);else next(i+1,0)})};
+      this.get(L[i]+'/mp/ping',8000,(j,slow)=>{if(j&&j.arena&&!j.down){this.info=j;if(!again||this.base==='')this.settle(L[i])}else if(slow&&n<2)next(i,n+1);else next(i+1,0)})};
     next(0,0)},
   get(url,ms,cb){let ac=null,slow=false;try{ac=new AbortController()}catch(e){}const to=setTimeout(()=>{slow=true;try{ac&&ac.abort()}catch(e){}},ms);
     fetch(url,{cache:'no-store',signal:ac?ac.signal:undefined}).then(r=>r.ok?r.json():null).then(j=>{clearTimeout(to);cb(j,slow)},()=>{clearTimeout(to);cb(null,slow)})},
-  settle(b){this.base=b;const f=this.wait;this.wait=null;if(!window.MoonfallLoading||MoonfallLoading.isReady())syncMpButtons();if(f)f()},   // the loading screen re-enables the buttons itself
+  settle(b){this.base=b;const f=this.wait;this.wait=null;if(!window.MoonfallLoading||MoonfallLoading.isReady())syncMpButtons();if(f)f();
+    if(b&&this.info&&this.info.motd&&!f)setTimeout(()=>{if(state==='menu'&&!$('menuMsg').textContent)menuMsg('📢 '+this.info.motd,'#ffd27a')},0)},   // the back office's message of the day   // the loading screen re-enables the buttons itself
   // an online button pressed while the server check is still running continues once it is done
   hold(f){if(this.base!==null)return false;this.wait=f;menuMsg('กำลังเชื่อมต่อเซิร์ฟเวอร์…','#9fb6b8');return true},
   api(path,cb){const b=this.base;this.get(b+path+(path.indexOf('?')<0?'?':'&')+'ns='+encodeURIComponent(NET_PREFIX),12000,j=>{if(!j)this.recheck(b);cb(j)})},
@@ -148,10 +149,11 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
   recheck(b){this.get(b+'/mp/ping',8000,j=>{if(this.base===b&&!(j&&j.arena&&!j.down)){this.base='';syncMpButtons();setTimeout(()=>{if(this.base==='')this.probe(true)},30000)}})},
   list(cb){this.api('/mp/rooms',j=>cb(Array.isArray(j)?j:[],!!j))},
   // quick match is decided by the server: {join:code} enters a waiting lobby, {host:code} opens a new one
-  qm(skip,cb){this.api('/mp/qm?v='+encodeURIComponent(String(VER))+'&s='+skip.join(','),j=>cb(j&&(typeof j.join==='string'||typeof j.host==='string')?j:null))},
+  qm(skip,cb){this.api('/mp/qm?v='+encodeURIComponent(String(VER))+'&s='+skip.join(','),j=>cb(j&&(typeof j.join==='string'||typeof j.host==='string'||j.closed)?j:null))},
   host(code,h){this.reset();this.gone=false;this.role='h';this.code=code;this.key=cfId(20);this.h=h;this.connect()},
-  join(code,hello,h,quick){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cfId(12);this.hello=hello;this.h=h;this.qw=!!quick;this.connect()},
-  connect(){const p=this.role==='h'?'r=h&c='+this.code+'&k='+this.key+'&qm='+(net.qm?1:0):'r=c&c='+this.code+'&i='+this.cid+(this.qw?'&w=1&q=1':'')+(this.opened?'&re=1':'');
+  // srv: a quick-match room the server itself runs (it is the host; every player is a client)
+  join(code,hello,h,quick,srv){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cfId(12);this.hello=hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.connect()},
+  connect(){const p=this.role==='h'?'r=h&c='+this.code+'&k='+this.key+'&qm='+(net.qm?1:0):'r=c&c='+this.code+'&i='+this.cid+(this.srv?'&s=1&q=1':this.qw?'&w=1&q=1':'')+(this.opened?'&re=1':'');
     let ws;try{ws=new WebSocket(this.base.replace(/^http/,'ws')+'/mp/ws?ns='+encodeURIComponent(NET_PREFIX)+'&'+p)}catch(e){this.lost(0);return}
     this.ws=ws;ws.onmessage=e=>{if(this.ws===ws&&typeof e.data==='string')this.recv(e.data)};ws.onclose=e=>{if(this.ws===ws)this.lost(e.code)};ws.onerror=()=>{}},
   sendable(){const ws=this.ws;return this.up&&!!ws&&ws.readyState===1},
@@ -169,11 +171,13 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
       this.flush()}
     else if(d.t==='_l'){if(this.known.delete(d.c))this.h.leave(d.c)}
     else if(d.t==='_m'){if(this.h.merge)this.h.merge(d.c)}
+    else if(d.t==='_a')netNotice(d.m)
     else if(d.t==='_x')this.lost(d.c|0,true)},
   ctlC(d){if(d.t==='_ok'){const first=!this.opened;this.up=true;this.retry=0;this.lostAt=0;this.inp=null;this.back();
       if(first){this.opened=true;this.ws.send(JSON.stringify(this.hello));this.h.open()}
       const Q=this.outQ;this.outQ=[];for(const s of Q)this.ws.send(s)}
     else if(d.t==='_w'){if(this.opened&&!this.away){this.away=true;if(this.h.away)this.h.away()}}
+    else if(d.t==='_a')netNotice(d.m)
     else if(d.t==='_x')this.lost(d.c|0,true)},
   back(){if(this.away){this.away=false;if(this.h.back)this.h.back()}},
   // a dropped connection comes back with the same id; the room's own close codes (4000-4999) end it
@@ -189,7 +193,7 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
     if(role==='h'){if(!opened)h.error(code===4003?'unavailable-id':'network');else if(h.lost)h.lost()}
     else if(!opened)h.error(code===4004?'peer-unavailable':'network');else h.close()},
   reset(){clearTimeout(this.rt);this.rt=0;const ws=this.ws;this.ws=null;if(ws){ws.onmessage=ws.onclose=ws.onerror=null;try{ws.close(1000,'bye')}catch(e){}}
-    this.role='';this.up=false;this.opened=false;this.gone=true;this.away=false;this.h=null;this.hello=null;this.known=new Set();this.lines=[];this.ctl=[];this.snaps=new Map();
+    this.role='';this.srv=false;this.qw=false;this.up=false;this.opened=false;this.gone=true;this.away=false;this.h=null;this.hello=null;this.known=new Set();this.lines=[];this.ctl=[];this.snaps=new Map();
     this.retry=0;this.lostAt=0;this.ri='';this.riT=0;this.inp=null;this.outQ=[]},
   // host side: everything sent in one turn of the event loop leaves as one frame
   send(cid,m){const s=this.snaps.get(cid);if(s){this.snaps.delete(cid);this.lines.push(cid,JSON.stringify(s))}   // keeps this player's order
@@ -257,7 +261,8 @@ function quickMatch(tries,skip,note){
     setTimeout(()=>{if(net.qmTok===tok)quickMatch(tries+1,sk||skip,note)},250+Math.random()*700)};
   if(T.kind==='cf'){
     T.qm(skip,r=>{if(!live())return;if(!r){leaveNet();showMenu();menuMsg('เชื่อมต่อเซิร์ฟเวอร์จับคู่ไม่ได้ ตรวจอินเทอร์เน็ต');return}
-      if(r.join){qmJoinCf(r.join);return}
+      if(r.closed){leaveNet();showMenu();menuMsg(String(r.msg||'ปิดจับคู่ด่วนชั่วคราว').slice(0,120));return}   // switched off in the back office
+      if(r.join){qmJoinCf(r.join,r.srv);return}
       net.mode='host';net.code=r.host;T.host(r.host,hostHandlers(()=>{T.close();net.mode='search';again(skip.concat([r.host]))}))});
     return}
   if(T.kind==='peer'){
@@ -273,7 +278,7 @@ function quickMatch(tries,skip,note){
       net.mode='host';net.code=randCode();T.qm=true;T.host(net.code,hostHandlers(()=>{T.close();net.mode='search';again()}))})}
 function qmHello(){return{t:'hello',v:VER,name:myName(),look:chosenLook,qm:1}}
 function qmJoinPeer(T,c){net.mode='client';net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);T.adopt(c,qmHello(),clientHandlers('',fail))}
-function qmJoinCf(code){net.tr=CfT;net.mode='client';net.code=code;net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);CfT.join(code,qmHello(),clientHandlers(code,fail),true)}
+function qmJoinCf(code,srv){net.tr=CfT;net.mode='client';net.code=code;net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);CfT.join(code,qmHello(),clientHandlers(code,fail),true,srv)}
 function qmJoinRoom(code){net.mode='client';net.code=code;net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);RoomT.join(code,qmHello(),clientHandlers(code,fail))}
 function qmRequeue(note){note=note||'ห้องเต็มหรือเริ่มไปแล้ว — กำลังหาห้องใหม่…';leaveNet();net.qm=true;net.mode='search';showSearch(note);
   const tok=net.qmTok=(net.qmTok||0)+1;setTimeout(()=>{if(net.qmTok===tok&&net.mode==='search')quickMatch(0,[],note)},200+Math.random()*500)}
@@ -311,7 +316,7 @@ function hostDrop(cid){
   const u=units.find(u=>u.ctrl===cid);if(u&&state==='play'){u.ctrl=null;u.bot=true;u.ai.pref=u.wk||WK[0];u.name+=' (บอท)';emit({t:'f',s:`${p?p.name:'เพื่อน'} หลุดจากเกม`})}
   if(state==='lobby')pushLobby();else if(!$('end').classList.contains('hidden'))endButtons()}
 function pushLobby(){renderLobby();if(!net.tr)return;net.tr.setState(roomSt());advertise();
-  const m={t:'lobby',players:net.lobby.map(p=>({name:p.name,look:p.look,team:p.team|0})),code:net.code,qm:net.qm?1:0,qt:net.qm?qmLeft():0,name:net.rname,cfg:net.cfg,lock:net.pw?1:0};
+  const m={t:'lobby',players:net.lobby.map(p=>({name:p.name,look:p.look,team:p.team|0})),code:net.code,qm:net.qm?1:0,qt:net.qm?qmLeft():0,name:net.rname,cfg:net.cfg,lock:net.pw?1:0,srv:net.srv?1:0};
   for(const cid in net.cl){m.you=net.lobby.findIndex(p=>p.ctrl===cid);net.tr.send(cid,m)}}
 // ---- teams in the lobby: duo / squad rooms let players pick a team; bots fill the rest ----
 function nTeams(){const g=cfgGame(net.cfg,net.lobby.length);return Math.max(2,Math.round(normCfg(g).n/(net.cfg.ts||1)))}
@@ -350,6 +355,8 @@ function kickPlayer(cid){if(net.mode!=='host'||!net.cl[cid])return;const p=net.l
 // a short drop on the Cloudflare transport: the room waits while the connection comes back
 const NET_AWAY='การเชื่อมต่อหลุดชั่วคราว กำลังเชื่อมต่อใหม่…';
 function netAway(){if(state==='play')announce={txt:NET_AWAY,t:30};else if(state==='lobby')$('lobbyMsg').textContent=NET_AWAY}
+// an announcement from the back office, on whatever screen the player is on
+function netNotice(m){const s='📢 '+String(m||'').slice(0,200);if(state==='play')announce={txt:s,t:8};else if(state==='lobby')$('lobbyMsg').textContent=s;else menuMsg(s,'#ffd27a')}
 function netBack(){if(announce&&announce.txt===NET_AWAY)announce=null;if($('lobbyMsg').textContent===NET_AWAY)$('lobbyMsg').textContent=''}
 function clientHandlers(code,fail){return{open:()=>{clearTimeout(fail)},msg:clientOnData,away:netAway,back:netBack,
   close:()=>{clearTimeout(fail);netBack();if(net.mode!=='client')return;const qm=net.qm;
@@ -368,7 +375,7 @@ function joinRoom(code,pw){
 function clientOnData(d){if(!d||!d.t)return;
   switch(d.t){case 'lobby':net.jw=false;net.lobby=Array.isArray(d.players)?d.players:[];net.qm=!!d.qm;net.rname=cleanName(d.name);net.lock=!!d.lock;
       if(d.cfg&&typeof d.cfg==='object')net.cfg={max:clamp(d.cfg.max|0,2,MAX_HUMANS),fill:clamp(d.cfg.fill|0,0,TOTAL_HEROES),size:SIZE_F[d.cfg.size]||d.cfg.size==='A'?d.cfg.size:'A',ts:[1,2,4].indexOf(d.cfg.ts|0)>=0?d.cfg.ts|0:1};
-      net.lobby=net.lobby.map(p=>({name:cleanName(p&&p.name).slice(0,12)||'?',look:clamp(p&&p.look|0,0,LOOKS.length-1),team:clamp(p&&p.team|0,0,15)}));net.youI=d.you|0;if(d.qm)net.qmEnd=performance.now()+clamp(+d.qt||0,0,120)*1000;if(state!=='lobby'){showLobby();menuMsg('')}else renderLobby();break;
+      net.lobby=net.lobby.map(p=>({name:cleanName(p&&p.name).slice(0,12)||'?',look:clamp(p&&p.look|0,0,LOOKS.length-1),team:clamp(p&&p.team|0,0,15)}));net.youI=d.you|0;net.srvRoom=!!d.srv;if(d.qm)net.qmEnd=performance.now()+clamp(+d.qt||0,0,120)*1000;if(state!=='lobby'){showLobby();menuMsg('')}else renderLobby();break;
     case 'full':if(net.qm){qmRequeue();break}menuMsg('ห้องเต็มแล้ว');leaveNet();showMenu();break;
     case 'busy':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้กำลังเล่นอยู่ รอจบเกมก่อน');leaveNet();showMenu();break;
     case 'ver':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้ใช้เกมคนละเวอร์ชัน ให้ทุกคนอัปเดต');leaveNet();showMenu();break;
@@ -855,7 +862,7 @@ function renderLobby(){const host=net.mode==='host',search=net.mode==='search',q
   $('lobbyCode').textContent=qm?'⏱ '+qmLeft():net.code;
   $('lobbyTitle').translate=!(room&&net.rname);
   $('lobbyTitle').textContent=room?(net.lock?'🔒 ':'')+(net.rname||'ห้อง '+net.code):qm?'⚡ ดวลผู้เล่นจริง':'';
-  const plRow=(p,i)=>`<div class="pl"><span class="dot" style="background:${LOOKS[clamp(p.look|0,0,7)].c}"></span><span id="roomPlayer-${i}" translate="no">${escapeHtml(p.name)}</span>${i===0?' 👑':''}${host&&room&&i>0&&p.ctrl?`<button class="kick" data-k="${escapeHtml(p.ctrl)}" title="เชิญออก" aria-label="เชิญออก" aria-describedby="roomPlayer-${i}">✕</button>`:''}</div>`;
+  const plRow=(p,i)=>`<div class="pl"><span class="dot" style="background:${LOOKS[clamp(p.look|0,0,7)].c}"></span><span id="roomPlayer-${i}" translate="no">${escapeHtml(p.name)}</span>${i===0&&!net.srvRoom?' 👑':''}${host&&room&&i>0&&p.ctrl?`<button class="kick" data-k="${escapeHtml(p.ctrl)}" title="เชิญออก" aria-label="เชิญออก" aria-describedby="roomPlayer-${i}">✕</button>`:''}</div>`;
   const ts=room?(net.cfg.ts||1):1;const myI=host?0:(net.youI|0),myT=net.lobby[myI]?net.lobby[myI].team|0:-1;
   if(search)$('lobbyList').innerHTML='';
   else if(ts>1){const N=nTeams();let h='<div class="teams">';

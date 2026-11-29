@@ -1414,5 +1414,6 @@
   "หลุดจากเซิร์ฟเวอร์ — ผู้เล่นคนอื่นกลายเป็นบอท": "Lost the server. The other players are now bots",
   "หลุดจากเซิร์ฟเวอร์ห้อง ลองอีกครั้ง": "Lost the room server. Try again",
   "การเชื่อมต่อหลุดชั่วคราว กำลังเชื่อมต่อใหม่…": "Connection lost for a moment. Reconnecting…",
-  "เข้าห้องไม่สำเร็จ ลองอีกครั้ง": "Could not join. Try again"
+  "เข้าห้องไม่สำเร็จ ลองอีกครั้ง": "Could not join. Try again",
+  "ปิดจับคู่ด่วนชั่วคราว": "Quick match is closed for now"
 }

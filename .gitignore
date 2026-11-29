@@ -6,3 +6,4 @@ local.properties
 .idea/
 .wrangler/
 node_modules/
+.dev.vars

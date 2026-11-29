@@ -2,12 +2,13 @@
 
 Real browser contexts load the game from the Worker's own origin and play through it:
   · the pages pick the Cloudflare transport; ?mp= pointing nowhere (or off) falls back to PeerJS
-  · quick match: three players press ⚡ (two at the same moment) and land in one lobby with one host
-  · the match starts for everyone, snapshots reach the clients, client input and actions reach the host
-  · the server restarts mid-match: host and clients reconnect by themselves and the same match goes on
-  · the match ends on every screen; "play again" pairs the two clients in a new quick-match lobby
+  · quick match runs on the server: three players press ⚡ (two at the same moment), all join one server room as clients,
+    the server counts down and starts the match, snapshots reach everyone, a player's input moves their hero; another
+    game version is sent to a player-hosted lobby; a server restart sends the players of that match back to the menu
+  · a room made with a code is run by its creator's browser through the relay: the match starts, input and actions reach
+    the host, the server restarts mid-match and everyone reconnects into the same match, the match ends on every screen
   · a public room is listed, refuses a wrong password, takes the right one, kicks, and closes when its host leaves
-  · a quick-match lobby waiting alone is moved into a fuller one
+  · a player-hosted quick-match lobby waiting alone is told to move into an older one
 Run: WRANGLER=/path/to/wrangler python3 src/tests/smoke-arena-cloud.py   (default: wrangler on PATH, else npx wrangler@4)
 """
 from pathlib import Path
@@ -48,8 +49,8 @@ def get_json(url):
 class Server:
     """wrangler dev on a fixed port with persisted Durable Object storage, so it can be restarted in place."""
 
-    def __init__(self, state):
-        self.port, self.state, self.proc, self.n = free_port(), state, None, 0
+    def __init__(self, state, extra=()):
+        self.port, self.state, self.proc, self.n, self.extra = free_port(), state, None, 0, list(extra)
         self.base = f'http://127.0.0.1:{self.port}'
 
     def start(self):
@@ -58,7 +59,7 @@ class Server:
         log = open(self.state / f'wrangler-{self.n}.log', 'w')
         self.proc = subprocess.Popen(wrangler() + ['dev', '--local', '--ip', '127.0.0.1', '--port', str(self.port),
                                                    '--inspector-port', str(free_port()), '--persist-to', str(self.state / 'do'),
-                                                   '--show-interactive-dev-session=false'],
+                                                   '--show-interactive-dev-session=false'] + self.extra,
                                      cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         t0, deadline = time.time(), time.time() + 150
         while time.time() < deadline:
@@ -150,21 +151,55 @@ def main():
             picked = [p.evaluate('mpTransport()===CfT&&CfT.base===location.origin') for p in (A, B, C)]
             assert all(picked), picked
 
-            # --- quick match: one presses first, two press together ---
+            ns = A.evaluate('encodeURIComponent(NET_PREFIX)')
+
+            # --- quick match runs on the server: one presses first, two press together, all three are clients ---
             A.evaluate("$('qmBtn').click()")
-            wait(A, "net.mode==='host'&&net.qm&&CfT.opened&&net.lobby.length===1")
+            wait(A, "net.mode==='client'&&net.qm&&net.srvRoom&&!net.jw&&net.lobby.length===1")
             code = A.evaluate('net.code')
             B.evaluate("$('qmBtn').click()")
             C.evaluate("$('qmBtn').click()")
+            for p in (A, B, C):
+                wait(p, f"net.mode==='client'&&net.code==='{code}'&&!net.jw&&net.lobby.length===3")
+            lobby = sorted(A.evaluate("net.lobby.map(p=>p.name)"))
+            assert lobby == ['Alpha', 'Bravo', 'Charlie'], lobby
+            other = get_json(f'{srv.base}/mp/qm?ns={ns}&v=8')   # another game version: a player's browser hosts it
+            assert 'host' in other and 'srv' not in other, other
+            # the server counts down (30 s, +10 s for each join) and starts the match by itself
+            for p in (A, B, C):
+                wait(p, "state==='play'&&WD&&ME()", 120000)
+                p.evaluate('__game.skipDrop()')
+            for p in (A, B, C):
+                wait(p, 'net.lastN>10')
+            x0 = B.evaluate('ME().tx')
+            B.evaluate("window.localInput=()=>({mx:1,my:0,atk:false,am:false,blk:false})")
+            wait(B, f'ME().tx>{x0}+80', 120000)   # Bravo walks east once the server's landing phase is over
+            C.evaluate("window.localInput=()=>({mx:.4+Math.random()*.03,my:.2,atk:false,am:false,blk:false})")
+            count = "[window.__wsN||0,window.__wsB||0]"
+            c0, t1 = C.evaluate(count), time.time()
+            time.sleep(6)
+            c1, dt = C.evaluate(count), time.time() - t1
+            report['serverMatch'] = {'code': code, 'lobby': lobby, 'otherVersion': other, 'heroes': B.evaluate('units.filter(u=>u.hero).length'),
+                                     'snapshots': [p.evaluate('net.lastN') for p in (A, B, C)], 'walked': round(B.evaluate('ME().tx') - x0),
+                                     'clientMsgsPerSec': round((c1[0] - c0[0]) / dt, 1)}
+            # the server restarts: the match it ran is gone, so everyone is sent back to the menu
+            srv.stop()
+            report['serverMatch']['restart'] = srv.start()
+            for p in (A, B, C):
+                wait(p, "net.mode==='solo'&&$('menuMsg').textContent.includes('หลุดจากห้อง')", 60000)
+            for p in (A, B, C):
+                p.evaluate("net.qmTok=(net.qmTok||0)+1;leaveNet();net.qm=false;state='menu';showMenu()")
+
+            # --- a room made with a code: its creator's browser runs the match, the server relays ---
+            A.evaluate("()=>{$('rname').value='Relay room';$('rpw').value='';$('rpub').checked=false;hostRoom()}")
+            wait(A, "net.mode==='host'&&!net.qm&&CfT.opened")
+            code = A.evaluate('net.code')
+            B.evaluate(f"joinRoom('{code}','')")
+            C.evaluate(f"joinRoom('{code}','')")
             for p in (B, C):
                 wait(p, f"net.mode==='client'&&net.code==='{code}'&&!net.jw&&net.lobby.length===3")
             wait(A, 'net.lobby.length===3')
-            lobby = A.evaluate("net.lobby.map(p=>p.name)")
-            assert lobby[0] == 'Alpha' and sorted(lobby) == ['Alpha', 'Bravo', 'Charlie'], lobby
             cids = A.evaluate("Object.fromEntries(net.lobby.filter(p=>p.ctrl!=='host').map(p=>[p.name,p.ctrl]))")
-            report['quickMatch'] = {'code': code, 'lobby': lobby, 'clientSeesQm': B.evaluate('net.qm&&net.qmEnd>performance.now()')}
-
-            # --- the match starts everywhere; snapshots down, input and actions up ---
             A.evaluate('hostStartMatch()')
             for p in (A, B, C):
                 wait(p, "state==='play'&&WD&&ME()")
@@ -218,15 +253,6 @@ def main():
             wait(A, 'gameOver')
             report['end'] = {p: q.evaluate("$('endTitle').textContent") for p, q in (('Bravo', B), ('Charlie', C))}
 
-            # --- play again, both at the same moment with no lobby open: one opens it, the other may arrive first and waits ---
-            B.evaluate("$('againBtn').click()")
-            C.evaluate("$('againBtn').click()")
-            for p in (B, C):
-                wait(p, "(net.mode==='host'||net.mode==='client'&&!net.jw)&&net.qm&&CfT.opened&&net.lobby.length===2")
-            code2 = B.evaluate('net.code')
-            roles = sorted([B.evaluate('net.mode'), C.evaluate('net.mode')])
-            assert code2 != code and C.evaluate('net.code') == code2 and roles == ['client', 'host'], (code, code2, roles)
-            report['again'] = {'code': code2, 'roles': roles}
             for p in (A, B, C):
                 p.evaluate("net.qmTok=(net.qmTok||0)+1;leaveNet();net.qm=false;state='menu';showMenu()")
 
@@ -236,7 +262,6 @@ def main():
             room = A.evaluate('net.code')
             B.evaluate('showRooms()')
             wait(B, f"roomRows.some(r=>r.c==='{room}'&&r.lock&&r.name==='Cloud room'&&r.st==='lobby')", 30000)
-            ns = A.evaluate('encodeURIComponent(NET_PREFIX)')
             listed = get_json(f'{srv.base}/mp/rooms?ns={ns}')
             B.evaluate(f"joinRoom('{room}','nope')")
             wait(B, "net.mode==='solo'&&$('menuMsg').textContent.includes('รหัสผ่าน')")
@@ -255,27 +280,28 @@ def main():
             assert any(r['c'] == room for r in listed) and not any(r['c'] == room for r in gone), (listed, gone)
             report['room'] = {'code': room, 'listed': True, 'closedOnLeave': True}
 
-            # --- a lonely quick-match lobby moves into a fuller one ---
-            A.evaluate("$('qmBtn').click()")
-            wait(A, "net.mode==='host'&&net.qm&&CfT.opened")
-            lonely = A.evaluate('net.code')
-            merged = C.evaluate("""async (v)=>{
-              const ws=new WebSocket(CfT.base.replace(/^http/,'ws')+'/mp/ws?ns='+encodeURIComponent(NET_PREFIX)+'&r=h&c=FULL2&k=fullroomkey0001&qm=1');
-              const got=[];ws.onmessage=e=>got.push(String(e.data));
-              await new Promise(r=>ws.onopen=r);
-              ws.send(JSON.stringify({t:'_ri',qm:1,v:VER,n:3,max:32,st:'lobby'}));
+            # --- a player-hosted quick-match lobby waiting alone is moved into an older one ---
+            merged = C.evaluate("""async ()=>{
+              const open=(c,k)=>new Promise(r=>{const ws=new WebSocket(CfT.base.replace(/^http/,'ws')+'/mp/ws?ns='+encodeURIComponent(NET_PREFIX)+'&r=h&c='+c+'&k='+k+'&qm=1');
+                ws.got=[];ws.onmessage=e=>ws.got.push(String(e.data));ws.onopen=()=>r(ws)});
+              const old=await open('OLDQ1','oldroomkey00001'),lone=await open('NEWQ1','newroomkey00001');
+              old.send(JSON.stringify({t:'_ri',qm:1,v:VER,n:1,max:32,st:'lobby'}));
+              await new Promise(r=>setTimeout(r,300));
+              lone.send(JSON.stringify({t:'_ri',qm:1,v:VER,n:1,max:32,st:'lobby'}));
               const t0=performance.now();
-              while(performance.now()-t0<25000&&!got.some(m=>m.includes('"hello"')))await new Promise(r=>setTimeout(r,200));
-              const hello=got.find(m=>m.includes('"hello"'));ws.close(1000,'bye');return hello||got.join(' | ')}""")
-            assert '"hello"' in merged and '"qm":1' in merged and 'Alpha' in merged, merged
-            report['merge'] = {'from': lonely, 'into': 'FULL2'}
-            A.evaluate('leaveNet()')
+              while(performance.now()-t0<10000&&!lone.got.some(m=>m.includes('"_m"')))await new Promise(r=>setTimeout(r,100));
+              old.close(1000,'bye');lone.close(1000,'bye');return {lone:lone.got.join(' | '),old:old.got.join(' | ')}}""")
+            assert '"_m","c":"OLDQ1"' in merged['lone'] and '"_m"' not in merged['old'], merged
+            report['merge'] = 'NEWQ1 -> OLDQ1'
             browser.close()
     finally:
         srv.stop()
+        # anything the room game threw inside the server
+        logs = ''.join(f.read_text(errors='replace') for f in sorted(state.glob('wrangler-*.log')))
+        report['serverErrors'] = sorted({l.strip()[:160] for l in logs.splitlines() if 'room game' in l or 'room script' in l or 'match start' in l})
         shutil.rmtree(state, ignore_errors=True)
     bad = {k: v for k, v in errors.items() if v}
-    assert not bad, bad
+    assert not bad and not report['serverErrors'], (bad, report['serverErrors'])
     print(json.dumps(report, ensure_ascii=False, indent=1))
 
 

@@ -2,10 +2,14 @@
 //
 //   GET /mp/ping                    {arena:1, proto[, down]}    the game probes this before it picks the Cloudflare transport
 //   GET /mp/rooms?ns=               [room card…]                public rooms (ArenaLobby)
-//   GET /mp/qm?ns=&v=&s=            {join:code} | {host:code}   quick match: which lobby to enter, or which new lobby to open (ArenaLobby)
+//   GET /mp/qm?ns=&v=&s=            {join:code[,srv:1]} | {host:code}   quick match: the lobby to enter (srv: run by the server), or a new one to host
 //   GET /mp/ws?ns=&c=&r=h|c&…       WebSocket into one room     (ArenaRoom)
+//   /mp/admin/state|login|settings|announce|close   the back office (admin.html), with the ADMIN_PASSWORD secret (ArenaAdmin)
 //
-// The room creator's browser still simulates the match ("host" in c.js). An ArenaRoom is the room itself: it accepts every
+// Quick match runs on the server: when the player's game version is the one built into src/server/gen/arena-game.js, the
+// ArenaRoom runs the match itself (the same host code as a browser, driven 30 times a second) and every player is a client.
+// Rooms made with a code, and quick match for any other version, are still simulated by the creator's browser ("host" in
+// c.js); then the ArenaRoom relays. In both cases an ArenaRoom is the room itself: it accepts every
 // player's WebSocket, relays host <-> client messages, keeps the room through short drops and server restarts (players
 // reconnect with the same id), and reports the room card to the lobby. ArenaLobby keeps the public list and pairs
 // quick-match players, so two people pressing the button at once always land in the same lobby.
@@ -22,6 +26,7 @@
 // Close codes the game reads: 4000 room closed · 4001 removed by the host · 4003 code taken · 4004 no such room ·
 // 4005 replaced by a newer connection · 4008 room full · 4029 too many messages · 4400 bad request.
 import { DurableObject } from 'cloudflare:workers';
+import { createGame, GAME_VER } from './gen/arena-game.js';
 
 const PROTO = 1;
 const NS_RE = /^[a-z0-9-]{1,32}$/, CODE_RE = /^[A-Z0-9]{5}$/, CID_RE = /^[a-z0-9]{6,16}$/, KEY_RE = /^[a-z0-9]{12,32}$/;
@@ -47,25 +52,65 @@ function code5() {
 // the card a host may publish; quick-match lobbies only need what matchmaking reads
 function card(d, code) {
   const qm = d.qm ? 1 : 0;
-  const c = { c: code, qm, pub: d.pub ? 1 : 0, v: typeof d.v === 'number' ? d.v : str(d.v, 40), n: int(d.n, 0, 64), max: int(d.max, 2, 64),
+  const c = { c: code, qm, srv: d.srv ? 1 : 0, pub: d.pub ? 1 : 0, v: typeof d.v === 'number' ? d.v : str(d.v, 40), n: int(d.n, 0, 64), max: int(d.max, 2, 64),
     st: ['lobby', 'play', 'full'].includes(d.st) ? d.st : 'lobby' };
   if (!qm) Object.assign(c, { name: str(d.name, 24), host: str(d.host, 16), lock: d.lock ? 1 : 0, fill: int(d.fill, 0, 64),
     size: ['A', 'S', 'M', 'L'].includes(d.size) ? d.size : 'A', ts: [1, 2, 4].includes(d.ts | 0) ? d.ts | 0 : 1 });
   return c;
 }
 
+// settings from ArenaAdmin, kept a short while in this isolate so quick match does not ask on every press
+let cfgCache = { v: null, t: 0 };
+async function settings(env) {
+  if (cfgCache.v && Date.now() - cfgCache.t < 15000) return cfgCache.v;
+  cfgCache = { v: await env.ADMIN.get(env.ADMIN.idFromName('admin')).cfg(), t: Date.now() };
+  return cfgCache.v;
+}
+
+// admin requests carry the ADMIN_PASSWORD secret as a bearer token; repeated wrong tries from one address are refused
+async function sameText(a, b) {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
+  return crypto.subtle.timingSafeEqual(x, y);
+}
+async function adminApi(req, env, p) {
+  const nojson = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  if (!env.ADMIN_PASSWORD) return nojson({ err: 'ยังไม่ได้ตั้งรหัสผ่านแอดมิน (secret ADMIN_PASSWORD)' }, 503);
+  const A = env.ADMIN.get(env.ADMIN.idFromName('admin')), ip = req.headers.get('CF-Connecting-IP') || 'local';
+  if (await A.blocked(ip)) return nojson({ err: 'ลองรหัสผิดหลายครั้ง รอ 15 นาที' }, 429);
+  const got = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!got || !(await sameText(got, env.ADMIN_PASSWORD))) { await A.failed(ip); return nojson({ err: 'รหัสผ่านไม่ถูกต้อง' }, 401) }
+  let body = {};
+  if (req.method === 'POST') { try { body = await req.json() } catch (e) { return nojson({ err: 'bad body' }, 400) } }
+  else if (req.method !== 'GET') return nojson({ err: 'method' }, 405);
+  if (p === '/mp/admin/state') return nojson(await A.state());
+  if (req.method !== 'POST') return nojson({ err: 'method' }, 405);
+  if (p === '/mp/admin/login') return nojson({ ok: 1 });
+  if (p === '/mp/admin/settings') { const r = await A.setCfg(body); cfgCache = { v: null, t: 0 }; return nojson(r) }
+  if (p === '/mp/admin/announce') return nojson(await A.announce(str(body.text, 200).trim()));
+  if (p === '/mp/admin/close') {
+    if (!NS_RE.test(body.ns || '') || !CODE_RE.test(body.c || '')) return nojson({ err: 'room' }, 400);
+    await env.ROOMS.get(env.ROOMS.idFromName(body.ns + body.c)).adminClose();
+    return nojson({ ok: 1 });
+  }
+  return nojson({ err: 'not found' }, 404);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname;
     if (!p.startsWith('/mp/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
+    if (p.startsWith('/mp/admin/')) return adminApi(req, env, p);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '86400' } });
     if (req.method !== 'GET') return json({ err: 'method' }, 405);
     const q = url.searchParams, ns = q.get('ns') || '';
     if (p === '/mp/ping') {
-      // the rooms need Durable Objects; when they cannot run (the daily free quota is used up) the game falls back to PeerJS
-      let down = 0;
-      try { await env.LOBBY.get(env.LOBBY.idFromName('health')).ok() } catch (e) { down = 1 }
-      return json(down ? { arena: 1, proto: PROTO, down } : { arena: 1, proto: PROTO });
+      // the rooms need Durable Objects; when they cannot run (the daily free quota is used up) the game falls back to PeerJS.
+      // The answer also carries the admin's message of the day.
+      let cfg = null;
+      try { cfg = await settings(env) } catch (e) {}
+      if (!cfg) return json({ arena: 1, proto: PROTO, down: 1 });
+      return json(Object.assign({ arena: 1, proto: PROTO }, cfg.motd ? { motd: cfg.motd } : {}, cfg.qm ? {} : { qmOff: 1 }));
     }
     if (!NS_RE.test(ns)) return json({ err: 'ns' }, 400);
     if (p === '/mp/ws') {
@@ -79,8 +124,10 @@ export default {
     if (p === '/mp/qm') {
       const v = str(q.get('v'), 40);
       if (!v) return json({ err: 'v' }, 400);
+      const cfg = await settings(env);
+      if (!cfg.qm) return json({ closed: 1, msg: cfg.qmMsg || 'ปิดจับคู่ด่วนชั่วคราว' });
       const skip = String(q.get('s') || '').split(',').filter(s => CODE_RE.test(s)).slice(0, 16);
-      return json(await lobby.quick(v, skip));
+      return json(await lobby.quick(v, skip, cfg.srv ? 1 : 0));
     }
     return json({ err: 'not found' }, 404);
   }
@@ -98,6 +145,8 @@ export class ArenaRoom extends DurableObject {
     this.hbuf = new Map();       // id -> [messages]: client messages while the host reconnects
     this.idleT = 0; this.freeAt = 0;
     this.ended = false;          // this room closed; a late quick-match seeker or reconnect is turned away at once
+    this.names = new Map();      // client id -> name from its hello, for the back office
+    this.joins = 0; this.st = 'lobby'; this.pub = 0; this.hostName = ''; this.censusT = 0;
     this.rl = new WeakMap();
     // after hibernation the sockets are still here; rebuild the room from their attachments
     for (const ws of ctx.getWebSockets()) {
@@ -128,6 +177,7 @@ export class ArenaRoom extends DurableObject {
     if (r === 'h') {
       const key = q.get('k') || '';
       if (!KEY_RE.test(key)) return this.refuse(4400, 'bad');
+      if (this.game) return this.refuse(4003, 'taken');
       if (this.host && (att(this.host) || {}).k !== key) return this.refuse(4003, 'taken');
       const st = await this.ctx.storage.get('host');
       if (st && st.k !== key) {
@@ -150,6 +200,7 @@ export class ArenaRoom extends DurableObject {
       ws.serializeAttachment({ r: 'h', ns, code, qm: this.meta.qm, k: key });
       this.host = ws;
       clearTimeout(this.idleT); this.idleT = 0;
+      this.touch();
       send(ws, JSON.stringify({ t: '_ok', r: 'h', p: PROTO, cl: [...this.cl.keys()].filter(i => !this.waiting.has(i)) }));
       for (const [cid, L] of this.hbuf) if (this.cl.has(cid)) for (const m of L) send(ws, cid + '\n' + m);
       this.hbuf.clear();
@@ -168,18 +219,26 @@ export class ArenaRoom extends DurableObject {
       const cid = q.get('i') || '';
       if (!CID_RE.test(cid)) return this.refuse(4400, 'bad');
       const wait = q.get('w') === '1' || q.get('re') === '1', quick = q.get('q') === '1';
-      if (!this.host && ((!wait && !this.idleT) || this.ended)) return this.refuse(4004, 'none');
+      // a quick-match room the server runs: the first player opens it; a reconnect to a room that is gone is turned away
+      if (q.get('s') === '1' && !this.host && !this.game) {
+        if (q.get('re') === '1' || this.ended || !quick) return this.refuse(4004, 'none');
+        let cfg = null;
+        try { cfg = await this.admin().cfg() } catch (e) {}
+        if (!this.game && !this.host) this.startGame(cfg && cfg.wait);
+      }
+      if (!this.host && !this.game && ((!wait && !this.idleT) || this.ended)) return this.refuse(4004, 'none');
       if (this.host && quick && !this.meta.qm) return this.refuse(4004, 'none');
       const old = this.cl.get(cid);
       if (old) { this.cl.delete(cid); this.waiting.delete(cid); shut(old, 4005, 'replaced') }
       if (this.cl.size >= CL_MAX) return this.refuse(4008, 'full');
       const pair = new WebSocketPair(), ws = pair[1];
       this.ctx.acceptWebSocket(ws, ['c']);
-      const live = !!this.host;
+      const live = !!(this.host || this.game);
       ws.serializeAttachment({ r: 'c', ns, code, i: cid, w: live ? 0 : 1, q: quick ? 1 : 0 });
       this.cl.set(cid, ws);
       if (live) this.attach(cid, ws);
       else { this.waiting.add(cid); send(ws, AWAY_C); if (!this.idleT) this.armIdle() }
+      this.touch();
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     return this.refuse(4400, 'bad');
@@ -233,6 +292,8 @@ export class ArenaRoom extends DurableObject {
       if (ws !== this.host) return;
       if (!this.allow(ws, 900, 300)) { shut(ws, 4029, 'rate'); return }
       if (msg.charCodeAt(0) === 123) return this.control(msg);
+      const st = msg.indexOf('\n{"t":"start"') >= 0 ? 'play' : msg.indexOf('\n{"t":"lobby"') >= 0 ? 'lobby' : '';
+      if (st && st !== this.st) { this.st = st; this.touch() }
       for (let i = 0, n = msg.length; i < n;) {
         const j = msg.indexOf('\n', i);
         if (j < 0) break;
@@ -252,6 +313,8 @@ export class ArenaRoom extends DurableObject {
       return;
     }
     if (msg.length > 8192) return;
+    if (!this.names.has(a.i) && msg.startsWith('{"t":"hello"')) this.hello(a.i, msg);
+    if (this.game) return this.toGame(ws, a.i, msg);
     if (this.host) send(this.host, a.i + '\n' + msg);
     else if (!msg.startsWith('{"t":"i"')) {   // movement input goes stale; everything else waits for the host
       let L = this.hbuf.get(a.i);
@@ -268,7 +331,11 @@ export class ArenaRoom extends DurableObject {
       const cid = String(d.c || ''), c = this.cl.get(cid), gone = d.r === 'gone';
       this.forget(cid);
       if (c) { this.cl.delete(cid); this.waiting.delete(cid); shut(c, gone ? 4004 : 4001, gone ? 'gone' : 'kick') }
-    } else if (d.t === '_ri') return this.report(d);
+    } else if (d.t === '_ri') {
+      const pub = d.pub ? 1 : 0, nm = str(d.host, 16);
+      if (pub !== this.pub || nm !== this.hostName) { this.pub = pub; this.hostName = nm; this.touch() }
+      return this.report(d);
+    }
   }
 
   async report(d) {
@@ -287,21 +354,83 @@ export class ArenaRoom extends DurableObject {
     if (a.r === 'h') {
       if (this.host !== ws) return;
       this.host = null;
+      this.touch();
       if (code === 1000 || code === 1001) return this.endRoom(4000, 'host-left');
       for (const [id, c] of this.cl) if (!this.waiting.has(id)) send(c, AWAY_C);   // the host's connection dropped: keep the room a while
       this.armIdle();
       return;
     }
     if (this.cl.get(a.i) !== ws) return;
-    this.cl.delete(a.i); this.waiting.delete(a.i);
+    this.cl.delete(a.i); this.waiting.delete(a.i); this.names.delete(a.i); this.touch();
     if (code === 1000 || code === 1001) {         // left on purpose; any other close may come back with the same id
       this.forget(a.i);
-      if (this.host && !a.w) send(this.host, JSON.stringify({ t: '_l', c: a.i }));
+      if (this.game) this.run(() => this.game.leave(a.i));
+      else if (this.host && !a.w) send(this.host, JSON.stringify({ t: '_l', c: a.i }));
     }
+  }
+
+  // ---- a quick-match room the server itself runs (src/server/gen/arena-game.js is the same game as index.html) ----
+  startGame(wait) {
+    const tr = { kind: 'cf', budget: 1e9, rate: 15, up: true,
+      send: (cid, m) => this.toClient(cid, JSON.stringify(m)),
+      snap: (cid, s) => this.toClient(cid, JSON.stringify(s)),
+      kick: cid => { this.forget(cid); const c = this.cl.get(cid); if (c) { this.cl.delete(cid); this.waiting.delete(cid); shut(c, 4001, 'kick') } },
+      setState: () => this.gameCard(), card: () => this.gameCard(), close() {} };
+    this.meta.qm = 1; this.ended = false; this.errs = 0; this.cardK = ''; this.cardT = 0; this.emptyAt = 0; this.overAt = 0;
+    this.game = createGame();
+    this.game.open(this.meta.code, tr, { wait: int(wait || 30, 10, 120) });
+    this.last = Date.now();
+    this.loop = setInterval(() => this.step(), 33);
+  }
+
+  // a game call that throws loses only itself; a room that keeps throwing is closed
+  run(f) {
+    try { return f() } catch (e) {
+      if (this.errs++ < 5) console.error('room game', e && e.stack || e);
+      if (this.errs > 200) this.endRoom(4000, 'error').catch(() => {});
+    }
+  }
+
+  toClient(cid, s) { const c = this.cl.get(cid); if (c && !this.waiting.has(cid)) send(c, s); else this.keep(cid, s) }
+
+  toGame(ws, cid, msg) {
+    let d;
+    try { d = JSON.parse(msg) } catch (e) { return }
+    if (!d || typeof d.t !== 'string') return;
+    const g = this.game;
+    if (g.knows(cid)) this.run(() => g.msg(cid, d));
+    else if (d.t === 'hello') this.run(() => g.join(cid, d));
+    else { this.forget(cid); this.cl.delete(cid); shut(ws, 4004, 'gone') }   // dropped while away
+  }
+
+  // d.js's frame loop for a host, 30 times a second; the room closes when everyone has left or a while after the match ends
+  step() {
+    const g = this.game;
+    if (!g) return;
+    const now = Date.now(), dt = Math.min(.05, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.run(() => g.tick(dt));
+    const st = g.over ? 'over' : g.state;
+    if (st !== this.st) { this.st = st; this.touch() }
+    if (!this.cl.size) { if (!this.emptyAt) this.emptyAt = now; if (now - this.emptyAt > 15000) return this.endRoom(4000, 'empty').catch(() => {}) }
+    else this.emptyAt = 0;
+    if (g.over) { if (!this.overAt) this.overAt = now; if (now - this.overAt > 90000) return this.endRoom(4000, 'over').catch(() => {}) }
+  }
+
+  gameCard() {
+    const g = this.game;
+    if (!g) return;
+    const c = this.run(() => g.card());
+    if (!c) return;
+    const k = JSON.stringify(c), now = Date.now();
+    if (k === this.cardK && now - this.cardT < 10000) return;
+    this.cardK = k; this.cardT = now;
+    this.report(c).catch(() => {});
   }
 
   async endRoom(code, why) {
     clearTimeout(this.idleT); this.idleT = 0; this.ended = true;
+    if (this.game) { clearInterval(this.loop); this.loop = 0; const g = this.game; this.game = null; try { g.dispose() } catch (e) {} }
     const host = this.host;
     this.host = null;
     if (host) shut(host, code, why);
@@ -309,7 +438,44 @@ export class ArenaRoom extends DurableObject {
     this.cl.clear(); this.waiting.clear(); this.buf.clear(); this.bufN = 0; this.hbuf.clear();
     try { await this.ctx.storage.delete('host') } catch (e) {}
     if (this.meta) try { await this.lobby().drop(this.meta.code) } catch (e) {}
+    clearTimeout(this.censusT); this.censusT = 0; this.names.clear();
+    if (this.meta) try { await this.admin().drop(this.meta.ns, this.meta.code) } catch (e) {}
   }
+
+  // ---- back office ----
+  admin() { return this.env.ADMIN.get(this.env.ADMIN.idFromName('admin')) }
+
+  hello(cid, msg) {
+    let d = null;
+    try { d = JSON.parse(msg) } catch (e) {}
+    this.names.set(cid, str(d && d.name, 12) || '?'); this.joins++; this.touch();
+  }
+
+  // the room's report to the back office, at most every 2 s
+  touch() {
+    if (this.censusT || !this.meta) return;
+    this.censusT = setTimeout(() => {
+      this.censusT = 0;
+      if (this.ended && !this.host && !this.game) return;
+      const g = this.game, attached = [...this.cl.keys()].filter(i => !this.waiting.has(i));
+      const names = g ? (this.run(() => g.names()) || []) : (this.host ? [this.hostName || 'โฮสต์'] : []).concat(attached.map(i => this.names.get(i) || '?'));
+      const c = { ns: this.meta.ns, c: this.meta.code, kind: g ? 'srv' : 'relay', qm: this.meta.qm ? 1 : 0, pub: this.pub, st: this.st,
+        n: g ? attached.length : (this.host ? 1 : 0) + attached.length, names: names.slice(0, 32), joins: this.joins };
+      this.joins = 0;
+      this.admin().census(c).catch(() => {});
+    }, 2000);
+  }
+
+  // a message from the back office on the screen of everyone in this room
+  announce(text) {
+    const m = JSON.stringify({ t: '_a', m: str(text, 200) });
+    let n = 0;
+    if (this.host) { send(this.host, m); n++ }
+    for (const [cid, c] of this.cl) if (!this.waiting.has(cid)) { send(c, m); n++ }
+    return n;
+  }
+
+  async adminClose() { await this.endRoom(4000, 'admin') }
 }
 
 export class ArenaLobby extends DurableObject {
@@ -339,11 +505,11 @@ export class ArenaLobby extends DurableObject {
 
   hold(c, now) { const L = this.held.get(c) || []; L.push(now); this.held.set(c, L) }
 
-  // the quick-match lobby a seeker should enter: the fullest one with room, then the oldest
-  pick(v, skip, self, now) {
+  // the quick-match lobby a seeker should enter: the fullest one with room, then the oldest. srv: rooms the server runs
+  pick(v, skip, self, now, srv = 0) {
     let best = null;
     for (const r of this.rooms.values()) {
-      if (!r.qm || r === self || String(r.v) !== String(v) || skip.includes(r.c)) continue;
+      if (!r.qm || r === self || String(r.v) !== String(v) || skip.includes(r.c) || (r.srv ? 1 : 0) !== srv) continue;
       if (r.st !== 'lobby' && (self || r.st !== 'wait')) continue;
       if (self && r.n < 1) continue;
       if (r.n + this.holds(r.c, now) >= r.max) continue;
@@ -361,7 +527,7 @@ export class ArenaLobby extends DurableObject {
     const k = JSON.stringify(c);
     if (!o || o.k !== k) { r.k = k; await this.ctx.storage.put(c.c, r) } else r.k = k;
     // a lonely quick-match lobby joins a fuller or older one instead of waiting alone
-    if (r.qm && r.st === 'lobby' && r.n === 1) {
+    if (r.qm && !r.srv && r.st === 'lobby' && r.n === 1) {
       const t = this.pick(r.v, [r.c], r, now);
       if (t && (t.n > 1 || t.born < r.born)) { this.hold(t.c, now); return { merge: t.c } }
     }
@@ -383,16 +549,99 @@ export class ArenaLobby extends DurableObject {
     return L.slice(0, 60);
   }
 
-  ok() { return 1 }
-
-  quick(v, skip) {
-    const now = Date.now();
+  // a seeker with the server's own game version plays in a room the server runs; any other version has a player host it
+  quick(v, skip, allowSrv = 1) {
+    const now = Date.now(), srv = allowSrv && String(v) === String(GAME_VER) ? 1 : 0;
     this.sweep(now);
-    const t = this.pick(v, skip, null, now);
-    if (t) { this.hold(t.c, now); return { join: t.c } }
+    const t = this.pick(v, skip, null, now, srv);
+    if (t) { this.hold(t.c, now); return srv ? { join: t.c, srv } : { join: t.c } }
     let c;
     do c = code5(); while (this.rooms.has(c) || skip.includes(c));
-    this.rooms.set(c, { c, qm: 1, v, n: 0, max: 32, st: 'wait', t: now, born: now });
-    return { host: c };
+    this.rooms.set(c, { c, qm: 1, srv, v, n: 0, max: 32, st: 'wait', t: now, born: now });
+    if (srv) this.hold(c, now);
+    return srv ? { join: c, srv } : { host: c };
+  }
+}
+
+// The back office: live census of every room, daily numbers, settings, announcements, failed-login counting.
+// One instance ('admin'). Room reports live in memory (rooms send them again on every change); settings and the daily
+// numbers are saved.
+const DEFAULT_CFG = { qm: 1, srv: 1, wait: 30, motd: '', qmMsg: '' };
+const dayKey = t => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);   // Thai calendar day
+export class ArenaAdmin extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.rooms = new Map();      // ns+code -> census
+    this.fails = new Map();      // address -> [times]
+    this.days = new Map();       // 'YYYY-MM-DD' -> {rooms, matches, joins, peak}
+    this.dirty = new Set(); this.flushT = 0;
+    ctx.blockConcurrencyWhile(async () => {
+      this.conf = Object.assign({}, DEFAULT_CFG, (await ctx.storage.get('cfg')) || {});
+      for (const [k, v] of await ctx.storage.list({ prefix: 'day:' })) this.days.set(k.slice(4), v);
+    });
+  }
+
+  cfg() { return this.conf }
+
+  async setCfg(b) {
+    const c = this.conf, n = Object.assign({}, c);
+    if ('qm' in b) n.qm = b.qm ? 1 : 0;
+    if ('srv' in b) n.srv = b.srv ? 1 : 0;
+    if ('wait' in b) n.wait = int(b.wait, 10, 120);
+    if ('motd' in b) n.motd = str(b.motd, 200).trim();
+    if ('qmMsg' in b) n.qmMsg = str(b.qmMsg, 120).trim();
+    this.conf = n;
+    await this.ctx.storage.put('cfg', n);
+    return { ok: 1, cfg: n };
+  }
+
+  blocked(ip) { const now = Date.now(), L = (this.fails.get(ip) || []).filter(t => now - t < 900000); this.fails.set(ip, L); return L.length >= 10 }
+  failed(ip) { const L = this.fails.get(ip) || []; L.push(Date.now()); this.fails.set(ip, L.slice(-20)) }
+
+  day(now) {
+    const k = dayKey(now);
+    if (!this.days.has(k)) this.days.set(k, { rooms: 0, matches: 0, joins: 0, peak: 0 });
+    this.dirty.add(k);
+    if (!this.flushT) this.flushT = setTimeout(() => this.flush(), 10000);
+    return this.days.get(k);
+  }
+  async flush() {
+    this.flushT = 0;
+    const put = {};
+    for (const k of this.dirty) put['day:' + k] = this.days.get(k);
+    this.dirty.clear();
+    if (Object.keys(put).length) await this.ctx.storage.put(put);
+    const keep = [...this.days.keys()].sort().slice(-60);    // two months of history
+    for (const k of [...this.days.keys()]) if (!keep.includes(k)) { this.days.delete(k); this.ctx.storage.delete('day:' + k).catch(() => {}) }
+  }
+
+  online() { let n = 0; for (const r of this.rooms.values()) n += r.n; return n }
+
+  // a room's report: who is in it and what it is doing; joins counts players who entered since its last report
+  census(c) {
+    const now = Date.now(), k = c.ns + c.c, o = this.rooms.get(k), d = this.day(now);
+    if (!o) d.rooms++;
+    if (c.st === 'play' && (!o || o.st !== 'play')) d.matches++;
+    d.joins += Math.max(0, c.joins | 0);
+    this.rooms.set(k, Object.assign({ since: o ? o.since : now }, c, { t: now }));
+    d.peak = Math.max(d.peak, this.online());
+  }
+  drop(ns, code) { this.rooms.delete(ns + code) }
+
+  state() {
+    const now = Date.now();
+    for (const [k, r] of this.rooms) if (now - r.t > 7200000) this.rooms.delete(k);   // a room that went silent for two hours
+    const days = [...this.days.entries()].sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 14).map(([day, v]) => Object.assign({ day }, v));
+    return { now, online: this.online(), rooms: [...this.rooms.values()].sort((a, b) => b.n - a.n || a.since - b.since), days, cfg: this.conf };
+  }
+
+  // a message on the screen of every player in a room right now
+  async announce(text) {
+    if (!text) return { err: 'ข้อความว่าง' };
+    let sent = 0;
+    await Promise.all([...this.rooms.values()].map(async r => {
+      try { sent += await this.env.ROOMS.get(this.env.ROOMS.idFromName(r.ns + r.c)).announce(text) } catch (e) {}
+    }));
+    return { ok: 1, players: sent };
   }
 }
