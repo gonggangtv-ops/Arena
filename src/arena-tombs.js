@@ -95,17 +95,18 @@ void main(){mat4 M=modelMatrix*instanceMatrix;vec3 s2=max(vec3(dot(M[0].xyz,M[0]
       fragmentShader:`uniform float uT;uniform vec3 uC;varying vec3 vN,vV;varying float vY;
 void main(){float f=1.-abs(dot(normalize(vN),normalize(vV)));float k=.85+.15*sin(uT*2.3);
  gl_FragColor=vec4(uC*(pow(f,2.2)*1.1+.07)*k*(.7+.45*clamp(vY,0.,1.)),1.);}`});m.userData.ownMat=1;return m};
-  P.tombLit=function(i,on){const S=this.tombShell;if(!S)return;for(const im of S.ims){const a=im.instanceMatrix.array;
-      if(on)for(let k=0;k<16;k++)a[i*16+k]=S.base[S.ims.indexOf(im)][i*16+k];else for(let k=0;k<16;k++)a[i*16+k]=0;im.instanceMatrix.needsUpdate=true}};
+  P.tombLit=function(i,on){const S=this.tombShell;if(!S||!S.per[i])return;for(const im of S.per[i])im.visible=!!on};
   P.buildDead=function(){this.tombGlow=null;this.tombShell=null;const B=WD.bones||[],TB=WD.tombs||[];
     if(B.length&&loaded('bone-heap')){const s=A().get('bone-heap').inspection.size,parts=this.celestialAsset('bone-heap');
       if(parts)for(const p of parts)this.instC(p.geo,p.mat,B,(q,add)=>{const w=104*q.s,k=w/s[0];add(q.x,this.gY(q.x,q.y)-3,q.y,w,s[1]*k,s[2]*k,0,q.a,0,null)},true,null,2600)}
     if(TB.length&&loaded('knight-tomb')){const s=A().get('knight-tomb').inspection.size,parts=this.celestialAsset('knight-tomb'),L=118,k=L/s[2];
       if(parts){for(const p of parts)this.instC(p.geo,p.mat,TB,(q,add)=>{add(q.x,this.gY(q.x,q.y)-2,q.y,s[0]*k,s[1]*k,L,0,q.a,0,null)},true,null,2600);
-        // the spirit-light shell: one instance per tomb, indexed by tomb id so a searched one can be switched off
-        const m=shellM(this),ims=[],base=[];for(const p of parts){const im=new T.InstancedMesh(p.geo,m,TB.length);im.frustumCulled=false;im.renderOrder=3;
-          TB.forEach((q,i)=>this.setI(im,i,q.x,this.gY(q.x,q.y)-2,q.y,s[0]*k,s[1]*k,L,0,q.a,0,null));base.push(im.instanceMatrix.array.slice());this.scene.add(im);ims.push(im)}
-        this.tombShell={m,ims,base};TB.forEach((q,i)=>{if(q.done)this.tombLit(i,0)})}}
+        // the spirit-light shell: its own one-instance mesh per tomb (indexed by tomb id so a searched one can be switched off), so a tomb
+        // off the screen is culled instead of all ten drawing everywhere (Claude 2026-11-29: 147k triangles a frame wherever you stood);
+        // the same simplified geometry as the tomb itself on phones (arena-perf.js)
+        const m=shellM(this),per=[];TB.forEach((q,i)=>{const list=[];for(const p of parts){const im=new T.InstancedMesh(this.lodGeo?this.lodGeo(p.geo):p.geo,m,1);im.renderOrder=3;
+            this.setI(im,0,q.x,this.gY(q.x,q.y)-2,q.y,s[0]*k,s[1]*k,L,0,q.a,0,null);im.instanceMatrix.needsUpdate=true;im.computeBoundingSphere();im.boundingSphere.radius+=4;this.scene.add(im);list.push(im)}per.push(list)});
+        this.tombShell={m,per};TB.forEach((q,i)=>{if(q.done)this.tombLit(i,0)})}}
     if(TB.length){const m=new T.MeshBasicMaterial({map:this.tex('wglow'),color:new T.Color(TOMB_C).multiplyScalar(this.post?1.3:1),transparent:true,opacity:.55,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false});m.userData.ownMat=1;
       const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);const im=new T.InstancedMesh(g,m,TB.length);im.frustumCulled=false;im.renderOrder=2;this.scene.add(im);
       this.tombGlow={im,m,t:0};const M=new T.Matrix4();TB.forEach((t,i)=>{M.makeTranslation(t.x,this.gY(t.x,t.y)+1.4,t.y).scale(new T.Vector3(t.done?.001:230,1,t.done?.001:230));im.setMatrixAt(i,M)});im.instanceMatrix.needsUpdate=true}};

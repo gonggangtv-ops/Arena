@@ -51,7 +51,7 @@ function splitLid(geo,seam){let s=splitCache.get(geo);if(s)return s;const idx=ge
   const body=geo.clone(),lid=geo.clone();body.setIndex(bodyI);lid.setIndex(lidI);s={body,lid};splitCache.set(geo,s);return s}
 function kitEye(R,ids){const parts=R.celestialAsset('chest-eye');if(!parts)return null;const sz=A().get('chest-eye').inspection.size,k=EYE.W/sz[0],W=EYE.W,H=sz[1]*k,D=sz[2]*k,n=ids.length;
   const mk=(g,m)=>{const im=new T.InstancedMesh(g,m,n);im.frustumCulled=false;im.castShadow=!!R.hi;im.receiveShadow=true;R.scene.add(im);return im};
-  const body=[],lid=[];for(const p of parts){const s=splitLid(p.geo,EYE.SEAM);body.push(mk(s.body,p.mat));lid.push(mk(s.lid,p.mat))}
+  const body=[],lid=[];for(const p of parts){const s=splitLid(R.lodGeo?R.lodGeo(p.geo):p.geo,EYE.SEAM);body.push(mk(s.body,p.mat));lid.push(mk(s.lid,p.mat))}   // phones: the simplified chest (arena-perf.js)
   const C=Object.assign({kind:'eye',ids,n,H:H*EYE.SEAM,inW:W*.8,inD:D*.75,glowW:150,k:new Float32Array(n),set:new Float32Array(n).fill(-1),okT:new Float32Array(n).fill(-99),P:[],Q:[],body,lid},glowKit(R,n,'#59d8ff'));
   const M=new T.Matrix4(),Y=new T.Vector3(0,1,0),S=new T.Vector3(W,H,D);
   ids.forEach((id,j)=>{const b=WD.boxes[id],y=R.gY(b.x,b.y),P=new T.Vector3(b.x,y-1,b.y),Q=new T.Quaternion().setFromAxisAngle(Y,Math.PI/2-b.a);C.P.push(P);C.Q.push(Q);
@@ -60,11 +60,19 @@ function kitEye(R,ids){const parts=R.celestialAsset('chest-eye');if(!parts)retur
   const Hm=new T.Matrix4().makeTranslation(0,EYE.SEAM*H,-D/2),Hi=new T.Matrix4().makeTranslation(0,-EYE.SEAM*H,D/2),Rx=new T.Matrix4(),Sm=new T.Matrix4().makeScale(W,H,D),I1=new T.Vector3(1,1,1);
   C.lidM=(j,k,out)=>out.compose(C.P[j],C.Q[j],I1).multiply(Hm).multiply(Rx.makeRotationX(-EYE.OPEN*k)).multiply(Hi).multiply(Sm);
   return C}
+// Claude 2026-11-29 (mid-range phones stuttered): the chests are built per 3000 × 3000 cell, each cell's meshes culled against the camera
+// and the sun with one sphere round its chests (wide enough for an open lid and the glows): before, all 180 drew wherever you stood
+// (1.15 M triangles a frame on a phone). The few vault chests stay gilded; if the owner's model is missing they all are.
+const CELL=3000,kitMeshes=C=>{const out=[];for(const v of Object.values(C)){if(v&&v.isInstancedMesh)out.push(v);else if(Array.isArray(v))for(const x of v)if(x&&x.isInstancedMesh)out.push(x)}return out};
 R.buildBoxes=function(){const B=WD.boxes||[];this.boxLid=null;this.chest=null;this.chests=[];this.chestAt=new Map();if(!B.length)return;
-  const eyeOn=loaded('chest-eye'),gild=[],eye=[];B.forEach((b,i)=>(b.vault||!eyeOn?gild:eye).push(i));
-  if(gild.length)this.chests.push(kitGild(this,gild));if(eye.length){const K=kitEye(this,eye);if(K)this.chests.push(K);else for(const i of eye)gild.push(i)}
+  const eyeOn=loaded('chest-eye'),gild=new Map(),eye=new Map(),put=(M,i)=>{const b=B[i],k=Math.floor(b.x/CELL)+','+Math.floor(b.y/CELL);(M.get(k)||M.set(k,[]).get(k)).push(i)};
+  B.forEach((b,i)=>put(b.vault||!eyeOn?gild:eye,i));
+  for(const ids of eye.values()){const K=kitEye(this,ids);if(K)this.chests.push(K);else for(const i of ids)put(gild,i)}
+  for(const ids of gild.values())this.chests.push(kitGild(this,ids));
   for(const C of this.chests)C.ids.forEach((id,j)=>this.chestAt.set(id,[C,j]));
-  this.chest=this.chests[0]||null;this.boxLid=this.chest&&this.chest.lid[0];this.stepBoxes(0,true)};
+  this.chest=this.chests[0]||null;this.boxLid=this.chest&&this.chest.lid[0];this.stepBoxes(0,true);
+  for(const C of this.chests){const ims=kitMeshes(C);let sph=null;for(const im of ims){im.computeBoundingSphere();if(!sph)sph=im.boundingSphere.clone();else sph.union(im.boundingSphere)}
+    if(sph){sph.radius+=110;for(const im of ims){im.boundingSphere=sph.clone();im.frustumCulled=true}}}};
 R.stepBoxes=function(dt,force){const Ks=this.chests;if(!Ks||!Ks.length)return;const M=new T.Matrix4(),S=new T.Vector3(),V=new T.Vector3();
   for(const C of Ks){C.t=(C.t||0)+dt;let lid=false,glow=false,inn=false;
     for(let j=0;j<C.n;j++){const b=boxes[C.ids[j]],want=b&&b.open?1:0;let k=C.k[j];k=force?want:k+(want-k)*Math.min(1,dt*6);C.k[j]=k;
