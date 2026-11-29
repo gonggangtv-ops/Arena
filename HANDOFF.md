@@ -7,6 +7,10 @@
 
 ---
 
+## 2026-11-29 · Codex · ลิงก์หลักของเกม
+
+- เปลี่ยนลิงก์เกมและ World Editor ใน README เป็น arena.gamesme.workers.dev ตรวจว่าโฟลเดอร์ assets ที่ Wrangler ใช้มีทั้ง index.html และ editor.html การตรวจเว็บจริงจาก workspace ถูกพร็อกซีปฏิเสธ
+
 ## 2026-11-29 · Codex · รวมสนามทดลองและกล้องไว้ใน World Editor
 
 - ย้าย HTML, CSS และ JavaScript ของสนามทดลองเข้าแพ็กเกจที่ปลดล็อกผ่าน editor.html เมนูหลักเหลือส่วนเล่นเกมและตั้งค่า
