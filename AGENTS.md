@@ -11,6 +11,7 @@
     - `python3 build.py` → `index.html` **Arena Royale**: ระบบทั้งหมดของ Cursed Realm (เหรียญ ร้านค้า อาวุธสุ่มลักษณะ/รูน สกิลพิเศษ หลบ/ป้องกัน 5 ภูมิภาค UI/เมนู/หน้าโหลด) + ฉากเดิม + บ้าน Meshy (CURSED=true, MOON=false)
     - `python3 build.py cursed` → `cursed.html` **The Cursed Realm**: ระบบเดียวกัน + ฉาก Moonfall (CURSED=true, MOON=true) — **เลิกดูแลแล้ว ไม่ต้อง build** (ข้อ 0)
     - `python3 build.py classic` → `classic.html` เกมเดิม v2.5 ไว้อ้างอิง (ไม่ deploy)
+- `src/server/arena-server.js` — เซิร์ฟเวอร์ออนไลน์บน Cloudflare (Worker + Durable Objects `ArenaRoom` `ArenaLobby`) `wrangler.json` ที่รากของ repo deploy มันพร้อมไฟล์เกม ไม่ต้อง build · ทดสอบด้วย `npx wrangler dev`
 - `app/src/main/assets/` — ไฟล์ที่ deploy (HTML ที่ build แล้ว, lib, `assets/meshy/*.glb`, `assets/ui/*`, เพลง)
 - `moonfall-docs/` — รายงาน สคริปต์ทดสอบ และวิธีย่อโมเดล
 - `.github/workflows/pages.yml` — push ขึ้น `main` แล้ว deploy ไป branch `gh-pages` อัตโนมัติ (ก๊อปไฟล์ทีละชื่อ: เพิ่มไฟล์ใหม่ต้องเพิ่มในนี้ด้วย)
@@ -33,8 +34,8 @@
 - `node --check` ไฟล์ JS ที่แก้ และ `python3 build.py` (index) ผ่าน
 - เปิด `index.html` ผ่าน http server (ไม่ใช่ file://) เริ่มเกมได้ ไม่มี error ใน console
 - สคริปต์ใน `src/tests/` ทดสอบเฉพาะ index (`smoke-arena-refresh.py` `smoke-arena-combat-hud.py` `smoke-arena-vfx*.py`) · `smoke-ui-ux.py` และ `smoke-cinematic-ui.py` เป็นของ cursed (Moonfall UI) เลิกใช้แล้ว ไม่ต้องรัน
-- ถ้าแตะระบบเกม/ออนไลน์: เล่นจนจบ 1 แมตช์ (บอท) และทดสอบ 2 เครื่อง (host/client) ถ้าทำได้
+- ถ้าแตะระบบเกม/ออนไลน์: เล่นจนจบ 1 แมตช์ (บอท) และทดสอบ 2 เครื่อง (host/client) ถ้าทำได้ · แตะ `c.js` ส่วนออนไลน์หรือ `src/server/` ให้รัน `smoke-arena-cloud.py` (ต้องมี wrangler: ตั้ง `WRANGLER=` หรือใช้ npx)
 
 ## ข้อควรรู้
-- เกมออนไลน์ใช้ PeerJS: host คำนวณทุกอย่าง client ส่งแค่ input — ข้อมูลโลก (WD) ต้องสร้างเหมือนกันทุกเครื่อง (ใช้ seed ห้ามใช้ Math.random ตอนสร้างโลก)
+- เกมออนไลน์: host (เครื่องคนเปิดห้อง) คำนวณทุกอย่าง client ส่งแค่ input · ข้อความทุกอันผ่านเซิร์ฟเวอร์ Cloudflare (transport `CfT` ใน `c.js`) ถ้าเซิร์ฟเวอร์ไม่ตอบจึงใช้ PeerJS (`PeerT`) · ข้อมูลโลก (WD) ต้องสร้างเหมือนกันทุกเครื่อง (ใช้ seed ห้ามใช้ Math.random ตอนสร้างโลก)
 - ปุ่ม: J/Space = โจมตี (ตีฮีโร่ก่อนเสมอ), K = ตีมอนสเตอร์อย่างเดียว (ปุ่มเล็กข้างปุ่มโจมตี · wire input ช่อง a = 0/1/2), Shift = พุ่ง (คูลดาวน์ 45 วิ, อมตะระหว่างพุ่ง — เจ้าของสั่ง 2026-11-17 · ปุ่มอยู่ซ้ายขวดเลือด), V = สกิลพิเศษ (ปุ่มอยู่เหนือปุ่มพุ่ง), P = ร้านค้า (เปิดได้เฉพาะตอนยืนใกล้พ่อค้า NPC ในหมู่บ้าน — เจ้าของสั่ง 2026-11-23; ปุ่มกลิ้งหลบถูกเอาออก · ตำแหน่งปุ่มทั้งหมดดู `arena-buttons.js`), F = เปิดกล่อง / เก็บอาวุธ / ค้นร่างอัศวินในป่าต้องสาป (`arena-tombs.js`), T = สลับอาวุธ (คูลดาวน์ 5 วิ และห้ามสลับภายใน 3 วิหลังโดนตี — `b.js` swapWeapons) · เริ่มแมตช์ด้วยฉากลงจากฟ้า (`arena-drop.js`) ทดสอบอัตโนมัติให้เรียก `__game.skipDrop()` หลังเข้าเกม · ระบบป้องกัน/คลิกขวาและแถบสตามิน่าถูกเอาออกแล้ว (ช่องข้อมูล sta ในแพ็กเก็ตตอนนี้ส่ง `dgcd` คูลดาวน์พุ่ง)

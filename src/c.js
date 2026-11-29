@@ -120,8 +120,101 @@ const RoomT={kind:'room',api:null,g:null,ch:new Map(),me:null,budget:3500,rate:1
   input(i){const c=this.me;if(!c)return;if(c.inp[0]===i[0]&&c.inp[1]===i[1]&&c.inp[2]===i[2])return;c.inp=i;this.flushC()},
   close(){if(this.qm&&this.qk&&this.api)this.api.presence({qm:null}).catch(()=>{});if(this.pk)this.advert(null);this.qm=false;this.qk='';this.code='';
     try{this.me&&this.me.r.leave()}catch(e){}for(const c of this.ch.values())try{c.r.leave()}catch(e){}try{this.g&&this.g.leave()}catch(e){}this.g=null;this.me=null;this.ch=new Map()}};
-const mpTransport=()=>PeerT.ok()?PeerT:RoomT.ok()?RoomT:null;
-const mpSupported=()=>!!mpTransport();
+// Cloudflare transport: one WebSocket per player to the game's own Worker (src/server/arena-server.js). The room creator
+// still simulates the match; the server is the room. It relays every message, lists public rooms, pairs quick-match
+// players, and keeps the room through short drops and restarts while players reconnect with the same id. The web game
+// on the Worker uses its own origin; the APK and other copies use MP_SERVER. With no server, PeerT takes over.
+const MP_SERVER='https://arena.gamesme.workers.dev';
+const cfId=n=>{const A='abcdefghijkmnpqrstuvwxyz23456789',b=new Uint8Array(n);try{crypto.getRandomValues(b)}catch(e){for(let i=0;i<n;i++)b[i]=Math.random()*256}let s='';for(let i=0;i<n;i++)s+=A[b[i]%A.length];return s};
+const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h:null,hello:null,qw:false,up:false,opened:false,gone:true,away:false,
+  known:new Set(),lines:[],ctl:[],snaps:new Map(),flushQ:false,retry:0,lostAt:0,rt:0,ri:'',riT:0,inp:null,inT:0,outQ:[],budget:1e9,rate:15,
+  ok(){return !!this.base&&typeof WebSocket==='function'},
+  // choose the server at load: this page's own origin when the Worker serves it, otherwise the public one. A check that
+  // only timed out (the game's own files are still downloading) is tried again; a page left on PeerJS checks again later.
+  probe(again){const q=new URLSearchParams(location.search),o=q.get('mp');
+    if(o==='off'||q.get('peerhost')||typeof WebSocket!=='function'||typeof fetch!=='function'||window.claude&&typeof window.claude.use==='function'){this.settle('');return}
+    let L=o?[o]:window.AR_MP_SERVER!==undefined?[window.AR_MP_SERVER]:(/^https?:$/.test(location.protocol)?[location.origin]:[]).concat([MP_SERVER]);
+    L=[...new Set(L.filter(Boolean).map(s=>String(s).replace(/\/+$/,'')))];
+    const next=(i,n)=>{if(i>=L.length){if(!again)this.settle('');if((this.pn=(this.pn||0)+1)<=10)setTimeout(()=>{if(this.base==='')this.probe(true)},30000);return}
+      this.get(L[i]+'/mp/ping',8000,(j,slow)=>{if(j&&j.arena&&!j.down){if(!again||this.base==='')this.settle(L[i])}else if(slow&&n<2)next(i,n+1);else next(i+1,0)})};
+    next(0,0)},
+  get(url,ms,cb){let ac=null,slow=false;try{ac=new AbortController()}catch(e){}const to=setTimeout(()=>{slow=true;try{ac&&ac.abort()}catch(e){}},ms);
+    fetch(url,{cache:'no-store',signal:ac?ac.signal:undefined}).then(r=>r.ok?r.json():null).then(j=>{clearTimeout(to);cb(j,slow)},()=>{clearTimeout(to);cb(null,slow)})},
+  settle(b){this.base=b;const f=this.wait;this.wait=null;if(!window.MoonfallLoading||MoonfallLoading.isReady())syncMpButtons();if(f)f()},   // the loading screen re-enables the buttons itself
+  // an online button pressed while the server check is still running continues once it is done
+  hold(f){if(this.base!==null)return false;this.wait=f;menuMsg('กำลังเชื่อมต่อเซิร์ฟเวอร์…','#9fb6b8');return true},
+  api(path,cb){const b=this.base;this.get(b+path+(path.indexOf('?')<0?'?':'&')+'ns='+encodeURIComponent(NET_PREFIX),12000,j=>{if(!j)this.recheck(b);cb(j)})},
+  // a request that failed: if the server itself is gone (or out of its daily quota) the next try uses PeerJS
+  recheck(b){this.get(b+'/mp/ping',8000,j=>{if(this.base===b&&!(j&&j.arena&&!j.down)){this.base='';syncMpButtons();setTimeout(()=>{if(this.base==='')this.probe(true)},30000)}})},
+  list(cb){this.api('/mp/rooms',j=>cb(Array.isArray(j)?j:[],!!j))},
+  // quick match is decided by the server: {join:code} enters a waiting lobby, {host:code} opens a new one
+  qm(skip,cb){this.api('/mp/qm?v='+encodeURIComponent(String(VER))+'&s='+skip.join(','),j=>cb(j&&(typeof j.join==='string'||typeof j.host==='string')?j:null))},
+  host(code,h){this.reset();this.gone=false;this.role='h';this.code=code;this.key=cfId(20);this.h=h;this.connect()},
+  join(code,hello,h,quick){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cfId(12);this.hello=hello;this.h=h;this.qw=!!quick;this.connect()},
+  connect(){const p=this.role==='h'?'r=h&c='+this.code+'&k='+this.key+'&qm='+(net.qm?1:0):'r=c&c='+this.code+'&i='+this.cid+(this.qw?'&w=1&q=1':'')+(this.opened?'&re=1':'');
+    let ws;try{ws=new WebSocket(this.base.replace(/^http/,'ws')+'/mp/ws?ns='+encodeURIComponent(NET_PREFIX)+'&'+p)}catch(e){this.lost(0);return}
+    this.ws=ws;ws.onmessage=e=>{if(this.ws===ws&&typeof e.data==='string')this.recv(e.data)};ws.onclose=e=>{if(this.ws===ws)this.lost(e.code)};ws.onerror=()=>{}},
+  sendable(){const ws=this.ws;return this.up&&!!ws&&ws.readyState===1},
+  recv(m){if(this.role==='h'){
+      if(m.charCodeAt(0)===123){let d;try{d=JSON.parse(m)}catch(e){return}if(d&&d.t)this.ctlH(d);return}
+      const i=m.indexOf('\n');if(i<1)return;const cid=m.slice(0,i);let d;try{d=JSON.parse(m.slice(i+1))}catch(e){return}if(!d||!d.t)return;
+      if(this.known.has(cid)){this.h.msg(cid,d);return}
+      if(d.t==='hello'){this.known.add(cid);this.h.join(cid,d);return}
+      this.ctl.push({t:'_k',c:cid,r:'gone'});this.sched();return}   // a player the host already let go of
+    let d;try{d=JSON.parse(m)}catch(e){return}if(!d||typeof d.t!=='string')return;
+    if(d.t.charCodeAt(0)===95){this.ctlC(d);return}   // '_': the server's own message
+    this.h.msg(d)},
+  ctlH(d){if(d.t==='_ok'){const first=!this.opened;this.up=true;this.opened=true;this.retry=0;this.lostAt=0;this.ri='';
+      if(first)this.h.open();else{const now=performance.now();for(const cid in net.cl)net.cl[cid].seen=now;this.back()}   // everyone gets the usual 9 s to return
+      this.flush()}
+    else if(d.t==='_l'){if(this.known.delete(d.c))this.h.leave(d.c)}
+    else if(d.t==='_m'){if(this.h.merge)this.h.merge(d.c)}
+    else if(d.t==='_x')this.lost(d.c|0,true)},
+  ctlC(d){if(d.t==='_ok'){const first=!this.opened;this.up=true;this.retry=0;this.lostAt=0;this.inp=null;this.back();
+      if(first){this.opened=true;this.ws.send(JSON.stringify(this.hello));this.h.open()}
+      const Q=this.outQ;this.outQ=[];for(const s of Q)this.ws.send(s)}
+    else if(d.t==='_w'){if(this.opened&&!this.away){this.away=true;if(this.h.away)this.h.away()}}
+    else if(d.t==='_x')this.lost(d.c|0,true)},
+  back(){if(this.away){this.away=false;if(this.h.back)this.h.back()}},
+  // a dropped connection comes back with the same id; the room's own close codes (4000-4999) end it
+  lost(code,final){const ws=this.ws;this.ws=null;this.up=false;this.last=code;
+    if(ws){ws.onmessage=ws.onclose=ws.onerror=null;if(final)try{ws.close(1000,'bye')}catch(e){}}
+    if(this.gone||!this.h)return;
+    const h=this.h,role=this.role,opened=this.opened,now=performance.now();
+    if(!(code>=4000&&code<5000)){if(!this.lostAt)this.lostAt=now;
+      if(now-this.lostAt<(opened?25000:6000)){const d=Math.min(2000,250*Math.pow(2,this.retry++));this.rt=setTimeout(()=>{this.rt=0;if(!this.gone&&!this.ws)this.connect()},d);
+        if(opened&&!this.away){this.away=true;if(h.away)h.away()}return}
+      if(!opened){this.base='';syncMpButtons()}}   // the check passed but no connection opens here: the next try uses PeerJS
+    this.reset();
+    if(role==='h'){if(!opened)h.error(code===4003?'unavailable-id':'network');else if(h.lost)h.lost()}
+    else if(!opened)h.error(code===4004?'peer-unavailable':'network');else h.close()},
+  reset(){clearTimeout(this.rt);this.rt=0;const ws=this.ws;this.ws=null;if(ws){ws.onmessage=ws.onclose=ws.onerror=null;try{ws.close(1000,'bye')}catch(e){}}
+    this.role='';this.up=false;this.opened=false;this.gone=true;this.away=false;this.h=null;this.hello=null;this.known=new Set();this.lines=[];this.ctl=[];this.snaps=new Map();
+    this.retry=0;this.lostAt=0;this.ri='';this.riT=0;this.inp=null;this.outQ=[]},
+  // host side: everything sent in one turn of the event loop leaves as one frame
+  send(cid,m){const s=this.snaps.get(cid);if(s){this.snaps.delete(cid);this.lines.push(cid,JSON.stringify(s))}   // keeps this player's order
+    this.lines.push(cid,JSON.stringify(m));if(this.lines.length>4000)this.lines.splice(0,this.lines.length-4000);this.sched()},
+  snap(cid,s){const o=this.snaps.get(cid);if(o){const e=(o.e||[]).concat(s.e||[]);s.e=e.length>160?e.slice(-160):e}   // a snapshot that could not leave yet hands on its events
+    this.snaps.set(cid,s);this.sched()},
+  sched(){if(this.flushQ)return;this.flushQ=true;Promise.resolve().then(()=>{this.flushQ=false;this.flush()})},
+  flush(){if(!this.sendable())return;const ws=this.ws;
+    if(this.snaps.size&&ws.bufferedAmount<524288){for(const [cid,s] of this.snaps)this.lines.push(cid,JSON.stringify(s));this.snaps.clear()}
+    if(this.lines.length){const L=this.lines;this.lines=[];ws.send(L.join('\n'))}
+    if(this.ctl.length){const C=this.ctl;this.ctl=[];for(const c of C)ws.send(JSON.stringify(c))}},
+  kick(cid){this.known.delete(cid);this.snaps.delete(cid);this.ctl.push({t:'_k',c:cid});this.sched()},
+  // the room card the lobby lists (public rooms) or matches on (quick match): sent when it changes and every 10 s
+  setState(){this.card()},
+  card(){if(this.role!=='h'||!this.opened)return;const c=net.qm?{qm:1,v:VER,n:net.lobby.length,max:MAX_HUMANS,st:roomSt()}:net.pub?Object.assign({pub:1},roomInfo()):null;if(!c)return;
+    const k=JSON.stringify(c),now=performance.now();if(k===this.ri&&now-this.riT<10000)return;this.ri=k;this.riT=now;this.ctl.push(Object.assign({},c,{t:'_ri'}));this.sched()},
+  // client side
+  toHost(m){if(this.role!=='c')return;const s=JSON.stringify(m);if(this.sendable())this.ws.send(s);else if(m.t!=='i'&&m.t!=='p'){this.outQ.push(s);if(this.outQ.length>40)this.outQ.shift()}},
+  // input goes out when it changes: a joystick held almost still sends 4 times a second, an idle one once a second
+  input(i){const p=this.inp,now=performance.now(),dt=now-this.inT;if(!this.sendable())return;
+    if(p&&p[2]===i[2]&&p[3]===i[3]){const d=Math.max(Math.abs(p[0]-i[0]),Math.abs(p[1]-i[1]));if(d===0&&dt<1000||d<.06&&dt<250)return}
+    this.inp=i;this.inT=now;this.toHost({t:'i',mx:i[0],my:i[1],a:i[2],b:i[3]})},
+  close(){this.reset()}};
+const mpTransport=()=>CfT.ok()?CfT:PeerT.ok()?PeerT:RoomT.ok()?RoomT:null;
+const mpSupported=()=>CfT.base===null&&typeof WebSocket==='function'||!!mpTransport();
 function arenaDisplayName(u){
   return u.hero&&isHuman(u)&&window.ArenaLanguage?ArenaLanguage.literal(u.name):u.name;
 }
@@ -136,11 +229,18 @@ function hostHandlers(onTaken){let opened=false;return{
   open:()=>{opened=true;net.lobby=[{ctrl:'host',name:myName(),look:chosenLook,team:0}];net.qmEnd=performance.now()+QM_WAIT*1000;showLobby();menuMsg('');if(net.qm)net.tr.setState('lobby');
     else{hostChat('','', 'สร้างห้องแล้ว · รหัส '+net.code,1);if(net.pub&&net.tr&&net.tr.kind==='peer')PeerT.beacon(roomInfo);advertise()}},
   join:(cid,hello)=>hostJoin(cid,hello),msg:(cid,d)=>hostOnData(cid,d),leave:cid=>hostDrop(cid),
-  info:()=>({t:'qi',v:VER,n:net.lobby.length,st:roomSt()}),
+  info:()=>({t:'qi',v:VER,n:net.lobby.length,st:roomSt()}),away:netAway,back:netBack,
+  // the Cloudflare room could not be reached again: the match goes on offline, everyone else plays as a bot
+  lost:()=>{netBack();if(state==='play'){for(const cid of Object.keys(net.cl))hostDrop(cid);leaveNet();emit({t:'f',s:'หลุดจากเซิร์ฟเวอร์ — ผู้เล่นคนอื่นกลายเป็นบอท'});endButtons();return}
+    if(net.qm){qmRequeue('หลุดจากเซิร์ฟเวอร์ — กำลังหาห้องใหม่…');return}leaveNet();showMenu();menuMsg('หลุดจากเซิร์ฟเวอร์ห้อง ลองอีกครั้ง')},
+  // the server found an older or fuller quick-match lobby while this one waits alone
+  merge:c=>{if(net.mode!=='host'||!net.qm||state!=='lobby'||net.lobby.length!==1||net.starting)return;
+    leaveNet();net.qm=true;net.lobby=[];net.mode='search';showSearch('พบห้องอื่นที่รออยู่ — กำลังย้ายไปรวมกัน…');qmJoinCf(c)},
   error:t=>{if(t==='unavailable-id'&&onTaken&&!opened){onTaken();return}
     if(opened||NONFATAL.indexOf(t)>=0)return;   // once the lobby is up, keep it: signalling hiccups and dead probes don't matter
     if(state==='lobby'||state==='menu'){menuMsg(t==='room'?'ห้องออนไลน์ของหน้านี้ใช้ไม่ได้ (ต้องล็อกอิน Claude และได้รับเชิญ)':'เชื่อมต่อเซิร์ฟเวอร์ห้องไม่ได้ ตรวจอินเทอร์เน็ต');leaveNet();showMenu()}}}}
 function hostRoom(retry){
+  if(CfT.hold(()=>hostRoom(retry)))return;
   const T=mpTransport();if(!T){menuMsg(MP_HINT);return}
   leaveNet();net.qm=false;net.tr=T;net.mode='host';net.code=randCode();net.chat=[];
   if(!retry){net.rname=cleanName($('rname').value)||myName()+(window.ArenaLanguage?.text(' ห้อง')||' ห้อง');net.pw=$('rpw').value.trim().slice(0,12);net.pub=$('rpub').checked;net.lock=!!net.pw}
@@ -148,12 +248,18 @@ function hostRoom(retry){
   T.host(T.kind==='peer'?NET_PREFIX+net.code:net.code,hostHandlers(()=>{if((retry||0)<4)hostRoom((retry||0)+1);else{menuMsg('สร้างห้องไม่สำเร็จ ลองอีกครั้ง');leaveNet();showMenu()}}))}
 // ---- quick match: find strangers to play with ----
 function quickMatch(tries,skip,note){
+  if(CfT.hold(()=>quickMatch(tries,skip,note)))return;
   const T=mpTransport();if(!T){menuMsg(MP_HINT);return}
   tries=tries||0;skip=skip||[];
   leaveNet();net.qm=true;net.tr=T;net.mode='search';net.code='';net.lobby=[];net.chat=[];net.rname='';const tok=net.qmTok=(net.qmTok||0)+1;showSearch(note);
   const live=()=>net.qmTok===tok&&net.mode==='search';
   const again=sk=>{if(net.qmTok!==tok)return;if(tries>=4){leaveNet();showMenu();menuMsg('ยังหาห้องไม่ได้ ลองกดจับคู่อีกครั้ง');return}
     setTimeout(()=>{if(net.qmTok===tok)quickMatch(tries+1,sk||skip,note)},250+Math.random()*700)};
+  if(T.kind==='cf'){
+    T.qm(skip,r=>{if(!live())return;if(!r){leaveNet();showMenu();menuMsg('เชื่อมต่อเซิร์ฟเวอร์จับคู่ไม่ได้ ตรวจอินเทอร์เน็ต');return}
+      if(r.join){qmJoinCf(r.join);return}
+      net.mode='host';net.code=r.host;T.host(r.host,hostHandlers(()=>{T.close();net.mode='search';again(skip.concat([r.host]))}))});
+    return}
   if(T.kind==='peer'){
     T.scan(QM_SCAN,R=>{if(!live())return;if(!R){leaveNet();showMenu();menuMsg('เชื่อมต่อเซิร์ฟเวอร์จับคู่ไม่ได้ ตรวจอินเทอร์เน็ต');return}
       let b=-1;R.forEach((r,i)=>{if(r.s==='h'&&r.v===VER&&r.st==='lobby'&&r.n<MAX_HUMANS&&(b<0||r.n>R[b].n))b=i});
@@ -165,14 +271,15 @@ function quickMatch(tries,skip,note){
   else T.qmList(L=>{if(!live())return;L.sort((a,b)=>b.n-a.n||(a.c<b.c?-1:1));
       if(L.length){qmJoinRoom(L[0].c);return}
       net.mode='host';net.code=randCode();T.qm=true;T.host(net.code,hostHandlers(()=>{T.close();net.mode='search';again()}))})}
-function qmHello(){return{t:'hello',v:VER,name:myName(),look:chosenLook}}
+function qmHello(){return{t:'hello',v:VER,name:myName(),look:chosenLook,qm:1}}
 function qmJoinPeer(T,c){net.mode='client';net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);T.adopt(c,qmHello(),clientHandlers('',fail))}
+function qmJoinCf(code){net.tr=CfT;net.mode='client';net.code=code;net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);CfT.join(code,qmHello(),clientHandlers(code,fail),true)}
 function qmJoinRoom(code){net.mode='client';net.code=code;net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);RoomT.join(code,qmHello(),clientHandlers(code,fail))}
 function qmRequeue(note){note=note||'ห้องเต็มหรือเริ่มไปแล้ว — กำลังหาห้องใหม่…';leaveNet();net.qm=true;net.mode='search';showSearch(note);
   const tok=net.qmTok=(net.qmTok||0)+1;setTimeout(()=>{if(net.qmTok===tok&&net.mode==='search')quickMatch(0,[],note)},200+Math.random()*500)}
 function hostJoin(cid,d){
   if(d.v!==VER){net.tr.send(cid,{t:'ver'});net.tr.kick(cid);return}
-  if(state==='play'){net.tr.send(cid,{t:'busy'});net.tr.kick(cid);return}
+  if(state==='play'||d.qm&&!net.qm){net.tr.send(cid,{t:'busy'});net.tr.kick(cid);return}
   if(!net.qm&&net.pw&&String(d.pw||'')!==net.pw){net.tr.send(cid,{t:'pw'});net.tr.kick(cid);return}
   if(net.lobby.length>=roomMax()){net.tr.send(cid,{t:'full'});net.tr.kick(cid);return}
   net.cl[cid]={q:[],seq:0,ea:0,seen:performance.now()};
@@ -181,7 +288,7 @@ function hostJoin(cid,d){
   if(net.qm){const now=performance.now();net.qmEnd=Math.max(net.qmEnd,now+10000);if(net.lobby.length>=MAX_HUMANS)net.qmEnd=Math.min(net.qmEnd,now+4000)}
   pushLobby();AU.play('pick')}
 function hostOnData(cid,d){
-  if(!d||!d.t)return;if(net.cl[cid])net.cl[cid].seen=performance.now();
+  if(!d||!d.t)return;if(net.cl[cid])net.cl[cid].seen=Math.max(net.cl[cid].seen||0,performance.now());   // keeps the loading grace
   if(d.t==='look'){const p=net.lobby.find(p=>p.ctrl===cid);if(p){p.look=clamp(d.look|0,0,LOOKS.length-1);pushLobby()}}
   else if(d.t==='i'){net.inputs[cid]={mx:clamp(+d.mx||0,-1,1),my:clamp(+d.my||0,-1,1),atk:!!d.a,am:d.a===2,blk:!!d.b}}   // a: 1 attack (hero first) · 2 monster attack (arena-buttons.js)
   else if(d.t==='xs'){const u=units.find(u=>u.ctrl===cid);if(CURSED&&u&&state==='play')castSpecial(u,Number.isFinite(d.x)&&Number.isFinite(d.y)?{x:clamp(+d.x,0,WORLD),y:clamp(+d.y,0,WORLD)}:null)}
@@ -218,7 +325,7 @@ function roomMax(){return net.qm?MAX_HUMANS:clamp(net.cfg.max|0,2,MAX_HUMANS)}
 const TS_N={1:'ทุกคนเป็นศัตรู',2:'ทีมละ 2 คน',4:'ทีมละ 4 คน'};
 function roomSt(){return state==='play'||net.starting?'play':net.lobby.length>=roomMax()?'full':'lobby'}
 function roomInfo(){return{t:'ri',v:VER,c:net.code,name:net.rname,host:myName(),n:net.lobby.length,max:roomMax(),st:roomSt(),lock:net.pw?1:0,fill:net.cfg.fill|0,size:net.cfg.size,ts:net.cfg.ts||1}}
-function advertise(){if(net.mode==='host'&&!net.qm&&net.pub&&net.tr&&net.tr.kind==='room')RoomT.advert(roomInfo())}
+function advertise(){if(net.mode!=='host'||!net.tr)return;if(net.tr.kind==='cf'){net.tr.card();return}if(!net.qm&&net.pub&&net.tr.kind==='room')RoomT.advert(roomInfo())}
 const cleanName=s=>String(s==null?'':s).replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,20);
 const cleanMsg=s=>String(s==null?'':s).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,80);
 function cfgGame(c,hum){const f=c.fill|0;return{n:f?Math.max(f,hum):hum,size:c.size,ts:c.ts||1}}
@@ -240,18 +347,23 @@ function renderChat(){const L=$('chatLog');if(!L)return;const atEnd=L.scrollHeig
 function sendChat(){const i=$('chatIn'),t=cleanMsg(i.value);if(!t)return;i.value='';
   if(net.mode==='host')hostChat(myName(),chosenLook,t);else if(net.mode==='client')netSend({t:'ch',s:t})}
 function kickPlayer(cid){if(net.mode!=='host'||!net.cl[cid])return;const p=net.lobby.find(p=>p.ctrl===cid);net.tr.send(cid,{t:'kick'});net.tr.kick(cid);net.kicking=cid;hostDrop(cid);net.kicking=null;if(p)hostChat('','',p.name+' ถูกเชิญออก',1)}
-function clientHandlers(code,fail){return{open:()=>{clearTimeout(fail)},msg:clientOnData,
-  close:()=>{clearTimeout(fail);if(net.mode!=='client')return;const qm=net.qm;
+// a short drop on the Cloudflare transport: the room waits while the connection comes back
+const NET_AWAY='การเชื่อมต่อหลุดชั่วคราว กำลังเชื่อมต่อใหม่…';
+function netAway(){if(state==='play')announce={txt:NET_AWAY,t:30};else if(state==='lobby')$('lobbyMsg').textContent=NET_AWAY}
+function netBack(){if(announce&&announce.txt===NET_AWAY)announce=null;if($('lobbyMsg').textContent===NET_AWAY)$('lobbyMsg').textContent=''}
+function clientHandlers(code,fail){return{open:()=>{clearTimeout(fail)},msg:clientOnData,away:netAway,back:netBack,
+  close:()=>{clearTimeout(fail);netBack();if(net.mode!=='client')return;const qm=net.qm;
     if(state==='play'&&gameOver){leaveNet();endButtons();return}   // host left after the match: stay on the results screen
     leaveNet();if(qm&&state!=='play'){qmRequeue('ห้องเดิมปิดไป — กำลังหาห้องใหม่…');return}
     showMenu();menuMsg('หลุดจากห้อง (โฮสต์ออกหรือเน็ตหลุด)')},
   error:t=>{if(net.mode!=='client'||!net.jw&&NONFATAL.indexOf(t)>=0)return;clearTimeout(fail);if(net.qm&&state!=='play'){qmRequeue();return}
     menuMsg(t==='peer-unavailable'?'ไม่พบห้อง '+code:t==='version'?'ห้องนี้ใช้เกมคนละเวอร์ชัน ให้ทุกคนอัปเดต':t==='room'?'ห้องออนไลน์ของหน้านี้ใช้ไม่ได้ (ต้องล็อกอิน Claude และได้รับเชิญ)':'เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ต');leaveNet();showMenu()}}}
 function joinRoom(code,pw){
+  if(CfT.hold(()=>joinRoom(code,pw)))return;
   const T=mpTransport();if(!T){menuMsg(MP_HINT);return}
   code=code.toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length!==5){menuMsg('รหัสห้องต้องมี 5 ตัว');return}
   leaveNet();net.qm=false;net.tr=T;net.mode='client';net.code=code;net.jw=true;net.chat=[];net.rname='';menuMsg('กำลังเข้าห้อง '+code+'…','#9fb6b8');
-  const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw){menuMsg('เข้าห้องไม่สำเร็จ ลองอีกครั้ง หรือใช้ Wi-Fi เดียวกัน');leaveNet();showMenu()}},20000);
+  const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw){menuMsg(T.kind==='cf'?'เข้าห้องไม่สำเร็จ ลองอีกครั้ง':'เข้าห้องไม่สำเร็จ ลองอีกครั้ง หรือใช้ Wi-Fi เดียวกัน');leaveNet();showMenu()}},20000);
   T.join(code,{t:'hello',v:VER,name:myName(),look:chosenLook,pw:String(pw||'').slice(0,12)},clientHandlers(code,fail))}
 function clientOnData(d){if(!d||!d.t)return;
   switch(d.t){case 'lobby':net.jw=false;net.lobby=Array.isArray(d.players)?d.players:[];net.qm=!!d.qm;net.rname=cleanName(d.name);net.lock=!!d.lock;
@@ -321,7 +433,8 @@ function hostStartMatch2(){
     fixTeams();if((net.cfg.ts|0)>1&&!(net.cfg.fill|0)&&new Set(players.map(p=>p.team|0)).size<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 ทีม');return}cfg=cfgGame(net.cfg,players.length)}
   const project=ARX?ArenaProject.forMatch():null;
   const seed=hostNewGame(players,project?.seed??ms,cfg,project);if(view3D&&has3D()&&R3.ok)R3.sync();
-  for(const cid in net.cl){const c=net.cl[cid];c.q=[];c.seq=0;c.ea=0;const u=units.find(u=>u.ctrl===cid);net.tr.send(cid,{t:'start',seed,...(WD.lootSeed===undefined?{}:{lootSeed:WD.lootSeed}),cfg:MC,you:u?u.id:0,heroes:units.filter(u=>u.hero).map(u=>[u.id,u.name,u.look,u.ctrl?1:0,u.team])})}
+  // building the world can freeze a slow device for many seconds: nobody is dropped for silence while the match loads
+  for(const cid in net.cl){const c=net.cl[cid];c.q=[];c.seq=0;c.ea=0;if(c.seen)c.seen=Math.max(c.seen,performance.now()+30000);const u=units.find(u=>u.ctrl===cid);net.tr.send(cid,{t:'start',seed,...(WD.lootSeed===undefined?{}:{lootSeed:WD.lootSeed}),cfg:MC,you:u?u.id:0,heroes:units.filter(u=>u.hero).map(u=>[u.id,u.name,u.look,u.ctrl?1:0,u.team])})}
   enterPlay();if(net.tr)net.tr.setState('play');
 }
 function clientStart(d){net.pendS=[];withLoading(()=>clientStart2(d))}
@@ -840,7 +953,7 @@ $('lobbyList').addEventListener('click',e=>{const b=e.target.closest('[data-t]')
   if(net.mode==='host'){const me=net.lobby[0];if(me&&setTeam(me,k))pushLobby()}else if(net.mode==='client')netSend({t:'tm',k})});
 // ---- room list ----
 let listTok=0,listAt=0,roomRows=[];
-function listRooms(force){if(!$('rooms')||$('rooms').classList.contains('hidden'))return;const T=mpTransport();
+function listRooms(force){if(!$('rooms')||$('rooms').classList.contains('hidden'))return;if(CfT.base===null){$('roomsNote').textContent='กำลังค้นหาห้อง…';return}const T=mpTransport();
   if(!T){$('roomsNote').textContent=MP_HINT;$('roomList').innerHTML='';return}
   const now=performance.now();if(!force&&now-listAt<2500)return;listAt=now;const tok=++listTok;
   $('roomsNote').textContent='กำลังค้นหาห้อง…';$('roomsRefresh').disabled=true;if(!roomRows.length)$('roomList').innerHTML='<div class="empty"><div class="spin" style="margin:0 auto 8px;width:28px;height:28px"></div>กำลังค้นหาห้องออนไลน์…</div>';
@@ -871,11 +984,13 @@ function syncMpButtons(){const ok=mpSupported();$('hostBtn').disabled=!ok;$('joi
 syncMpButtons();
 {const q=new URLSearchParams(location.search);const rc=(q.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(rc.length===5){$('code').value=rc;roomsCtx=true;showMenu();menuMsg('ได้รับลิงก์เชิญห้อง '+rc+' · ใส่ชื่อแล้วกด "เข้าห้อง"','#ffe27a')}}
 // heartbeat: WebRTC can take a long time to notice a vanished peer
-setInterval(()=>{advertise();if(net.mode==='host'&&net.tr&&net.tr.kind==='peer'){const now=performance.now();for(const cid in net.cl){const c=net.cl[cid];if(c.seen&&now-c.seen>9000){net.tr.kick(cid);hostDrop(cid)}}}
-  if(net.mode==='client'&&net.tr&&net.tr.kind==='peer'&&state!=='play')netSend({t:'p'});
+setInterval(()=>{advertise();const live=net.tr&&(net.tr.kind==='peer'||net.tr.kind==='cf'&&net.tr.up);   // a Cloudflare host that is reconnecting waits for everyone
+  if(net.mode==='host'&&live){const now=performance.now();for(const cid in net.cl){const c=net.cl[cid];if(c.seen&&now-c.seen>9000){net.tr.kick(cid);hostDrop(cid)}}}
+  if(net.mode==='client'&&live&&state!=='play')netSend({t:'p'});
   if(state==='lobby'&&net.qm&&(net.mode==='host'||net.mode==='client')){const now=performance.now();$('lobbyCode').textContent='⏱ '+qmLeft();
     if(net.mode==='host'&&now>=net.qmEnd){if(!net.starting)hostStartMatch()}
     else if(net.mode==='client'&&!net.jw&&now>net.qmEnd+20000)qmRequeue('ห้องเดิมไม่เริ่มเกม — กำลังหาห้องใหม่…');
     else if(net.mode==='host'&&net.tr&&net.tr.kind==='room'&&net.lobby.length===1){const t=RoomT.qmOthers().find(q=>q.c!==net.code&&(q.n>1||q.c<net.code));
       if(t){leaveNet();net.qm=true;net.tr=RoomT;net.lobby=[];net.mode='search';showSearch('พบห้องอื่นที่รออยู่ — กำลังย้ายไปรวมกัน…');qmJoinRoom(t.c)}}}},1000);
+CfT.probe();
 if(!PeerT.ok()&&window.claude&&typeof window.claude.use==='function'){window.claude.use('room').then(r=>{if(r){RoomT.api=r;try{r.onPeers(()=>{})}catch(e){}setTimeout(()=>{RoomT.warm=true},2500);syncMpButtons()}}).catch(()=>{})}
