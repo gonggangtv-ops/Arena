@@ -134,7 +134,8 @@ def run(browser, url, pictures, password, gate):
     ready()
     assert tab.evaluate("typeof ArenaEditor==='undefined' && !document.querySelector('#arenaEditor')")
     page.evaluate("localStorage.setItem(ArenaProject.storageKey,JSON.stringify({version:1,seed:null,kinds:{},spawns:{},meteor:{}}))")
-    click('#arenaEditorBtn')
+    assert page.locator('#arenaEditorBtn,#bossTrialBtn,#bossTrialPicker').count()==0
+    tab.goto(url.replace('index.html','editor.html'))
     tab.wait_for_url('**/editor.html')
     tab.locator('#password').fill(password)
     tab.locator('#unlock').click()

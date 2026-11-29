@@ -32,6 +32,11 @@
 @media (pointer:fine){#btStick{display:none}}
 @media (max-width:560px){.bt-card{padding:0 6px 7px}.bt-portrait{margin-inline:-6px;height:100px}.bt-roster{gap:5px}.bt-options{flex-wrap:wrap;gap:4px}.bt-deck{width:64vw}.bt-status{min-width:0}}
 @media(max-height:480px){.bt-dialog{padding:10px 18px}.bt-dialog header{padding-bottom:5px}.bt-roster{margin:6px 0}.bt-portrait{height:76px}.bt-options{min-height:32px}.bt-dialog footer{margin-top:6px;padding-top:6px}#btActions button{min-height:36px}.bt-nav button{min-height:32px!important}}
-#menu[data-arena-menu] #bossTrialBtn{grid-column:1/-1;min-height:48px;border-color:#77779486;background:linear-gradient(108deg,#252d3a,#1b1e2b 75%);color:#e3e9ff}
 #btActions button[aria-disabled="true"]{color:#a8a6a3}
 .bt-rotate .bt-status,.bt-rotate .bt-deck,.bt-rotate #btStick{display:none}
+
+#studioView{margin:12px 12px auto auto;width:min(270px,85vw);padding:15px;background:#151b23f5;color:#e9e0d2;border:1px solid #8b7858;border-radius:6px;font:14px system-ui;color-scheme:dark}
+#studioView::backdrop{background:transparent}#studioView header,#studioView label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+#studioView input{width:56%;accent-color:#d2b98b}#studioView button{background:#29313c;color:inherit;border:1px solid #897a62;padding:5px 10px;border-radius:3px}
+
+.bt-nav{max-width:60vw;flex-wrap:wrap;justify-content:flex-end}

@@ -4,6 +4,7 @@
     <nav class="ed-modes" aria-label="โหมดแก้ไข">
       <button type="button" id="edMobs" aria-pressed="true">มอนสเตอร์</button>
       <button type="button" id="edLibraryBtn">ข้อมูลเกม</button>
+      <button type="button" id="edBossTrial">ทดลองบอส</button>
       <button type="button" id="edSkills" aria-pressed="false">Meteor</button>
     </nav>
     <div class="ed-actions">
@@ -35,7 +36,7 @@
     <div id="edStage" aria-label="ฉากสามมิติ">
       <button type="button" id="edBrowse" class="ed-floating">วัตถุในฉาก</button>
       <button type="button" id="edInspect" class="ed-floating">คุณสมบัติ</button>
-      <div class="ed-zoom"><button type="button" id="edZoomOut" aria-label="ซูมออก" title="ซูมออก">−</button><button type="button" id="edZoomIn" aria-label="ซูมเข้า" title="ซูมเข้า">+</button></div>
+      <div class="ed-zoom"><button type="button" id="edCamera">มุมกล้อง</button><button type="button" id="edZoomOut" aria-label="ซูมออก" title="ซูมออก">−</button><button type="button" id="edZoomIn" aria-label="ซูมเข้า" title="ซูมเข้า">+</button></div>
       <div id="edPin" hidden></div>
       <div class="ed-location"><b id="edRegion"></b><span id="edHint"></span></div>
     </div>
@@ -51,7 +52,6 @@
           <div class="ed-segment" role="group" aria-label="ขอบเขตการแก้ไข"><button type="button" id="edInstance" aria-pressed="true">เฉพาะตัวนี้</button><button type="button" id="edKind" aria-pressed="false">ทั้งชนิด</button></div>
           <div id="edStats" class="ed-fields"></div>
         </fieldset>
-        <button type="button" id="edBossTrial" class="ed-test" hidden>ทดลองเล่นเป็นบอส</button>
         <button type="button" id="edPlay" class="ed-test">ทดสอบในแมตช์</button>
       </div>
       <div id="edSkillFields" hidden>
