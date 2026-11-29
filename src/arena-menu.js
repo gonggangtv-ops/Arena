@@ -42,14 +42,8 @@ window.installArenaMenuUX=function(){
     const legend=menu.querySelector('.moonfall-menu-legend');
     if(legend)legend.remove();
     menu.querySelector('.moonfall-cloak')?.remove();
-    const trial=make('button','go ghost');trial.id='bossTrialBtn';trial.type='button';
-    trial.setAttribute('aria-haspopup','dialog');trial.setAttribute('aria-controls','bossTrialPicker');
-    document.getElementById('soloBtn').after(trial);
-    trial.onclick=()=>ArenaBossTrial.open();trial.disabled=!MoonfallLoading.isReady();
-    MoonfallLoading.whenReady.then(()=>{trial.disabled=false});
     for(const [id,graphic,label,description] of [
       ['soloBtn','sword','เข้าสู่สนาม','เล่นคนเดียว · ฝึกฝนกับบอท'],
-      ['bossTrialBtn','forge','ทดลองเล่นเป็นบอส','เลือกบอสและต่อสู้กับผู้ท้าชิง'],
       ['qmBtn','people','จับคู่ด่วน','ออนไลน์ · ผู้เล่นจริง'],
       ['roomsBtn','gate','ห้องออนไลน์','สร้างห้อง · เล่นกับเพื่อน']
     ]){
@@ -81,9 +75,7 @@ window.installArenaMenuUX=function(){
     language.setAttribute('translate','no');
     language.setAttribute('aria-label',nextLanguage==='en'?'Switch to English':'เปลี่ยนเป็นภาษาไทย');
     language.onclick=()=>ArenaLanguage.select(nextLanguage);
-    const editor=make('button','arena-menu-tool','ตัวแก้ไขเกม');editor.id='arenaEditorBtn';editor.type='button';
-    editor.prepend(icon('control'));editor.onclick=()=>location.assign('editor.html'+(location.search.includes('lang=')?'?lang='+ArenaLanguage.language:''));
-    utilities.append(open,forge,editor,language);menu.querySelector('.moonfall-play-actions').after(utilities);
+    utilities.append(open,forge,language);menu.querySelector('.moonfall-play-actions').after(utilities);
 
     const dialog=make('dialog','arena-settings');dialog.id='arenaSettings';dialog.setAttribute('aria-labelledby','arenaSettingsTitle');
     const header=make('header','arena-settings-header'),headingCopy=make('div');

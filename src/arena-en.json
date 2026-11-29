@@ -734,7 +734,7 @@
   "สลับภาพ": "Switch between",
   "และ": "and",
   "โดยใช้ระบบเกมเดียวกัน": "with the same gameplay",
-  "ระยะกล้อง": "Camera distance",
+  "ระยะกล้อง": "Distance",
   "ใกล้เห็นตัวละครชัด": "Near gives a closer view of your hero",
   "ไกลเห็นพื้นที่รอบตัวมากขึ้น": "Far shows more of the battlefield",
   "คีย์ลัดและสัมผัส": "Keyboard and touch",
@@ -1395,5 +1395,18 @@
   "ผู้ท้าชิงคันศร": "Longbow",
   "ผู้ท้าชิงอัคคี": "Firebrand",
   "หาจุดยืนสำหรับผู้ท้าชิงไม่ได้": "No suitable ground was found for the challengers",
-  "ไม่พบบอสในแผนที่นี้": "This boss could not be found on the map"
+  "ไม่พบบอสในแผนที่นี้": "This boss could not be found on the map",
+  "รูปแบบสนาม": "Arena mode",
+  "ฝึกอิสระ": "Free practice",
+  "สู้กับผู้ท้าชิง": "Challenge battle",
+  "ทดลองบอส": "Boss trials",
+  "มุมกล้อง": "Camera",
+  "หมุนรอบตัว": "Orbit",
+  "ก้มเงย": "Elevation",
+  "คืนมุมเดิม": "Reset view",
+  "คืนคูลดาวน์": "Reset cooldowns",
+  "เดินด้วย WASD หรือจอย · แตะพื้นเพื่อเล็งสกิล": "Move with WASD or the stick. Tap the ground to aim.",
+  "ฝึกได้ต่อเนื่องโดยไม่มีผู้ท้าชิง": "Practice freely without challengers",
+  "วางหุ่นฝึก": "Place dummy",
+  "เลือกพื้นว่างเพื่อวางหุ่น": "Aim at clear ground for the dummy"
 }

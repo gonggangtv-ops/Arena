@@ -95,7 +95,6 @@ const ArenaEditor=window.ArenaEditor=(()=>{
     press('edSkills',skill);press('edMobs',!skill);
     press('edInstance',scope==='instance');press('edKind',scope==='kind');
     $('edMobFields').hidden=skill;$('edSkillFields').hidden=!skill;
-    $('edBossTrial').hidden=skill||!isBoss(m);
     $('edObjects').hidden=skill;$('edRange').hidden=!skill;
     $('edBrowse').textContent=skill?'สนามทดสอบ':'วัตถุในฉาก';
     press('edPlace',placing);stage.classList.toggle('ed-aim',skill||placing);
@@ -290,7 +289,7 @@ const ArenaEditor=window.ArenaEditor=(()=>{
       const r=CREEPS[m.kind].r,h=R3.gY(m.x,m.y),base=R3.toScreen(m.x,h,m.y);
       const top=R3.toScreen(m.x,h+2.8*r,m.y),side=R3.toScreen(m.x+r,h,m.y);
       if(!base.ok)continue;
-      const width=Math.max(14,Math.abs(side.x-base.x)*1.25);
+      const width=Math.max(14,Math.hypot(side.x-base.x,R3.toScreen(m.x,h,m.y+r).x-base.x)*1.25);
       const dx=(event.clientX-base.x)/width,dy=(event.clientY-clamp(event.clientY,Math.min(base.y,top.y),Math.max(base.y,top.y)))/width;
       const d=dx*dx+dy*dy;if(d<score){score=d;best=m}
     }
@@ -477,7 +476,7 @@ const ArenaEditor=window.ArenaEditor=(()=>{
   $('edBossTrial').onclick=()=>{
     if(busy||!validInputs())return;
     const m=selectedMob();
-    ArenaBossTrial.open({kind:m.kind,actorId:m.id,seed,project:draft,enter(){
+    ArenaBossTrial.open({kind:m&&isBoss(m)?m.kind:'snowqueen',actorId:m?.id,seed,project:draft,enter(){
       stopTrial();removeRing();panel.hidden=true;document.body.classList.remove('ed-open');
     },exit(){enterEditor(seed)}});
   };
@@ -517,5 +516,5 @@ const ArenaEditor=window.ArenaEditor=(()=>{
       $('edHint').textContent=ArenaLanguage.language==='en'?'Tap the ground to select a position':'แตะพื้นเพื่อเลือกตำแหน่ง';
     }
   });
-  return {open,frame,returnToEdit,get zoom(){return zoom},get testing(){return testing}};
+  return {open,frame,returnToEdit,groundAt,refreshView(){dirtyFrame=true},get zoom(){return zoom},get testing(){return testing}};
 })();

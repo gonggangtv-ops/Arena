@@ -1,5 +1,5 @@
 // Solo practice possesses the actual camp actor. Its opponents are heroes on one team.
-const ArenaBossTrial=(()=>{
+const ArenaBossTrial=window.ArenaBossTrial=(()=>{
   const picker=$('bossTrialPicker'),hud=$('bossTrialHud'),form=$('btForm'),phaseMenu=$('btPhase');
   const names={snowqueen:'ราชินีหิมะ',overlord:'จอมราชันย์สุริยคราส',boss:'ไททันลาวาบรรพกาล'};
   const tint={snowqueen:'#aee0f5',overlord:'#d3b5f4',boss:'#ffb88c'};
@@ -15,6 +15,18 @@ const ArenaBossTrial=(()=>{
   let source=null,boss=null,party=[],buttons=[],command=null,marked=null,held=false,stickId=null,stickX=0,stickY=0;
   let starting=false,finished=false,startPhase=0,shownPhase=-1,lastTarget=null,hudTime=0;
   const loading=$('loading'),aimMark=$('btAimMark');
+  const view=$('studioView'),camera={yaw:0,pitch:1,distance:1};
+  let free=false,ground=null;
+  function readView(){
+    camera.yaw=Number($('viewYaw').value)*Math.PI/180;
+    camera.pitch=Number($('viewPitch').value)*Math.PI/180;
+    camera.distance=Number($('viewDistance').value)/100;
+    window.ArenaEditor?.refreshView();
+  }
+  view.oninput=readView;
+  $('viewReset').onclick=()=>{for(const el of view.querySelectorAll('input'))el.value=el.defaultValue;readView()};
+  $('edCamera').onclick=$('btCamera').onclick=()=>{clearInput();view.showModal()};
+  $('btRestore').onclick=()=>{if(free&&boss){boss.cds={};boss.atkCd=boss.brT=boss.slT=0;syncHud();hud.focus()}};
   const selectedKind=()=>form.elements.trialBoss.value;
   function available(kind,phase){
     const cooldowns=kind==='snowqueen'?CREEPS.snowqueen.phaseCooldowns[phase]:kind==='overlord'?OVC[['A','B','C'][phase]]:null;
@@ -22,17 +34,20 @@ const ArenaBossTrial=(()=>{
   }
   function preview(){
     const kind=selectedKind();
+    const practice=$('btMode').value==='free';
+    $('btHelp').textContent=tr(practice?'เดินด้วย WASD หรือจอย · แตะพื้นเพื่อเล็งสกิล':'เดินด้วย WASD หรือจอย · แตะผู้ท้าชิงเพื่อเลือกเป้าหมาย');
+    $('btPickerNote').textContent=tr(practice?'ฝึกได้ต่อเนื่องโดยไม่มีผู้ท้าชิง':'ต่อสู้กับผู้ท้าชิง 3 คน');
     $('btPhaseField').hidden=kind==='boss';
     $('btKit').textContent=available(kind,Number(phaseMenu.value)).map(row=>tr(row[2])).join(' · ');
   }
   function open(options){
     if(starting||picker.open||net.mode!=='solo'||!loading.classList.contains('hidden')||!MoonfallLoading.isReady())return;
     if(state!=='bossTrial'){
-      if(state!=='menu'&&state!=='editor')return;
+      if(state!=='editor')return;
       const project=options?.project||ArenaProject.forMatch();
       source={...options,project,seed:options?.seed??project.seed??WD.seed};
-      form.elements.trialBoss.value=options?.kind||'snowqueen';phaseMenu.value='2';
-    }else{form.elements.trialBoss.value=boss.kind;phaseMenu.value=String(startPhase)}
+      $('btMode').value='free';form.elements.trialBoss.value=options?.kind||'snowqueen';phaseMenu.value='2';
+    }else{$('btMode').value=free?'free':'battle';form.elements.trialBoss.value=boss.kind;phaseMenu.value=String(startPhase)}
     clearInput();preview();picker.showModal();
   }
   function clearInput(){
@@ -84,8 +99,11 @@ const ArenaBossTrial=(()=>{
     boss=UMAP.get(original.id);units=[boss];UMAP=new Map([[boss.id,boss]]);myId=boss.id;
     boss.ctrl='host';boss.ph=ph;boss.cds={};boss.busyT=0;boss.brT=boss.slT=0;
     if(ph)boss.hp=Math.floor(boss.maxHp*(kind==='snowqueen'?(3-ph)/3:ph===1?.7:.35));
+    free=$('btMode').value==='free';ground=null;
+    $('btRestore').hidden=$('btDummy').hidden=!free;
+    $('btTarget').hidden=free;$('btTarget').textContent='';
     party=[];items=[];gameT=90;
-    for(const [i,[name,wk,look]] of challengers.entries()){
+    for(const [i,[name,wk,look]] of (free?[]:challengers).entries()){
       const p=spawnNear(boss,i),h=mkHero(i+1,tr(name),null,look,1);
       h.wk=wk;h.wt=1;h.wv=0;h.bot=true;h.lvl=4;h.skl=[1,0,0];h.pts=0;recalc(h,true);
       h.x=h.tx=p.x;h.y=h.ty=p.y;h.atkCd=.9+i*.35;h.ai.t=2+i*.5;
@@ -117,10 +135,9 @@ const ArenaBossTrial=(()=>{
   }
   function leave(){
     picker.close();hud.hidden=true;releaseActors();buttons=[];$('btActions').replaceChildren();
-    const exit=source?.exit;source=null;party=[];boss=null;finished=false;myId=0;
+    const exit=source.exit;source=null;party=[];boss=null;finished=false;myId=0;
     units=[];UMAP.clear();aoes=[];projs=[];fxq=[];parts=[];texts=[];swings=[];shakeA=0;TGT.t=0;
-    if(exit){exit();return}
-    R3.menuReady=0;R3.menuQueued=0;showMenu();AU.pickMusic();$('bossTrialBtn')?.focus({preventScroll:true});
+    exit();
   }
   function target(){
     if(marked&&!marked.dead)return marked;
@@ -128,6 +145,20 @@ const ArenaBossTrial=(()=>{
     for(const h of party)if(!h.dead){const d=dist(boss,h);if(d<best){best=d;nearest=h}}
     return nearest;
   }
+  let dummyId=250000;
+  $('btDummy').onclick=()=>{
+    if(!free||!boss)return;
+    const p=ground||{x:boss.x+boss.fx*220,y:boss.y+boss.fy*220};
+    if(blockedAt(p,30)||inWater(p.x,p.y)||dist(p,boss)<boss.r+32){
+      $('btTarget').hidden=false;$('btTarget').textContent=tr('เลือกพื้นว่างเพื่อวางหุ่น');return;
+    }
+    const old=party[0];
+    if(old){old.dead=true;UMAP.delete(old.id);units=units.filter(u=>u!==old)}
+    const dummy=mkHero(++dummyId,tr('หุ่นฝึก'),null,0,1);
+    dummy.x=dummy.tx=p.x;dummy.y=dummy.ty=p.y;dummy.hp=dummy.maxHp=5000;
+    $('btTarget').hidden=true;addUnit(dummy);party=[dummy];ground={...p,r:dummy.r,id:dummy.id};
+    hud.focus({preventScroll:true});
+  };
   function timeLeft(move){
     if(move==='basic')return boss.atkCd;
     if(move==='breath')return boss.brT;
@@ -139,8 +170,8 @@ const ArenaBossTrial=(()=>{
     if(buttons.some(b=>b.move===move)&&timeLeft(move)<=0)command=move;
   }
   function control(u,dt){
-    const input=localInput(),enemy=target();
-    u.busyT=Math.max(0,u.busyT-dt);u.aggro=enemy;
+    const input=localInput(),enemy=free?(ground||{x:u.x+u.fx*260,y:u.y+u.fy*260,r:0,id:-1}):target();
+    u.busyT=Math.max(0,u.busyT-dt);u.aggro=free?null:enemy;
     let move=command;command=null;
     if(!move&&(held||keys.KeyJ||keys.Space&&document.activeElement===hud))move='basic';
     if(u.stunT>0||u.kb)move=null;
@@ -162,9 +193,11 @@ const ArenaBossTrial=(()=>{
     }
     const mx=input.mx+stickX,my=input.my+stickY,len=Math.max(1,Math.hypot(mx,my));
     const scale=u.qBlink||u.fw?0:u.busyT>0?.15:1;
-    return {mx:mx/len*scale,my:my/len*scale};
+    const c=Math.cos(camera.yaw),s=Math.sin(camera.yaw);
+    return {mx:(mx*c+my*s)/len*scale,my:(my*c-mx*s)/len*scale};
   }
   function challenger(u,dt){
+    if(free)return {mx:0,my:0};
     const d=dist(u,boss),stop=u.range+(u.melee?boss.r*.7:0);
     if(!boss.dead&&u.stunT<=0){
       if(d<=u.range+boss.r)basic(u,boss);
@@ -195,16 +228,16 @@ const ArenaBossTrial=(()=>{
     textIfChanged($('btHpText'),fmtN(Math.max(0,boss.hp))+' / '+fmtN(boss.maxHp));
     textIfChanged($('btPhaseNow'),boss.kind==='boss'?'':tr('เฟส')+' '+phases[boss.ph]);
     const remaining=party.filter(h=>!h.dead).length;
-    textIfChanged($('btRemaining'),tr('ผู้ท้าชิง')+' '+remaining+'/'+party.length);
-    const enemy=target();
-    if(enemy!==lastTarget){lastTarget=enemy;textIfChanged($('btTarget'),enemy?tr('เป้าหมาย')+' · '+enemy.name:'')}
+    textIfChanged($('btRemaining'),free?(party.length?tr('หุ่นฝึก')+' '+fmtN(party[0].hp)+' HP':tr('ฝึกอิสระ')):tr('ผู้ท้าชิง')+' '+remaining+'/'+party.length);
+    const enemy=target();if(!free)$('btTarget').hidden=false;
+    if(!free&&enemy!==lastTarget){lastTarget=enemy;textIfChanged($('btTarget'),enemy?tr('เป้าหมาย')+' · '+enemy.name:'')}
     for(const {move,key,node,hotkey} of buttons){
       const wait=Math.max(0,Math.ceil(timeLeft(move)));
       node.setAttribute('aria-disabled',String(wait>0||boss.busyT>0||finished));
       node.toggleAttribute('data-cooling',wait>0);
       textIfChanged(hotkey,wait?String(wait):key);
     }
-    if(!finished&&(boss.dead||remaining===0)){
+    if(!finished&&(boss.dead||!free&&remaining===0)){
       finished=true;clearInput();$('btOutcome').textContent=tr(boss.dead?'บอสพ่ายแพ้':'พิชิตผู้ท้าชิงครบแล้ว');
       $('btResult').hidden=false;$('btRetry').focus({preventScroll:true});
     }
@@ -213,13 +246,13 @@ const ArenaBossTrial=(()=>{
     if(starting||picker.open||!boss||!loading.classList.contains('hidden'))return;
     const landscape=H<=W*1.05;
     hud.classList.toggle('bt-rotate',!landscape);
-    if(landscape&&!window.__pause){
+    if(landscape&&!window.__pause&&!view.open){
       if(!finished)hostUpdate(dt);
       fxUpdate(dt);hudTime-=dt;
       if(hudTime<=0){hudTime=.08;syncHud()}
     }
     if(view3D&&has3D()&&R3.ok){$('gl').style.visibility='visible';R3.frame(dt)}else draw2D();
-    const enemy=landscape&&!finished&&target(),p=enemy&&w2s(enemy.x,enemy.y);
+    const enemy=landscape&&!finished&&(free?ground:target()),p=enemy&&w2s(enemy.x,enemy.y);
     aimMark.hidden=!p||!p.ok||p.x<0||p.x>W||p.y<0||p.y>H;
     if(!aimMark.hidden)aimMark.style.transform='translate('+Math.round(p.x)+'px,'+Math.round(p.y)+'px)';
   }
@@ -227,7 +260,7 @@ const ArenaBossTrial=(()=>{
   $('btCancel').onclick=()=>picker.close();
   picker.addEventListener('close',()=>{if(!starting&&state!=='bossTrial')source=null});
   $('btPick').onclick=()=>open();$('btLeave').onclick=leave;
-  $('btRetry').onclick=()=>{form.elements.trialBoss.value=boss.kind;phaseMenu.value=String(startPhase);start()};
+  $('btRetry').onclick=()=>{$('btMode').value=free?'free':'battle';form.elements.trialBoss.value=boss.kind;phaseMenu.value=String(startPhase);start()};
   hud.tabIndex=-1;
   const stick=$('btStick');
   function steer(e){
@@ -241,13 +274,14 @@ const ArenaBossTrial=(()=>{
   stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===stickId)resetStick()};
   cv.addEventListener('pointerdown',e=>{
     if(state!=='bossTrial'||!boss||finished||picker.open)return;
-    const p=screenToWorld(e.clientX,e.clientY);if(!p)return;
+    const p=view3D&&R3.ok?ArenaEditor.groundAt(e):screenToWorld(e.clientX,e.clientY);if(!p)return;
+    if(free){ground={x:p.x,y:p.y,r:0,id:-1};hud.focus({preventScroll:true});return}
     let best=150;marked=null;
     for(const h of party){const d=dist(p,h);if(!h.dead&&d<best){marked=h;best=d}}
     hud.focus({preventScroll:true});
   });
   addEventListener('keydown',e=>{
-    if(state!=='bossTrial'||!boss||picker.open||starting||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(state!=='bossTrial'||!boss||picker.open||view.open||starting||e.altKey||e.ctrlKey||e.metaKey)return;
     if(e.code==='Escape'){e.preventDefault();open();return}
     if(finished)return;
     if(e.code==='Space'&&e.target.closest?.('button'))return;
@@ -257,5 +291,5 @@ const ArenaBossTrial=(()=>{
   });
   addEventListener('blur',()=>{if(state==='bossTrial')clearInput()});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='bossTrial')clearInput()});
-  return {open,frame,control,challenger};
+  return {open,frame,control,challenger,camera};
 })();
