@@ -7,14 +7,15 @@ withLoading = fn => { try { fn() } catch (e) { console.error('match start', e &&
 return {
   ver: VER,
   // a new quick-match lobby with nobody in it yet; the first join starts the usual 30 s countdown
-  open(code, tr) {
+  open(code, tr, opt = {}) {
     net.mode = 'host'; net.qm = true; net.srv = true; net.code = code; net.tr = tr; net.pub = false; net.pw = '';
     net.lobby = []; net.cl = {}; net.inputs = {}; net.spec = {}; net.chat = []; net.chatT = {}; net.starting = false; net.snapT = 0;
-    net.qmEnd = performance.now() + QM_WAIT * 1000; state = 'lobby'; gameOver = false;
+    net.qmEnd = performance.now() + (opt.wait || QM_WAIT) * 1000; state = 'lobby'; gameOver = false;   // the back office sets the countdown
   },
   join(cid, hello) { hostJoin(cid, hello) },
   msg(cid, d) { hostOnData(cid, d) },
   knows(cid) { return !!net.cl[cid] },
+  names() { return net.lobby.map(p => p.name) },
   leave(cid) { if (net.cl[cid]) hostDrop(cid) },
   // one step of d.js's frame loop for a host: simulate, age the effects, send snapshots 15 times a second
   tick(dt) {

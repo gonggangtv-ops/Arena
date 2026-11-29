@@ -154,6 +154,9 @@ if arena and not web:
           '  const room = (function () {']
     host=open(os.path.join(D,'server','game-host.js'),encoding='utf-8').read()
     gen='\n'.join(head)+'\n'+js+'\n'+host+'\n  })();\n  room.dispose = G.dispose;\n  return room;\n}\n'
+    # the back office page (served by the Worker; its API needs the ADMIN_PASSWORD secret)
+    import shutil as _sh
+    _sh.copy(os.path.join(D,'admin.html'),os.path.join(D,'..','app','src','main','assets','admin.html'))
     os.makedirs(os.path.join(D,'server','gen'),exist_ok=True)
     gp=os.path.join(D,'server','gen','arena-game.js')
     open(gp,'w',encoding='utf-8').write(gen)

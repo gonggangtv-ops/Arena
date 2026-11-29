@@ -49,8 +49,8 @@ def get_json(url):
 class Server:
     """wrangler dev on a fixed port with persisted Durable Object storage, so it can be restarted in place."""
 
-    def __init__(self, state):
-        self.port, self.state, self.proc, self.n = free_port(), state, None, 0
+    def __init__(self, state, extra=()):
+        self.port, self.state, self.proc, self.n, self.extra = free_port(), state, None, 0, list(extra)
         self.base = f'http://127.0.0.1:{self.port}'
 
     def start(self):
@@ -59,7 +59,7 @@ class Server:
         log = open(self.state / f'wrangler-{self.n}.log', 'w')
         self.proc = subprocess.Popen(wrangler() + ['dev', '--local', '--ip', '127.0.0.1', '--port', str(self.port),
                                                    '--inspector-port', str(free_port()), '--persist-to', str(self.state / 'do'),
-                                                   '--show-interactive-dev-session=false'],
+                                                   '--show-interactive-dev-session=false'] + self.extra,
                                      cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         t0, deadline = time.time(), time.time() + 150
         while time.time() < deadline:

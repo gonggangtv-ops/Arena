@@ -2442,11 +2442,12 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
     let L=o?[o]:window.AR_MP_SERVER!==undefined?[window.AR_MP_SERVER]:(/^https?:$/.test(location.protocol)?[location.origin]:[]).concat([MP_SERVER]);
     L=[...new Set(L.filter(Boolean).map(s=>String(s).replace(/\/+$/,'')))];
     const next=(i,n)=>{if(i>=L.length){if(!again)this.settle('');if((this.pn=(this.pn||0)+1)<=10)setTimeout(()=>{if(this.base==='')this.probe(true)},30000);return}
-      this.get(L[i]+'/mp/ping',8000,(j,slow)=>{if(j&&j.arena&&!j.down){if(!again||this.base==='')this.settle(L[i])}else if(slow&&n<2)next(i,n+1);else next(i+1,0)})};
+      this.get(L[i]+'/mp/ping',8000,(j,slow)=>{if(j&&j.arena&&!j.down){this.info=j;if(!again||this.base==='')this.settle(L[i])}else if(slow&&n<2)next(i,n+1);else next(i+1,0)})};
     next(0,0)},
   get(url,ms,cb){let ac=null,slow=false;try{ac=new AbortController()}catch(e){}const to=setTimeout(()=>{slow=true;try{ac&&ac.abort()}catch(e){}},ms);
     fetch(url,{cache:'no-store',signal:ac?ac.signal:undefined}).then(r=>r.ok?r.json():null).then(j=>{clearTimeout(to);cb(j,slow)},()=>{clearTimeout(to);cb(null,slow)})},
-  settle(b){this.base=b;const f=this.wait;this.wait=null;if(!window.MoonfallLoading||MoonfallLoading.isReady())syncMpButtons();if(f)f()},   // the loading screen re-enables the buttons itself
+  settle(b){this.base=b;const f=this.wait;this.wait=null;if(!window.MoonfallLoading||MoonfallLoading.isReady())syncMpButtons();if(f)f();
+    if(b&&this.info&&this.info.motd&&!f)setTimeout(()=>{if(state==='menu'&&!$('menuMsg').textContent)menuMsg('📢 '+this.info.motd,'#ffd27a')},0)},   // the back office's message of the day   // the loading screen re-enables the buttons itself
   // an online button pressed while the server check is still running continues once it is done
   hold(f){if(this.base!==null)return false;this.wait=f;menuMsg('กำลังเชื่อมต่อเซิร์ฟเวอร์…','#9fb6b8');return true},
   api(path,cb){const b=this.base;this.get(b+path+(path.indexOf('?')<0?'?':'&')+'ns='+encodeURIComponent(NET_PREFIX),12000,j=>{if(!j)this.recheck(b);cb(j)})},
@@ -2454,7 +2455,7 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
   recheck(b){this.get(b+'/mp/ping',8000,j=>{if(this.base===b&&!(j&&j.arena&&!j.down)){this.base='';syncMpButtons();setTimeout(()=>{if(this.base==='')this.probe(true)},30000)}})},
   list(cb){this.api('/mp/rooms',j=>cb(Array.isArray(j)?j:[],!!j))},
   // quick match is decided by the server: {join:code} enters a waiting lobby, {host:code} opens a new one
-  qm(skip,cb){this.api('/mp/qm?v='+encodeURIComponent(String(VER))+'&s='+skip.join(','),j=>cb(j&&(typeof j.join==='string'||typeof j.host==='string')?j:null))},
+  qm(skip,cb){this.api('/mp/qm?v='+encodeURIComponent(String(VER))+'&s='+skip.join(','),j=>cb(j&&(typeof j.join==='string'||typeof j.host==='string'||j.closed)?j:null))},
   host(code,h){this.reset();this.gone=false;this.role='h';this.code=code;this.key=cfId(20);this.h=h;this.connect()},
   // srv: a quick-match room the server itself runs (it is the host; every player is a client)
   join(code,hello,h,quick,srv){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cfId(12);this.hello=hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.connect()},
@@ -2476,11 +2477,13 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
       this.flush()}
     else if(d.t==='_l'){if(this.known.delete(d.c))this.h.leave(d.c)}
     else if(d.t==='_m'){if(this.h.merge)this.h.merge(d.c)}
+    else if(d.t==='_a')netNotice(d.m)
     else if(d.t==='_x')this.lost(d.c|0,true)},
   ctlC(d){if(d.t==='_ok'){const first=!this.opened;this.up=true;this.retry=0;this.lostAt=0;this.inp=null;this.back();
       if(first){this.opened=true;this.ws.send(JSON.stringify(this.hello));this.h.open()}
       const Q=this.outQ;this.outQ=[];for(const s of Q)this.ws.send(s)}
     else if(d.t==='_w'){if(this.opened&&!this.away){this.away=true;if(this.h.away)this.h.away()}}
+    else if(d.t==='_a')netNotice(d.m)
     else if(d.t==='_x')this.lost(d.c|0,true)},
   back(){if(this.away){this.away=false;if(this.h.back)this.h.back()}},
   // a dropped connection comes back with the same id; the room's own close codes (4000-4999) end it
@@ -2564,6 +2567,7 @@ function quickMatch(tries,skip,note){
     setTimeout(()=>{if(net.qmTok===tok)quickMatch(tries+1,sk||skip,note)},250+Math.random()*700)};
   if(T.kind==='cf'){
     T.qm(skip,r=>{if(!live())return;if(!r){leaveNet();showMenu();menuMsg('เชื่อมต่อเซิร์ฟเวอร์จับคู่ไม่ได้ ตรวจอินเทอร์เน็ต');return}
+      if(r.closed){leaveNet();showMenu();menuMsg(String(r.msg||'ปิดจับคู่ด่วนชั่วคราว').slice(0,120));return}   // switched off in the back office
       if(r.join){qmJoinCf(r.join,r.srv);return}
       net.mode='host';net.code=r.host;T.host(r.host,hostHandlers(()=>{T.close();net.mode='search';again(skip.concat([r.host]))}))});
     return}
@@ -2657,6 +2661,8 @@ function kickPlayer(cid){if(net.mode!=='host'||!net.cl[cid])return;const p=net.l
 // a short drop on the Cloudflare transport: the room waits while the connection comes back
 const NET_AWAY='การเชื่อมต่อหลุดชั่วคราว กำลังเชื่อมต่อใหม่…';
 function netAway(){if(state==='play')announce={txt:NET_AWAY,t:30};else if(state==='lobby')$('lobbyMsg').textContent=NET_AWAY}
+// an announcement from the back office, on whatever screen the player is on
+function netNotice(m){const s='📢 '+String(m||'').slice(0,200);if(state==='play')announce={txt:s,t:8};else if(state==='lobby')$('lobbyMsg').textContent=s;else menuMsg(s,'#ffd27a')}
 function netBack(){if(announce&&announce.txt===NET_AWAY)announce=null;if($('lobbyMsg').textContent===NET_AWAY)$('lobbyMsg').textContent=''}
 function clientHandlers(code,fail){return{open:()=>{clearTimeout(fail)},msg:clientOnData,away:netAway,back:netBack,
   close:()=>{clearTimeout(fail);netBack();if(net.mode!=='client')return;const qm=net.qm;
@@ -13974,14 +13980,15 @@ withLoading = fn => { try { fn() } catch (e) { console.error('match start', e &&
 return {
   ver: VER,
   // a new quick-match lobby with nobody in it yet; the first join starts the usual 30 s countdown
-  open(code, tr) {
+  open(code, tr, opt = {}) {
     net.mode = 'host'; net.qm = true; net.srv = true; net.code = code; net.tr = tr; net.pub = false; net.pw = '';
     net.lobby = []; net.cl = {}; net.inputs = {}; net.spec = {}; net.chat = []; net.chatT = {}; net.starting = false; net.snapT = 0;
-    net.qmEnd = performance.now() + QM_WAIT * 1000; state = 'lobby'; gameOver = false;
+    net.qmEnd = performance.now() + (opt.wait || QM_WAIT) * 1000; state = 'lobby'; gameOver = false;   // the back office sets the countdown
   },
   join(cid, hello) { hostJoin(cid, hello) },
   msg(cid, d) { hostOnData(cid, d) },
   knows(cid) { return !!net.cl[cid] },
+  names() { return net.lobby.map(p => p.name) },
   leave(cid) { if (net.cl[cid]) hostDrop(cid) },
   // one step of d.js's frame loop for a host: simulate, age the effects, send snapshots 15 times a second
   tick(dt) {

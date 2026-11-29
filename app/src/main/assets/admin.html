@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>MuzCruor · หลังบ้าน</title>
+<style>
+:root{--bg:#080b16;--panel:#111729;--line:#232c47;--text:#e8ecf7;--dim:#8f9ab8;--gold:#f2c76b;--ok:#5fd39a;--bad:#ff7a7a;--blue:#7fb4ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,"Noto Sans Thai",sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(8,11,22,.94);backdrop-filter:blur(6px);z-index:2}
+header h1{font-size:18px;margin:0;letter-spacing:.02em}header h1 span{color:var(--gold)}
+header .sp{flex:1}header small{color:var(--dim)}
+main{max-width:1180px;margin:0 auto;padding:20px;display:grid;gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.card h2{font-size:15px;margin:0 0 12px;color:var(--gold);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:28px;font-variant-numeric:tabular-nums}.kpi span{color:var(--dim);font-size:13px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:820px){.two{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:500;font-size:13px}
+td.names{color:var(--dim);font-size:13px;max-width:360px}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line);white-space:nowrap}
+.tag.srv{color:var(--gold);border-color:#5a4a26}.tag.play{color:var(--ok);border-color:#24533d}.tag.over{color:var(--dim)}
+button{font:inherit;color:var(--text);background:#1c2541;border:1px solid #2f3b63;border-radius:8px;padding:7px 14px;cursor:pointer}
+button:hover{background:#25305a}button.primary{background:var(--gold);color:#1a1405;border-color:var(--gold);font-weight:600}
+button.danger{color:var(--bad);border-color:#5a2b33;background:transparent;padding:4px 10px;font-size:13px}
+input[type=text],input[type=password],input[type=number],textarea{width:100%;font:inherit;color:var(--text);background:#0b1020;border:1px solid #2f3b63;border-radius:8px;padding:8px 10px}
+textarea{min-height:64px;resize:vertical}
+label{display:block;margin:10px 0 4px;color:var(--dim);font-size:13px}
+.row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.switch{display:flex;align-items:center;gap:10px;margin:8px 0}.switch input{width:18px;height:18px;accent-color:var(--gold)}
+.msg{min-height:20px;font-size:13px;color:var(--dim)}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+.empty{color:var(--dim);padding:10px 0}
+#login{max-width:360px;margin:12vh auto}#app{display:none}
+</style>
+</head>
+<body>
+<div id="login" class="card">
+  <h2>หลังบ้าน MuzCruor</h2>
+  <label for="pw">รหัสผ่านแอดมิน</label>
+  <input id="pw" type="password" autocomplete="current-password">
+  <div class="row"><button class="primary" id="loginBtn">เข้าสู่ระบบ</button></div>
+  <div class="msg" id="loginMsg"></div>
+</div>
+
+<div id="app">
+<header><h1>Muz<span>Cruor</span> · หลังบ้าน</h1><div class="sp"></div><small id="updated"></small><button id="logout">ออกจากระบบ</button></header>
+<main>
+  <section class="kpis">
+    <div class="kpi"><b id="kOnline">0</b><span>ผู้เล่นออนไลน์ตอนนี้</span></div>
+    <div class="kpi"><b id="kRooms">0</b><span>ห้องที่เปิดอยู่</span></div>
+    <div class="kpi"><b id="kMatches">0</b><span>แมตช์วันนี้</span></div>
+    <div class="kpi"><b id="kJoins">0</b><span>เข้าห้องวันนี้ (ครั้ง)</span></div>
+    <div class="kpi"><b id="kPeak">0</b><span>ออนไลน์พร้อมกันสูงสุดวันนี้</span></div>
+  </section>
+
+  <section class="card">
+    <h2>ห้องและผู้เล่นตอนนี้</h2>
+    <table><thead><tr><th>รหัส</th><th>แบบ</th><th>สถานะ</th><th>ผู้เล่น</th><th>เปิดมาแล้ว</th><th></th></tr></thead><tbody id="rooms"></tbody></table>
+    <div class="empty" id="noRooms">ยังไม่มีห้องเปิดอยู่</div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h2>ประกาศถึงผู้เล่น</h2>
+      <label for="annText">ข้อความขึ้นจอทุกคนที่อยู่ในห้องตอนนี้ (ไม่เกิน 200 ตัวอักษร)</label>
+      <textarea id="annText" maxlength="200" placeholder="เช่น อีก 10 นาทีเซิร์ฟเวอร์จะปิดปรับปรุง"></textarea>
+      <div class="row"><button class="primary" id="annBtn">ส่งประกาศ</button></div>
+      <div class="msg" id="annMsg"></div>
+      <label for="motd">ข้อความต้อนรับ ขึ้นที่เมนูเมื่อเปิดเกม (เว้นว่างเพื่อปิด · บันทึกด้วยปุ่มบันทึกการตั้งค่า)</label>
+      <input id="motd" type="text" maxlength="200">
+    </section>
+
+    <section class="card">
+      <h2>ตั้งค่า</h2>
+      <div class="switch"><input id="sQm" type="checkbox"><label for="sQm" style="margin:0;color:var(--text)">เปิดจับคู่ด่วน</label></div>
+      <label for="qmMsg">ข้อความเมื่อปิดจับคู่ด่วน</label>
+      <input id="qmMsg" type="text" maxlength="120" placeholder="ปิดจับคู่ด่วนชั่วคราว">
+      <div class="switch"><input id="sSrv" type="checkbox"><label for="sSrv" style="margin:0;color:var(--text)">ให้ Cloudflare คำนวณแมตช์จับคู่ด่วน (ปิด = ผู้เล่นคนแรกเป็นโฮสต์)</label></div>
+      <label for="wait">นับถอยหลังก่อนเริ่มจับคู่ด่วน (วินาที, 10–120)</label>
+      <input id="wait" type="number" min="10" max="120" step="5">
+      <div class="row"><button class="primary" id="saveBtn">บันทึกการตั้งค่า</button></div>
+      <div class="msg" id="saveMsg"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>สถิติรายวัน (เวลาไทย)</h2>
+    <table><thead><tr><th>วันที่</th><th>ห้องที่เปิด</th><th>แมตช์</th><th>เข้าห้อง (ครั้ง)</th><th>ออนไลน์พร้อมกันสูงสุด</th></tr></thead><tbody id="days"></tbody></table>
+    <div class="empty" id="noDays">ยังไม่มีข้อมูล</div>
+  </section>
+</main>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let pw=sessionStorage.getItem('arAdmin')||'',timer=0,last=null;
+async function api(path,body){
+  const r=await fetch('/mp/admin/'+path,{method:body?'POST':'GET',headers:Object.assign({Authorization:'Bearer '+pw},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined,cache:'no-store'});
+  let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok){const e=new Error(j.err||('HTTP '+r.status));e.status=r.status;throw e}
+  return j;
+}
+function say(id,text,ok){const m=$(id);m.textContent=text;m.className='msg'+(ok===true?' ok':ok===false?' bad':'')}
+const ago=ms=>{const s=Math.max(0,Math.round(ms/1000));return s<60?s+' วิ':s<3600?Math.floor(s/60)+' นาที':Math.floor(s/3600)+' ชม. '+Math.floor(s%3600/60)+' นาที'};
+const kindOf=r=>r.kind==='srv'?'<span class="tag srv">จับคู่ด่วน · เซิร์ฟเวอร์</span>':r.qm?'<span class="tag">จับคู่ด่วน · ผู้เล่นโฮสต์</span>':r.pub?'<span class="tag">ห้องสาธารณะ</span>':'<span class="tag">ห้องส่วนตัว</span>';
+const stOf=st=>st==='play'?'<span class="tag play">กำลังเล่น</span>':st==='over'?'<span class="tag over">จบแมตช์</span>':'<span class="tag">รอในล็อบบี้</span>';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(s){
+  last=s;const today=s.days[0]&&s.days[0].day===new Date(s.now+7*3600e3).toISOString().slice(0,10)?s.days[0]:{matches:0,joins:0,peak:0};
+  $('kOnline').textContent=s.online;$('kRooms').textContent=s.rooms.length;$('kMatches').textContent=today.matches;$('kJoins').textContent=today.joins;$('kPeak').textContent=today.peak;
+  $('rooms').innerHTML=s.rooms.map(r=>`<tr><td><b>${esc(r.c)}</b></td><td>${kindOf(r)}</td><td>${stOf(r.st)}</td><td><b>${r.n}</b> คน<br><span class="names">${esc((r.names||[]).join(', '))}</span></td><td>${ago(s.now-r.since)}</td><td><button class="danger" data-ns="${esc(r.ns)}" data-c="${esc(r.c)}">ปิดห้อง</button></td></tr>`).join('');
+  $('noRooms').style.display=s.rooms.length?'none':'';
+  $('days').innerHTML=s.days.map(d=>`<tr><td>${esc(d.day)}</td><td>${d.rooms}</td><td>${d.matches}</td><td>${d.joins}</td><td>${d.peak}</td></tr>`).join('');
+  $('noDays').style.display=s.days.length?'none':'';
+  $('updated').textContent='อัปเดต '+new Date().toLocaleTimeString('th-TH');
+}
+function fillCfg(c){$('sQm').checked=!!c.qm;$('sSrv').checked=!!c.srv;$('wait').value=c.wait;$('motd').value=c.motd||'';$('qmMsg').value=c.qmMsg||''}
+async function refresh(first){
+  try{const s=await api('state');render(s);if(first)fillCfg(s.cfg)}
+  catch(e){if(e.status===401||e.status===429)return logout(e.message);$('updated').textContent='อัปเดตไม่ได้: '+e.message}
+}
+async function login(){
+  pw=$('pw').value;say('loginMsg','กำลังตรวจรหัส…');
+  try{await api('login',{});sessionStorage.setItem('arAdmin',pw);start()}catch(e){pw='';say('loginMsg',e.message,false)}
+}
+function start(){$('login').style.display='none';$('app').style.display='block';refresh(true);clearInterval(timer);timer=setInterval(()=>refresh(false),5000)}
+function logout(msg){clearInterval(timer);pw='';sessionStorage.removeItem('arAdmin');$('app').style.display='none';$('login').style.display='';$('pw').value='';say('loginMsg',typeof msg==='string'?msg:'',false)}
+$('loginBtn').onclick=login;$('pw').onkeydown=e=>{if(e.key==='Enter')login()};$('logout').onclick=()=>logout('');
+$('annBtn').onclick=async()=>{const text=$('annText').value.trim();if(!text)return say('annMsg','พิมพ์ข้อความก่อน',false);
+  try{const r=await api('announce',{text});say('annMsg','ส่งแล้ว ถึงผู้เล่น '+r.players+' คน',true);$('annText').value=''}catch(e){say('annMsg',e.message,false)}};
+$('saveBtn').onclick=async()=>{try{const r=await api('settings',{qm:$('sQm').checked,srv:$('sSrv').checked,wait:+$('wait').value||30,motd:$('motd').value,qmMsg:$('qmMsg').value});fillCfg(r.cfg);say('saveMsg','บันทึกแล้ว (มีผลกับห้องใหม่ภายใน 15 วินาที)',true)}catch(e){say('saveMsg',e.message,false)}};
+$('rooms').onclick=async e=>{const b=e.target.closest('button[data-c]');if(!b||!confirm('ปิดห้อง '+b.dataset.c+'? ผู้เล่นในห้องจะถูกส่งกลับเมนู'))return;
+  try{await api('close',{ns:b.dataset.ns,c:b.dataset.c});refresh(false)}catch(err){alert(err.message)}};
+if(pw)start();
+</script>
+</body>
+</html>
