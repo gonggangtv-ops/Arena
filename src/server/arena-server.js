@@ -2,10 +2,13 @@
 //
 //   GET /mp/ping                    {arena:1, proto[, down]}    the game probes this before it picks the Cloudflare transport
 //   GET /mp/rooms?ns=               [room card…]                public rooms (ArenaLobby)
-//   GET /mp/qm?ns=&v=&s=            {join:code} | {host:code}   quick match: which lobby to enter, or which new lobby to open (ArenaLobby)
+//   GET /mp/qm?ns=&v=&s=            {join:code[,srv:1]} | {host:code}   quick match: the lobby to enter (srv: run by the server), or a new one to host
 //   GET /mp/ws?ns=&c=&r=h|c&…       WebSocket into one room     (ArenaRoom)
 //
-// The room creator's browser still simulates the match ("host" in c.js). An ArenaRoom is the room itself: it accepts every
+// Quick match runs on the server: when the player's game version is the one built into src/server/gen/arena-game.js, the
+// ArenaRoom runs the match itself (the same host code as a browser, driven 30 times a second) and every player is a client.
+// Rooms made with a code, and quick match for any other version, are still simulated by the creator's browser ("host" in
+// c.js); then the ArenaRoom relays. In both cases an ArenaRoom is the room itself: it accepts every
 // player's WebSocket, relays host <-> client messages, keeps the room through short drops and server restarts (players
 // reconnect with the same id), and reports the room card to the lobby. ArenaLobby keeps the public list and pairs
 // quick-match players, so two people pressing the button at once always land in the same lobby.
@@ -22,6 +25,7 @@
 // Close codes the game reads: 4000 room closed · 4001 removed by the host · 4003 code taken · 4004 no such room ·
 // 4005 replaced by a newer connection · 4008 room full · 4029 too many messages · 4400 bad request.
 import { DurableObject } from 'cloudflare:workers';
+import { createGame, GAME_VER } from './gen/arena-game.js';
 
 const PROTO = 1;
 const NS_RE = /^[a-z0-9-]{1,32}$/, CODE_RE = /^[A-Z0-9]{5}$/, CID_RE = /^[a-z0-9]{6,16}$/, KEY_RE = /^[a-z0-9]{12,32}$/;
@@ -47,7 +51,7 @@ function code5() {
 // the card a host may publish; quick-match lobbies only need what matchmaking reads
 function card(d, code) {
   const qm = d.qm ? 1 : 0;
-  const c = { c: code, qm, pub: d.pub ? 1 : 0, v: typeof d.v === 'number' ? d.v : str(d.v, 40), n: int(d.n, 0, 64), max: int(d.max, 2, 64),
+  const c = { c: code, qm, srv: d.srv ? 1 : 0, pub: d.pub ? 1 : 0, v: typeof d.v === 'number' ? d.v : str(d.v, 40), n: int(d.n, 0, 64), max: int(d.max, 2, 64),
     st: ['lobby', 'play', 'full'].includes(d.st) ? d.st : 'lobby' };
   if (!qm) Object.assign(c, { name: str(d.name, 24), host: str(d.host, 16), lock: d.lock ? 1 : 0, fill: int(d.fill, 0, 64),
     size: ['A', 'S', 'M', 'L'].includes(d.size) ? d.size : 'A', ts: [1, 2, 4].includes(d.ts | 0) ? d.ts | 0 : 1 });
@@ -128,6 +132,7 @@ export class ArenaRoom extends DurableObject {
     if (r === 'h') {
       const key = q.get('k') || '';
       if (!KEY_RE.test(key)) return this.refuse(4400, 'bad');
+      if (this.game) return this.refuse(4003, 'taken');
       if (this.host && (att(this.host) || {}).k !== key) return this.refuse(4003, 'taken');
       const st = await this.ctx.storage.get('host');
       if (st && st.k !== key) {
@@ -168,14 +173,19 @@ export class ArenaRoom extends DurableObject {
       const cid = q.get('i') || '';
       if (!CID_RE.test(cid)) return this.refuse(4400, 'bad');
       const wait = q.get('w') === '1' || q.get('re') === '1', quick = q.get('q') === '1';
-      if (!this.host && ((!wait && !this.idleT) || this.ended)) return this.refuse(4004, 'none');
+      // a quick-match room the server runs: the first player opens it; a reconnect to a room that is gone is turned away
+      if (q.get('s') === '1' && !this.host && !this.game) {
+        if (q.get('re') === '1' || this.ended || !quick) return this.refuse(4004, 'none');
+        this.startGame();
+      }
+      if (!this.host && !this.game && ((!wait && !this.idleT) || this.ended)) return this.refuse(4004, 'none');
       if (this.host && quick && !this.meta.qm) return this.refuse(4004, 'none');
       const old = this.cl.get(cid);
       if (old) { this.cl.delete(cid); this.waiting.delete(cid); shut(old, 4005, 'replaced') }
       if (this.cl.size >= CL_MAX) return this.refuse(4008, 'full');
       const pair = new WebSocketPair(), ws = pair[1];
       this.ctx.acceptWebSocket(ws, ['c']);
-      const live = !!this.host;
+      const live = !!(this.host || this.game);
       ws.serializeAttachment({ r: 'c', ns, code, i: cid, w: live ? 0 : 1, q: quick ? 1 : 0 });
       this.cl.set(cid, ws);
       if (live) this.attach(cid, ws);
@@ -252,6 +262,7 @@ export class ArenaRoom extends DurableObject {
       return;
     }
     if (msg.length > 8192) return;
+    if (this.game) return this.toGame(ws, a.i, msg);
     if (this.host) send(this.host, a.i + '\n' + msg);
     else if (!msg.startsWith('{"t":"i"')) {   // movement input goes stale; everything else waits for the host
       let L = this.hbuf.get(a.i);
@@ -296,12 +307,71 @@ export class ArenaRoom extends DurableObject {
     this.cl.delete(a.i); this.waiting.delete(a.i);
     if (code === 1000 || code === 1001) {         // left on purpose; any other close may come back with the same id
       this.forget(a.i);
-      if (this.host && !a.w) send(this.host, JSON.stringify({ t: '_l', c: a.i }));
+      if (this.game) this.run(() => this.game.leave(a.i));
+      else if (this.host && !a.w) send(this.host, JSON.stringify({ t: '_l', c: a.i }));
     }
+  }
+
+  // ---- a quick-match room the server itself runs (src/server/gen/arena-game.js is the same game as index.html) ----
+  startGame() {
+    const tr = { kind: 'cf', budget: 1e9, rate: 15, up: true,
+      send: (cid, m) => this.toClient(cid, JSON.stringify(m)),
+      snap: (cid, s) => this.toClient(cid, JSON.stringify(s)),
+      kick: cid => { this.forget(cid); const c = this.cl.get(cid); if (c) { this.cl.delete(cid); this.waiting.delete(cid); shut(c, 4001, 'kick') } },
+      setState: () => this.gameCard(), card: () => this.gameCard(), close() {} };
+    this.meta.qm = 1; this.ended = false; this.errs = 0; this.cardK = ''; this.cardT = 0; this.emptyAt = 0; this.overAt = 0;
+    this.game = createGame();
+    this.game.open(this.meta.code, tr);
+    this.last = Date.now();
+    this.loop = setInterval(() => this.step(), 33);
+  }
+
+  // a game call that throws loses only itself; a room that keeps throwing is closed
+  run(f) {
+    try { return f() } catch (e) {
+      if (this.errs++ < 5) console.error('room game', e && e.stack || e);
+      if (this.errs > 200) this.endRoom(4000, 'error').catch(() => {});
+    }
+  }
+
+  toClient(cid, s) { const c = this.cl.get(cid); if (c && !this.waiting.has(cid)) send(c, s); else this.keep(cid, s) }
+
+  toGame(ws, cid, msg) {
+    let d;
+    try { d = JSON.parse(msg) } catch (e) { return }
+    if (!d || typeof d.t !== 'string') return;
+    const g = this.game;
+    if (g.knows(cid)) this.run(() => g.msg(cid, d));
+    else if (d.t === 'hello') this.run(() => g.join(cid, d));
+    else { this.forget(cid); this.cl.delete(cid); shut(ws, 4004, 'gone') }   // dropped while away
+  }
+
+  // d.js's frame loop for a host, 30 times a second; the room closes when everyone has left or a while after the match ends
+  step() {
+    const g = this.game;
+    if (!g) return;
+    const now = Date.now(), dt = Math.min(.05, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.run(() => g.tick(dt));
+    if (!this.cl.size) { if (!this.emptyAt) this.emptyAt = now; if (now - this.emptyAt > 15000) return this.endRoom(4000, 'empty').catch(() => {}) }
+    else this.emptyAt = 0;
+    if (g.over) { if (!this.overAt) this.overAt = now; if (now - this.overAt > 90000) return this.endRoom(4000, 'over').catch(() => {}) }
+  }
+
+  gameCard() {
+    const g = this.game;
+    if (!g) return;
+    const c = this.run(() => g.card());
+    if (!c) return;
+    const k = JSON.stringify(c), now = Date.now();
+    if (k === this.cardK && now - this.cardT < 10000) return;
+    this.cardK = k; this.cardT = now;
+    this.report(c).catch(() => {});
   }
 
   async endRoom(code, why) {
     clearTimeout(this.idleT); this.idleT = 0; this.ended = true;
+    if (this.game) { clearInterval(this.loop); this.loop = 0; const g = this.game; this.game = null; try { g.dispose() } catch (e) {} }
     const host = this.host;
     this.host = null;
     if (host) shut(host, code, why);
@@ -339,11 +409,11 @@ export class ArenaLobby extends DurableObject {
 
   hold(c, now) { const L = this.held.get(c) || []; L.push(now); this.held.set(c, L) }
 
-  // the quick-match lobby a seeker should enter: the fullest one with room, then the oldest
-  pick(v, skip, self, now) {
+  // the quick-match lobby a seeker should enter: the fullest one with room, then the oldest. srv: rooms the server runs
+  pick(v, skip, self, now, srv = 0) {
     let best = null;
     for (const r of this.rooms.values()) {
-      if (!r.qm || r === self || String(r.v) !== String(v) || skip.includes(r.c)) continue;
+      if (!r.qm || r === self || String(r.v) !== String(v) || skip.includes(r.c) || (r.srv ? 1 : 0) !== srv) continue;
       if (r.st !== 'lobby' && (self || r.st !== 'wait')) continue;
       if (self && r.n < 1) continue;
       if (r.n + this.holds(r.c, now) >= r.max) continue;
@@ -361,7 +431,7 @@ export class ArenaLobby extends DurableObject {
     const k = JSON.stringify(c);
     if (!o || o.k !== k) { r.k = k; await this.ctx.storage.put(c.c, r) } else r.k = k;
     // a lonely quick-match lobby joins a fuller or older one instead of waiting alone
-    if (r.qm && r.st === 'lobby' && r.n === 1) {
+    if (r.qm && !r.srv && r.st === 'lobby' && r.n === 1) {
       const t = this.pick(r.v, [r.c], r, now);
       if (t && (t.n > 1 || t.born < r.born)) { this.hold(t.c, now); return { merge: t.c } }
     }
@@ -385,14 +455,16 @@ export class ArenaLobby extends DurableObject {
 
   ok() { return 1 }
 
+  // a seeker with the server's own game version plays in a room the server runs; any other version has a player host it
   quick(v, skip) {
-    const now = Date.now();
+    const now = Date.now(), srv = String(v) === String(GAME_VER) ? 1 : 0;
     this.sweep(now);
-    const t = this.pick(v, skip, null, now);
-    if (t) { this.hold(t.c, now); return { join: t.c } }
+    const t = this.pick(v, skip, null, now, srv);
+    if (t) { this.hold(t.c, now); return srv ? { join: t.c, srv } : { join: t.c } }
     let c;
     do c = code5(); while (this.rooms.has(c) || skip.includes(c));
-    this.rooms.set(c, { c, qm: 1, v, n: 0, max: 32, st: 'wait', t: now, born: now });
-    return { host: c };
+    this.rooms.set(c, { c, qm: 1, srv, v, n: 0, max: 32, st: 'wait', t: now, born: now });
+    if (srv) this.hold(c, now);
+    return srv ? { join: c, srv } : { host: c };
   }
 }
