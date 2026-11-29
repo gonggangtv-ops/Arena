@@ -1,8 +1,27 @@
 {
   "name": "arena",
+  "main": "src/server/arena-server.js",
   "compatibility_date": "2026-11-27",
   "assets": {
-    "directory": "./app/src/main/assets"
+    "directory": "./app/src/main/assets",
+    "binding": "ASSETS",
+    "run_worker_first": ["/mp/*"]
   },
-  "previews": {}
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "ArenaRoom" },
+      { "name": "LOBBY", "class_name": "ArenaLobby" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ArenaRoom", "ArenaLobby"] }
+  ],
+  "previews": {
+    "durable_objects": {
+      "bindings": [
+        { "name": "ROOMS", "class_name": "ArenaRoom" },
+        { "name": "LOBBY", "class_name": "ArenaLobby" }
+      ]
+    }
+  }
 }
