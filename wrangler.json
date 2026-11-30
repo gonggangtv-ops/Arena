@@ -2,6 +2,7 @@
   "name": "arena",
   "main": "src/server/arena-server.js",
   "compatibility_date": "2026-11-27",
+  "keep_vars": true,
   "assets": {
     "directory": "./app/src/main/assets",
     "binding": "ASSETS",
