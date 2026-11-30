@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-11-30 · Claude · เว็บหลักไม่อัปเดตหลัง merge: build ของ main เป็นพรีวิว (README เท่านั้น)
+- เจ้าของ (2026-11-30): admin.html บน arena.gamesme.workers.dev ขึ้น 404 หลัง merge #82
+- สาเหตุ: check "Workers Builds: arena" ของทุก commit บน main (#76–#82) ชี้ไปที่ `.../production/previews/main/builds/...` คือ build เป็นพรีวิวของ branch main ไม่ใช่ production (คำสั่ง deploy ของ main คือ `npx wrangler preview`) เว็บหลักจึงยังเป็นตัวเก่า (#80–#82 ยังไม่ขึ้นจริง)
+- แก้: เจ้าของต้องตั้ง Deploy command ของ `main` = `npx wrangler deploy` และ Non-production = `npx wrangler preview` ใน Settings → Build แล้วสั่ง build main ใหม่ (Retry ใน Deployments หรือ push ใหม่) · README แก้ข้อความที่บอกว่า merge แล้ว deploy เอง
+- ค้าง: หลังแก้ ตรวจ `/mp/ping` ตอบ `{"arena":1,...}` และ `/admin.html` เปิดได้ แล้วตั้ง secret `ADMIN_PASSWORD`
+
 ## 2026-11-30 · Claude · ระบบหลังบ้าน admin.html (index เท่านั้น ต่อจากหัวข้อถัดไป)
 - เจ้าของ (2026-11-30): "อยากได้ระบบจัดการหลังบ้าน" · เลือก: ดูห้องและผู้เล่นสด, ประกาศถึงผู้เล่น, สถิติและการตั้งค่า · ล็อกอินด้วยรหัสผ่านแอดมิน (secret)
 - `src/admin.html` (build.py copy ไป `app/src/main/assets/admin.html`, noindex): ล็อกอิน (รหัสเก็บใน sessionStorage) · ตัวเลขบนสุด: ออนไลน์ตอนนี้ ห้องที่เปิด แมตช์/เข้าห้อง/ออนไลน์สูงสุดวันนี้ · ตารางห้อง (รหัส แบบ สถานะ ผู้เล่นพร้อมชื่อ เปิดมานาน ปุ่มปิดห้อง) รีเฟรชทุก 5 วิ · ประกาศ · ตั้งค่า: เปิด/ปิดจับคู่ด่วน + ข้อความตอนปิด, ให้ Cloudflare คำนวณแมตช์ (ปิด = ผู้เล่นคนแรกเป็นโฮสต์), นับถอยหลัง 10–120 วิ, ข้อความต้อนรับ · สถิติ 14 วัน (เวลาไทย)
