@@ -11,7 +11,8 @@
 - เจ้าของ (2026-11-30): admin.html บน arena.gamesme.workers.dev ขึ้น 404 หลัง merge #82
 - สาเหตุ: check "Workers Builds: arena" ของทุก commit บน main (#76–#82) ชี้ไปที่ `.../production/previews/main/builds/...` คือ build เป็นพรีวิวของ branch main ไม่ใช่ production (คำสั่ง deploy ของ main คือ `npx wrangler preview`) เว็บหลักจึงยังเป็นตัวเก่า (#80–#82 ยังไม่ขึ้นจริง)
 - แก้: เจ้าของต้องตั้ง Deploy command ของ `main` = `npx wrangler deploy` และ Non-production = `npx wrangler preview` ใน Settings → Build แล้วสั่ง build main ใหม่ (Retry ใน Deployments หรือ push ใหม่) · README แก้ข้อความที่บอกว่า merge แล้ว deploy เอง
-- ค้าง: หลังแก้ ตรวจ `/mp/ping` ตอบ `{"arena":1,...}` และ `/admin.html` เปิดได้ แล้วตั้ง secret `ADMIN_PASSWORD`
+- เพิ่มเติม (07:24): log ของ production build ที่เจ้าของกด Retry บอกว่า wrangler หา wrangler.json ไม่เจอ เดาเป็น "Static" แล้วอัปโหลด 198 ไฟล์จากรากของ repo = เนื้อหา branch `gh-pages` แปลว่าเว็บหลักเดิม deploy มาจาก gh-pages (ไม่มี Worker script) เจ้าของเปลี่ยน Production branch เป็น `main` แล้ว แต่ Retry ไปรัน build เดิมของ gh-pages ต้องมี commit ใหม่บน main ถึงจะ deploy จาก main · PR นี้มีไว้ให้เกิด commit นั้น
+- ค้าง: หลังแก้ ตรวจ `/mp/ping` ตอบ `{"arena":1,...}` และ `/admin.html` เปิดได้ แล้วตั้ง secret `ADMIN_PASSWORD` (Runtime variables and secrets ไม่ใช่ตัวแปรของ build)
 
 ## 2026-11-30 · Claude · ระบบหลังบ้าน admin.html (index เท่านั้น ต่อจากหัวข้อถัดไป)
 - เจ้าของ (2026-11-30): "อยากได้ระบบจัดการหลังบ้าน" · เลือก: ดูห้องและผู้เล่นสด, ประกาศถึงผู้เล่น, สถิติและการตั้งค่า · ล็อกอินด้วยรหัสผ่านแอดมิน (secret)
