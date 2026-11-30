@@ -7,6 +7,11 @@
 
 ---
 
+## 2026-11-30 · Claude · `keep_vars` ให้ตัวแปรที่ตั้งใน dashboard ไม่หายตอน deploy (wrangler.json เท่านั้น)
+- เจ้าของ (2026-11-30 07:33): deploy จาก main ได้แล้ว แต่ตั้งรหัสแล้วหลังบ้านยังบอกว่าไม่ได้ตั้ง · ตรวจ `/mp/admin/state` = 503 (Worker ไม่เห็น `ADMIN_PASSWORD`)
+- `wrangler deploy` ลบตัวแปรแบบ Text ที่ตั้งใน dashboard ทุกครั้ง (Secret ไม่หาย) · เพิ่ม `"keep_vars": true` กันไว้ · รหัสแอดมินควรเป็น Secret ใน Runtime variables and secrets ของ Worker ไม่ใช่ตัวแปรของ Builds
+- ค้าง: ให้เจ้าของตั้งใหม่แล้วตรวจ `/mp/admin/state` ต้องได้ 401 (มีรหัสแล้วแต่ยังไม่ได้ล็อกอิน)
+
 ## 2026-11-30 · Claude · เว็บหลักไม่อัปเดตหลัง merge: build ของ main เป็นพรีวิว (README เท่านั้น)
 - เจ้าของ (2026-11-30): admin.html บน arena.gamesme.workers.dev ขึ้น 404 หลัง merge #82
 - สาเหตุ: check "Workers Builds: arena" ของทุก commit บน main (#76–#82) ชี้ไปที่ `.../production/previews/main/builds/...` คือ build เป็นพรีวิวของ branch main ไม่ใช่ production (คำสั่ง deploy ของ main คือ `npx wrangler preview`) เว็บหลักจึงยังเป็นตัวเก่า (#80–#82 ยังไม่ขึ้นจริง)
