@@ -4,6 +4,7 @@
 //   GET /mp/rooms?ns=               [room card…]                public rooms (ArenaLobby)
 //   GET /mp/qm?ns=&v=&s=            {join:code[,srv:1]} | {host:code}   quick match: the lobby to enter (srv: run by the server), or a new one to host
 //   GET /mp/ws?ns=&c=&r=h|c&…       WebSocket into one room     (ArenaRoom)
+//   GET /mp/rank                    leaderboard (+ your own numbers with Authorization: Bearer <account>.<token>) (ArenaStats)
 //   /mp/admin/state|login|settings|announce|close   the back office (admin.html), with the ADMIN_PASSWORD secret (ArenaAdmin)
 //
 // Quick match runs on the server: when the player's game version is the one built into src/server/gen/arena-game.js, the
@@ -29,6 +30,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { createGame, GAME_VER } from './gen/arena-game.js';
 
 const PROTO = 1;
+const ACCT_RE = /^[a-z0-9]{16}$/, TOK_RE = /^[a-z0-9]{32}$/;
 const NS_RE = /^[a-z0-9-]{1,32}$/, CODE_RE = /^[A-Z0-9]{5}$/, CID_RE = /^[a-z0-9]{6,16}$/, KEY_RE = /^[a-z0-9]{12,32}$/;
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const HOST_GRACE = 20000;            // a host that drops (not a deliberate leave) has this long to reconnect
@@ -101,8 +103,14 @@ export default {
     const url = new URL(req.url), p = url.pathname;
     if (!p.startsWith('/mp/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
     if (p.startsWith('/mp/admin/')) return adminApi(req, env, p);
-    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '86400' } });
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Max-Age': '86400' } });
     if (req.method !== 'GET') return json({ err: 'method' }, 405);
+    if (p === '/mp/rank') {
+      // the leaderboard; with the player's own account in the Authorization header, also their numbers and recent matches
+      const [id, tok] = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').split('.');
+      const me = ACCT_RE.test(id || '') && TOK_RE.test(tok || '') ? [id, tok] : null;
+      return json(await env.STATS.get(env.STATS.idFromName('stats')).board(me));
+    }
     const q = url.searchParams, ns = q.get('ns') || '';
     if (p === '/mp/ping') {
       // the rooms need Durable Objects; when they cannot run (the daily free quota is used up) the game falls back to PeerJS.
@@ -146,6 +154,7 @@ export class ArenaRoom extends DurableObject {
     this.idleT = 0; this.freeAt = 0;
     this.ended = false;          // this room closed; a late quick-match seeker or reconnect is turned away at once
     this.names = new Map();      // client id -> name from its hello, for the back office
+    this.accts = new Map();      // client id -> guest account id, checked with ArenaStats (kept after they leave)
     this.joins = 0; this.st = 'lobby'; this.pub = 0; this.hostName = ''; this.censusT = 0;
     this.rl = new WeakMap();
     // after hibernation the sockets are still here; rebuild the room from their attachments
@@ -313,7 +322,7 @@ export class ArenaRoom extends DurableObject {
       return;
     }
     if (msg.length > 8192) return;
-    if (!this.names.has(a.i) && msg.startsWith('{"t":"hello"')) this.hello(a.i, msg);
+    if (msg.startsWith('{"t":"hello"')) msg = this.hello(a.i, msg);   // without the account token
     if (this.game) return this.toGame(ws, a.i, msg);
     if (this.host) send(this.host, a.i + '\n' + msg);
     else if (!msg.startsWith('{"t":"i"')) {   // movement input goes stale; everything else waits for the host
@@ -414,7 +423,10 @@ export class ArenaRoom extends DurableObject {
     if (st !== this.st) { this.st = st; this.touch() }
     if (!this.cl.size) { if (!this.emptyAt) this.emptyAt = now; if (now - this.emptyAt > 15000) return this.endRoom(4000, 'empty').catch(() => {}) }
     else this.emptyAt = 0;
-    if (g.over) { if (!this.overAt) this.overAt = now; if (now - this.overAt > 90000) return this.endRoom(4000, 'over').catch(() => {}) }
+    if (g.over) {
+      if (!this.overAt) { this.overAt = now; this.record().catch(() => {}) }
+      if (now - this.overAt > 90000) return this.endRoom(4000, 'over').catch(() => {});
+    }
   }
 
   gameCard() {
@@ -445,10 +457,36 @@ export class ArenaRoom extends DurableObject {
   // ---- back office ----
   admin() { return this.env.ADMIN.get(this.env.ADMIN.idFromName('admin')) }
 
+  // a player's hello: their name for the back office, and their guest account for the leaderboard (server rooms only).
+  // The account token never travels further than here.
   hello(cid, msg) {
     let d = null;
     try { d = JSON.parse(msg) } catch (e) {}
-    this.names.set(cid, str(d && d.name, 12) || '?'); this.joins++; this.touch();
+    if (!d) return msg;
+    if (!this.names.has(cid)) { this.names.set(cid, str(d.name, 12) || '?'); this.joins++; this.touch() }
+    if (d.acct === undefined) return msg;
+    const [id, tok] = String(d.acct).split('.');
+    delete d.acct;
+    if (this.game && ACCT_RE.test(id || '') && TOK_RE.test(tok || ''))
+      this.stats().auth(id, tok, str(d.name, 12)).then(ok => { if (ok) this.accts.set(cid, id) }).catch(() => {});
+    return JSON.stringify(d);
+  }
+
+  stats() { return this.env.STATS.get(this.env.STATS.idFromName('stats')) }
+
+  // the match is over: every player with an account gets it on the leaderboard, and those still here see their points
+  async record() {
+    const g = this.game, r = g && this.run(() => g.results());
+    if (!r || !r.players.length) return;
+    const seen = new Set();   // one entry per account, even if it played in two tabs
+    const players = r.players.filter(p => { const a = this.accts.get(p.cid); return a && !seen.has(a) && seen.add(a) }).map(p => Object.assign({ acct: this.accts.get(p.cid) }, p));
+    if (!players.length) return;
+    let res = null;
+    try { res = await this.stats().record({ room: this.meta.code, total: r.total, time: r.time, players }) } catch (e) { return }
+    for (const p of players) {
+      const got = res && res[p.acct], c = this.cl.get(p.cid);
+      if (got && c && !this.waiting.has(p.cid)) send(c, JSON.stringify(Object.assign({ t: '_r' }, got)));
+    }
   }
 
   // the room's report to the back office, at most every 2 s
@@ -643,5 +681,75 @@ export class ArenaAdmin extends DurableObject {
       try { sent += await this.env.ROOMS.get(this.env.ROOMS.idFromName(r.ns + r.c)).announce(text) } catch (e) {}
     }));
     return { ok: 1, players: sent };
+  }
+}
+
+// Guest accounts and the leaderboard. A game makes its own account the first time it plays online (an id and a secret
+// token kept in the browser); only the token's hash is stored. Matches the server itself ran count: their results come
+// from the server's own simulation, not from a player's device. One instance ('stats'), SQLite tables.
+const weekKey = t => { const d = new Date(t + 7 * 3600e3); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10) };   // Monday, Thai time
+// points for one match: placement (1st 100 down to 0 for last), +50 for the win, +10 a kill
+const points = (place, total, kills) => Math.round(100 * (total > 1 ? (total - place) / (total - 1) : 1)) + (place === 1 ? 50 : 0) + 10 * kills;
+async function sha(s) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('') }
+export class ArenaStats extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, tok TEXT NOT NULL, name TEXT, created INTEGER, seen INTEGER,
+        matches INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, kills INTEGER DEFAULT 0, pts INTEGER DEFAULT 0, best INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS weekly(week TEXT, id TEXT, pts INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, kills INTEGER DEFAULT 0, matches INTEGER DEFAULT 0, PRIMARY KEY(week, id));
+      CREATE TABLE IF NOT EXISTS history(id TEXT, at INTEGER, place INTEGER, total INTEGER, kills INTEGER, lvl INTEGER, pts INTEGER, time INTEGER);
+      CREATE INDEX IF NOT EXISTS players_pts ON players(pts DESC);
+      CREATE INDEX IF NOT EXISTS weekly_pts ON weekly(week, pts DESC);
+      CREATE INDEX IF NOT EXISTS history_id ON history(id, at DESC);`);
+  }
+
+  // a new account is made on first use; after that the token must match
+  async auth(id, tok, name) {
+    const h = await sha(tok), now = Date.now(), row = this.sql.exec('SELECT tok FROM players WHERE id = ?', id).toArray()[0];
+    if (!row) { this.sql.exec('INSERT INTO players(id, tok, name, created, seen) VALUES (?, ?, ?, ?, ?)', id, h, name || '?', now, now); return true }
+    if (row.tok !== h) return false;
+    this.sql.exec('UPDATE players SET name = ?, seen = ? WHERE id = ?', name || '?', now, id);
+    return true;
+  }
+
+  record(m) {
+    const now = Date.now(), week = weekKey(now), total = int(m.total, 1, 64), out = {};
+    for (const p of m.players) {
+      const place = int(p.place, 1, 64), kills = int(p.kills, 0, 999), won = place === 1 ? 1 : 0, pts = points(place, total, kills);
+      this.sql.exec(`UPDATE players SET matches = matches + 1, wins = wins + ?, kills = kills + ?, pts = pts + ?,
+        best = CASE WHEN best = 0 OR ? < best THEN ? ELSE best END WHERE id = ?`, won, kills, pts, place, place, p.acct);
+      this.sql.exec(`INSERT INTO weekly(week, id, pts, wins, kills, matches) VALUES (?, ?, ?, ?, ?, 1)
+        ON CONFLICT(week, id) DO UPDATE SET pts = pts + excluded.pts, wins = wins + excluded.wins, kills = kills + excluded.kills, matches = matches + 1`, week, p.acct, pts, won, kills);
+      this.sql.exec('INSERT INTO history(id, at, place, total, kills, lvl, pts, time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', p.acct, now, place, total, kills, int(p.lvl, 1, 99), pts, int(m.time, 0, 99999));
+      this.sql.exec('DELETE FROM history WHERE id = ? AND rowid NOT IN (SELECT rowid FROM history WHERE id = ? ORDER BY at DESC, rowid DESC LIMIT 30)', p.acct, p.acct);
+      out[p.acct] = { pts, place, total, week: this.rankIn(week, p.acct) };
+    }
+    return out;
+  }
+
+  rankIn(week, id) {
+    const me = this.sql.exec('SELECT pts FROM weekly WHERE week = ? AND id = ?', week, id).toArray()[0];
+    return me ? this.sql.exec('SELECT COUNT(*) AS n FROM weekly WHERE week = ? AND pts > ?', week, me.pts).one().n + 1 : 0;
+  }
+
+  async board(me) {
+    const week = weekKey(Date.now());
+    const top = this.sql.exec(`SELECT w.id, p.name, w.pts, w.wins, w.kills, w.matches FROM weekly w JOIN players p ON p.id = w.id
+      WHERE w.week = ? ORDER BY w.pts DESC, w.wins DESC LIMIT 50`, week).toArray();
+    const all = this.sql.exec('SELECT id, name, pts, wins, kills, matches FROM players WHERE matches > 0 ORDER BY pts DESC, wins DESC LIMIT 50').toArray();
+    const out = { week, top: top.map(r => ({ name: r.name, pts: r.pts, wins: r.wins, kills: r.kills, matches: r.matches, you: me && r.id === me[0] ? 1 : undefined })),
+      all: all.map(r => ({ name: r.name, pts: r.pts, wins: r.wins, kills: r.kills, matches: r.matches, you: me && r.id === me[0] ? 1 : undefined })),
+      players: this.sql.exec('SELECT COUNT(*) AS n FROM players WHERE matches > 0').one().n };
+    if (me) {
+      const row = this.sql.exec('SELECT tok, name, matches, wins, kills, pts, best FROM players WHERE id = ?', me[0]).toArray()[0];
+      if (row && row.tok === await sha(me[1])) {
+        const wk = this.sql.exec('SELECT pts, wins, kills, matches FROM weekly WHERE week = ? AND id = ?', week, me[0]).toArray()[0] || { pts: 0, wins: 0, kills: 0, matches: 0 };
+        out.me = { name: row.name, matches: row.matches, wins: row.wins, kills: row.kills, pts: row.pts, best: row.best, week: wk, weekRank: this.rankIn(week, me[0]),
+          allRank: row.matches ? this.sql.exec('SELECT COUNT(*) AS n FROM players WHERE pts > ? AND matches > 0', row.pts).one().n + 1 : 0 };
+        out.recent = this.sql.exec('SELECT at, place, total, kills, lvl, pts, time FROM history WHERE id = ? ORDER BY at DESC, rowid DESC LIMIT 20', me[0]).toArray();
+      }
+    }
+    return out;
   }
 }

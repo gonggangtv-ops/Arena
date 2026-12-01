@@ -2458,7 +2458,9 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
   qm(skip,cb){this.api('/mp/qm?v='+encodeURIComponent(String(VER))+'&s='+skip.join(','),j=>cb(j&&(typeof j.join==='string'||typeof j.host==='string'||j.closed)?j:null))},
   host(code,h){this.reset();this.gone=false;this.role='h';this.code=code;this.key=cfId(20);this.h=h;this.connect()},
   // srv: a quick-match room the server itself runs (it is the host; every player is a client)
-  join(code,hello,h,quick,srv){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cfId(12);this.hello=hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.connect()},
+  join(code,hello,h,quick,srv){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cfId(12);this.hello=srv?Object.assign({},hello,{acct:this.acct()}):hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.connect()},
+  // the player's guest account for the leaderboard: made once, kept in this browser; only server-run rooms receive it
+  acct(){let a=null;try{a=JSON.parse(lsGet('ar_acct','null'))}catch(e){}if(!a||!/^[a-z0-9]{16}$/.test(a.id||'')||!/^[a-z0-9]{32}$/.test(a.tok||'')){a={id:cfId(16),tok:cfId(32)};lsSet('ar_acct',JSON.stringify(a))}return a.id+'.'+a.tok},
   connect(){const p=this.role==='h'?'r=h&c='+this.code+'&k='+this.key+'&qm='+(net.qm?1:0):'r=c&c='+this.code+'&i='+this.cid+(this.srv?'&s=1&q=1':this.qw?'&w=1&q=1':'')+(this.opened?'&re=1':'');
     let ws;try{ws=new WebSocket(this.base.replace(/^http/,'ws')+'/mp/ws?ns='+encodeURIComponent(NET_PREFIX)+'&'+p)}catch(e){this.lost(0);return}
     this.ws=ws;ws.onmessage=e=>{if(this.ws===ws&&typeof e.data==='string')this.recv(e.data)};ws.onclose=e=>{if(this.ws===ws)this.lost(e.code)};ws.onerror=()=>{}},
@@ -2484,6 +2486,7 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
       const Q=this.outQ;this.outQ=[];for(const s of Q)this.ws.send(s)}
     else if(d.t==='_w'){if(this.opened&&!this.away){this.away=true;if(this.h.away)this.h.away()}}
     else if(d.t==='_a')netNotice(d.m)
+    else if(d.t==='_r')netPoints(d)
     else if(d.t==='_x')this.lost(d.c|0,true)},
   back(){if(this.away){this.away=false;if(this.h.back)this.h.back()}},
   // a dropped connection comes back with the same id; the room's own close codes (4000-4999) end it
@@ -2584,7 +2587,7 @@ function quickMatch(tries,skip,note){
       net.mode='host';net.code=randCode();T.qm=true;T.host(net.code,hostHandlers(()=>{T.close();net.mode='search';again()}))})}
 function qmHello(){return{t:'hello',v:VER,name:myName(),look:chosenLook,qm:1}}
 function qmJoinPeer(T,c){net.mode='client';net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);T.adopt(c,qmHello(),clientHandlers('',fail))}
-function qmJoinCf(code,srv){net.tr=CfT;net.mode='client';net.code=code;net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);CfT.join(code,qmHello(),clientHandlers(code,fail),true,srv)}
+function qmJoinCf(code,srv){if($('endRank'))$('endRank').textContent='';net.tr=CfT;net.mode='client';net.code=code;net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);CfT.join(code,qmHello(),clientHandlers(code,fail),true,srv)}
 function qmJoinRoom(code){net.mode='client';net.code=code;net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);RoomT.join(code,qmHello(),clientHandlers(code,fail))}
 function qmRequeue(note){note=note||'ห้องเต็มหรือเริ่มไปแล้ว — กำลังหาห้องใหม่…';leaveNet();net.qm=true;net.mode='search';showSearch(note);
   const tok=net.qmTok=(net.qmTok||0)+1;setTimeout(()=>{if(net.qmTok===tok&&net.mode==='search')quickMatch(0,[],note)},200+Math.random()*500)}
@@ -2661,6 +2664,8 @@ function kickPlayer(cid){if(net.mode!=='host'||!net.cl[cid])return;const p=net.l
 // a short drop on the Cloudflare transport: the room waits while the connection comes back
 const NET_AWAY='การเชื่อมต่อหลุดชั่วคราว กำลังเชื่อมต่อใหม่…';
 function netAway(){if(state==='play')announce={txt:NET_AWAY,t:30};else if(state==='lobby')$('lobbyMsg').textContent=NET_AWAY}
+// the leaderboard points a server-run match gave this player, under the end-screen numbers
+function netPoints(d){const e=$('endRank');if(e)e.textContent=`🏆 +${d.pts|0} คะแนน`+(d.week?` · อันดับสัปดาห์นี้ #${d.week|0}`:'')}
 // an announcement from the back office, on whatever screen the player is on
 function netNotice(m){const s='📢 '+String(m||'').slice(0,200);if(state==='play')announce={txt:s,t:8};else if(state==='lobby')$('lobbyMsg').textContent=s;else menuMsg(s,'#ffd27a')}
 function netBack(){if(announce&&announce.txt===NET_AWAY)announce=null;if($('lobbyMsg').textContent===NET_AWAY)$('lobbyMsg').textContent=''}
@@ -13263,6 +13268,112 @@ window.installArenaMenuUX=function(){
   },0);
 };
 
+// Leaderboard: a menu tool opens the weekly and all-time rankings from the Cloudflare server (ArenaStats), with the
+// player's own numbers and recent matches. Points come only from quick matches the server ran, for the guest account
+// this browser keeps (CfT.acct). The end screen gets a line for the points a finished match gave (netPoints in c.js).
+(function () {
+  if (typeof document === 'undefined') return;
+  const RANK_ICON = 'M8 21h8m-4-4v4m-5-17h10v4a5 5 0 0 1-10 0V4Zm0 2H4a3 3 0 0 0 3 4m10-4h3a3 3 0 0 1-3 4';
+  let tab = 'week', data = null, busy = false;
+  const ago = t => { const s = Math.max(0, (Date.now() - t) / 1000 | 0); return s < 3600 ? Math.max(1, s / 60 | 0) + ' นาทีที่แล้ว' : s < 86400 ? (s / 3600 | 0) + ' ชม. ที่แล้ว' : (s / 86400 | 0) + ' วันที่แล้ว' };
+  const num = n => (n | 0).toLocaleString('en-US');
+
+  function style() {
+    const st = document.createElement('style');
+    st.textContent = `#rank{background:radial-gradient(ellipse at top,#263650bb,#080e1bf5 78%);gap:10px;justify-content:flex-start;padding-top:max(24px,env(safe-area-inset-top));overflow-y:auto;touch-action:pan-y}
+#rank .rwrap{max-width:1060px;gap:16px}#rank .rcol{border:1px solid #3e4d66;border-radius:6px;padding:16px;background:#101a2deb;flex:1 1 380px;text-align:left}
+#rank .rk-tabs{display:flex;gap:8px;margin-bottom:10px}#rank .rk-tabs .go{flex:1}#rank .rk-tabs .go[aria-pressed=true]{background:#eed7a2;color:#14110a;border-color:#eed7a2}
+#rank .rk-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #2a3550;border-radius:5px;background:#0c1525}
+#rank .rk-row.you{border-color:#eed7a2;background:#1d2236}#rank .rk-pos{min-width:38px;font:600 15px ui-monospace,monospace;color:#eed7a2}
+#rank .rk-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}#rank .rk-pts{font:600 15px ui-monospace,monospace;color:#eed7a2;white-space:nowrap}
+#rank .rk-sub{font-size:12px;color:#9fb0c8;white-space:nowrap}#rank .rk-me b{color:#eed7a2;font-size:22px}#rank .rk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 14px}
+#rank .rk-grid div{background:#0c1525;border:1px solid #2a3550;border-radius:5px;padding:8px;text-align:center;font-size:12px;color:#9fb0c8}#rank .rk-grid b{display:block;font-size:20px;color:#e8eefa}
+#rank .rk-note{font-size:12px;color:#8fa0b8;line-height:1.6;margin-top:12px}#rank .rlist{max-height:max(160px,calc(100vh - 250px))}
+#endRank{color:#eed7a2;font-weight:600;min-height:1.4em;margin:4px 0 8px}`;
+    document.head.appendChild(st);
+  }
+
+  function build() {
+    const ov = document.createElement('div');
+    ov.id = 'rank'; ov.className = 'ov hidden';
+    ov.innerHTML = `<div class="rtop"><button class="go ghost small" id="rankBack">← เมนู</button><div class="rtitle">🏆 อันดับผู้เล่น</div><span class="rsp"></span></div>
+<div class="msg" id="rankMsg" style="margin:0;min-height:0"></div>
+<div class="rwrap">
+  <section class="rcol"><div class="rk-tabs"><button class="go ghost small" data-tab="week">สัปดาห์นี้</button><button class="go ghost small" data-tab="all">ตลอดกาล</button></div>
+    <div class="rlist" id="rankList"></div></section>
+  <section class="rcol" id="rankMe"></section>
+</div>`;
+    document.body.appendChild(ov);
+    if (typeof OV !== 'undefined' && !OV.includes('rank')) OV.push('rank');
+    ov.querySelector('#rankBack').onclick = () => { if (typeof AU !== 'undefined') AU.play('click'); showMenu() };
+    for (const b of ov.querySelectorAll('[data-tab]')) b.onclick = () => { tab = b.dataset.tab; render() };
+    const end = document.getElementById('endStats');
+    if (end && !document.getElementById('endRank')) { const r = document.createElement('div'); r.id = 'endRank'; end.after(r) }
+  }
+
+  function button() {
+    const tools = document.querySelector('.arena-menu-utilities');
+    const b = document.createElement('button');
+    b.id = 'rankBtn'; b.type = 'button';
+    if (tools) {
+      b.className = 'arena-menu-tool';
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      for (const [k, v] of [['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.35'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) svg.setAttribute(k, v);
+      const path = document.createElementNS(svg.namespaceURI, 'path'); path.setAttribute('d', RANK_ICON); svg.appendChild(path);
+      const label = document.createElement('span'); label.textContent = 'อันดับ';
+      b.append(svg, label);
+      tools.prepend(b);
+    } else {
+      b.className = 'go ghost small'; b.textContent = '🏆 อันดับ';
+      const rooms = document.getElementById('roomsBtn'); if (rooms) rooms.after(b); else return;
+    }
+    b.onclick = open;
+  }
+
+  function open() {
+    if (typeof AU !== 'undefined') { AU.init(); AU.play('click') }
+    if (typeof menuMsg === 'function') menuMsg('');
+    showOnly('rank');
+    load();
+  }
+
+  function load() {
+    const msg = document.getElementById('rankMsg');
+    if (typeof CfT === 'undefined' || CfT.base === null) { msg.textContent = 'กำลังเชื่อมต่อเซิร์ฟเวอร์…'; setTimeout(() => { if (state === 'menu' && !document.getElementById('rank').classList.contains('hidden')) load() }, 1000); return }
+    if (!CfT.base) { msg.textContent = 'ต้องต่อเซิร์ฟเวอร์ Cloudflare ได้จึงจะดูอันดับได้'; data = null; render(); return }
+    if (busy) return;
+    busy = true; msg.textContent = data ? '' : 'กำลังโหลดอันดับ…';
+    let ac = null; try { ac = new AbortController() } catch (e) {}
+    const to = setTimeout(() => { try { ac && ac.abort() } catch (e) {} }, 10000);
+    fetch(CfT.base + '/mp/rank', { cache: 'no-store', headers: { Authorization: 'Bearer ' + CfT.acct() }, signal: ac ? ac.signal : undefined })
+      .then(r => r.ok ? r.json() : null).then(j => { if (!j) throw 0; data = j; msg.textContent = ''; render() })
+      .catch(() => { msg.textContent = 'โหลดอันดับไม่สำเร็จ ลองอีกครั้ง' })
+      .finally(() => { clearTimeout(to); busy = false });
+  }
+
+  function render() {
+    for (const b of document.querySelectorAll('#rank [data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
+    const list = document.getElementById('rankList'), meBox = document.getElementById('rankMe');
+    const rows = data ? (tab === 'week' ? data.top : data.all) : [];
+    list.innerHTML = rows.length ? rows.map((r, i) => `<div class="rk-row${r.you ? ' you' : ''}"><span class="rk-pos">#${i + 1}</span><span class="rk-name">${escapeHtml(r.name || '?')}${r.you ? ' (คุณ)' : ''}</span>
+      <span class="rk-sub">ชนะ ${num(r.wins)} · คิล ${num(r.kills)} · ${num(r.matches)} แมตช์</span><span class="rk-pts">${num(r.pts)}</span></div>`).join('')
+      : `<div class="sub" style="padding:12px">${data ? (tab === 'week' ? 'สัปดาห์นี้ยังไม่มีใครได้คะแนน' : 'ยังไม่มีใครได้คะแนน') : ''}</div>`;
+    const me = data && data.me, w = me ? me.week : null;
+    meBox.innerHTML = `<div class="fh">👤 ของฉัน</div>` + (me ? `<div class="rk-me">${escapeHtml(me.name || '?')} · สัปดาห์นี้ <b>${w.matches ? '#' + me.weekRank : '–'}</b> · ตลอดกาล <b>${me.matches ? '#' + me.allRank : '–'}</b></div>
+      <div class="rk-grid"><div><b>${num(w.pts)}</b>คะแนนสัปดาห์นี้</div><div><b>${num(me.pts)}</b>คะแนนรวม</div><div><b>${me.best ? '#' + me.best : '–'}</b>อันดับดีที่สุด</div>
+      <div><b>${num(me.matches)}</b>แมตช์</div><div><b>${num(me.wins)}</b>ชนะ</div><div><b>${num(me.kills)}</b>คิล</div></div>
+      <div class="fh">แมตช์ล่าสุด</div><div class="rlist" style="max-height:260px">${(data.recent || []).map(h => `<div class="rk-row"><span class="rk-pos">#${h.place}</span>
+      <span class="rk-name rk-sub">จาก ${h.total} · คิล ${h.kills} · เลเวล ${h.lvl} · ${ago(h.at)}</span><span class="rk-pts">+${num(h.pts)}</span></div>`).join('') || '<div class="sub">ยังไม่มีแมตช์</div>'}</div>`
+      : `<div class="sub" style="padding:8px 0">ยังไม่มีแมตช์ของคุณ เล่นจับคู่ด่วนจบ 1 แมตช์ ชื่อของคุณจะขึ้นที่นี่</div>`)
+      + `<div class="rk-note">คะแนนต่อแมตช์: อันดับ (ที่ 1 ได้ 100 ลดลงจนอันดับสุดท้ายได้ 0) + ชนะ 50 + คิลละ 10 · นับเฉพาะจับคู่ด่วนที่เซิร์ฟเวอร์ Cloudflare คำนวณ · ตารางสัปดาห์เริ่มใหม่ทุกวันจันทร์ · บัญชีผูกกับเบราว์เซอร์หรือแอปเครื่องนี้ ล้างข้อมูลเบราว์เซอร์แล้วจะเริ่มใหม่</div>`;
+  }
+
+  // the menu's tool row is made by installArenaMenuUX once the game has loaded; wait for it (a plain button if it never comes)
+  let tries = 0;
+  const place = () => { if (document.getElementById('rankBtn')) return; if (document.querySelector('.arena-menu-utilities') || ++tries > 100) { try { button() } catch (e) { console.warn('ranks', e) } } else setTimeout(place, 200) };
+  setTimeout(() => { try { style(); build() } catch (e) { console.warn('ranks', e) } place() }, 0);
+})();
+
 // Arena skill cards use the same level tables and hit formulas as the host.
 const arenaSkillTime=n=>Number(n.toFixed(2))+' วิ';
 const arenaSkillPercent=n=>Math.round(n*100)+'%';
@@ -13977,17 +14088,32 @@ installMoonfallInventory();installArenaHud();installArenaVitals();installArenaCo
 // of its own. ArenaRoom passes in a transport whose send/snap/kick reach the players' sockets.
 R3.ok = false; view3D = false;                                   // nothing is drawn here
 withLoading = fn => { try { fn() } catch (e) { console.error('match start', e && e.stack || e) } };
+// each player's result is kept the moment they are out, so it still counts if they leave before the match ends
+const done = new Map();
+emit = (orig => function (ev) {
+  if (ev && ev.t === 'end') { const u = units.find(x => x.id === ev.id); if (u && typeof u.ctrl === 'string' && u.ctrl !== 'host') done.set(u.ctrl, { cid: u.ctrl, name: u.name, place: ev.rank | 0, kills: ev.kills | 0, lvl: ev.lvl | 0 }) }
+  return orig.apply(this, arguments);
+})(emit);
 return {
   ver: VER,
   // a new quick-match lobby with nobody in it yet; the first join starts the usual 30 s countdown
   open(code, tr, opt = {}) {
     net.mode = 'host'; net.qm = true; net.srv = true; net.code = code; net.tr = tr; net.pub = false; net.pw = '';
     net.lobby = []; net.cl = {}; net.inputs = {}; net.spec = {}; net.chat = []; net.chatT = {}; net.starting = false; net.snapT = 0;
+    done.clear();
     net.qmEnd = performance.now() + (opt.wait || QM_WAIT) * 1000; state = 'lobby'; gameOver = false;   // the back office sets the countdown
   },
   join(cid, hello) { hostJoin(cid, hello) },
   msg(cid, d) { hostOnData(cid, d) },
   knows(cid) { return !!net.cl[cid] },
+  // the players' places once the match is over: those out earlier, then whoever is still standing (the winners)
+  results() {
+    if (!gameOver) return null;
+    const out = new Map(done);
+    for (const u of units) if (u.hero && typeof u.ctrl === 'string' && u.ctrl !== 'host' && !out.has(u.ctrl))
+      out.set(u.ctrl, { cid: u.ctrl, name: u.name, place: u.rank || 1, kills: u.kills | 0, lvl: u.lvl | 0 });
+    return { total: units.filter(u => u.hero).length, time: gameT | 0, players: [...out.values()] };
+  },
   names() { return net.lobby.map(p => p.name) },
   leave(cid) { if (net.cl[cid]) hostDrop(cid) },
   // one step of d.js's frame loop for a host: simulate, age the effects, send snapshots 15 times a second

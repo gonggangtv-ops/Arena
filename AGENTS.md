@@ -13,6 +13,7 @@
     - `python3 build.py classic` → `classic.html` เกมเดิม v2.5 ไว้อ้างอิง (ไม่ deploy)
 - `src/server/arena-server.js` — เซิร์ฟเวอร์ออนไลน์บน Cloudflare (Worker + Durable Objects `ArenaRoom` `ArenaLobby`) `wrangler.json` ที่รากของ repo deploy มันพร้อมไฟล์เกม · ทดสอบด้วย `npx wrangler dev`
   - `src/admin.html` — หน้าหลังบ้าน (build.py copy ไป assets) API `/mp/admin/*` ต้องใช้ secret `ADMIN_PASSWORD` ห้ามใส่รหัสในโค้ด · Durable Object `ArenaAdmin` เก็บสถานะห้อง สถิติ การตั้งค่า
+  - อันดับผู้เล่น: Durable Object `ArenaStats` (SQLite) + `GET /mp/rank` · บัญชี guest `ar_acct` ส่งใน hello ของห้องเซิร์ฟเวอร์ ArenaRoom ตัดออกก่อนถึงเกม (token ห้ามหลุดไปที่อื่น เก็บแค่ hash) · นับเฉพาะผลจาก simulation ของเซิร์ฟเวอร์ (`results()` ใน game-host.js) · UI: `src/arena-ranks.js`
   - `src/server/gen/arena-game.js` — **ไฟล์ที่ build.py สร้าง** (เกมชุดเดียวกับ index.html ห่อเป็นฟังก์ชันให้ห้องจับคู่ด่วนบนเซิร์ฟเวอร์รัน) ห้ามแก้มือ commit พร้อม index.html ทุกครั้ง · `game-shim.js` แทน DOM/three.js ฝั่งเซิร์ฟเวอร์ · `game-host.js` ต่อท้ายเกมใน scope เดียวกัน
 - `app/src/main/assets/` — ไฟล์ที่ deploy (HTML ที่ build แล้ว, lib, `assets/meshy/*.glb`, `assets/ui/*`, เพลง)
 - `moonfall-docs/` — รายงาน สคริปต์ทดสอบ และวิธีย่อโมเดล
