@@ -23,6 +23,8 @@
 //   client <-> room  '{json}'                      game messages; the room's own messages use t:_ok (host ready) and t:_w (host away)
 //   room -> anyone   '{"t":"_x","c":code}'         sent just before the room closes a socket with that code
 // JSON.stringify never emits a raw newline, so '\n' can separate the parts.
+// A client coming back into a match after a refresh connects with its old id and re=1, and its hello carries rj:1
+// (src/arena-rejoin.js): the host gives the hero back and sends the start again, or answers {"t":"rjx","w":why}.
 //
 // Close codes the game reads: 4000 room closed · 4001 removed by the host · 4003 code taken · 4004 no such room ·
 // 4005 replaced by a newer connection · 4008 room full · 4029 too many messages · 4400 bad request.
@@ -34,6 +36,7 @@ const ACCT_RE = /^[a-z0-9]{16}$/, TOK_RE = /^[a-z0-9]{32}$/;
 const NS_RE = /^[a-z0-9-]{1,32}$/, CODE_RE = /^[A-Z0-9]{5}$/, CID_RE = /^[a-z0-9]{6,16}$/, KEY_RE = /^[a-z0-9]{12,32}$/;
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const HOST_GRACE = 20000;            // a host that drops (not a deliberate leave) has this long to reconnect
+const RJ_HOLD = 180000;              // a server-run match with nobody left waits this long for a player whose hero is still in it
 const CL_MAX = 40;                   // sockets per room (the game allows 32 players)
 const BUF_TTL = 15000, BUF_CID = 1500000, BUF_ALL = 8000000;   // host messages kept for a client that is reconnecting
 const LIST_TTL = 45000, WAIT_TTL = 8000, HOLD_MS = 10000;      // room cards expire unless the host refreshes them
@@ -157,6 +160,10 @@ export class ArenaRoom extends DurableObject {
     this.accts = new Map();      // client id -> guest account id, checked with ArenaStats (kept after they leave)
     this.joins = 0; this.st = 'lobby'; this.pub = 0; this.hostName = ''; this.censusT = 0;
     this.rl = new WeakMap();
+    // what this room costs on the Durable Objects quota since its last report (the back office's usage graph):
+    // rq requests to Durable Objects (into this room, and its calls to the lobby and the leaderboard), wm WebSocket
+    // messages it received (billed 20:1), s seconds the server-run match kept it awake
+    this.use = { rq: 0, wm: 0, s: 0 }; this.useAt = Date.now(); this.useSent = Date.now();
     // after hibernation the sockets are still here; rebuild the room from their attachments
     for (const ws of ctx.getWebSockets()) {
       const a = att(ws);
@@ -178,6 +185,7 @@ export class ArenaRoom extends DurableObject {
   }
 
   async fetch(req) {
+    this.use.rq++;
     const q = new URL(req.url).searchParams;
     const ns = q.get('ns') || '', code = q.get('c') || '', r = q.get('r');
     if (!NS_RE.test(ns) || !CODE_RE.test(code)) return this.refuse(4400, 'bad');
@@ -294,6 +302,8 @@ export class ArenaRoom extends DurableObject {
   lobby() { return this.env.LOBBY.get(this.env.LOBBY.idFromName(this.meta.ns)) }
 
   async webSocketMessage(ws, msg) {
+    this.use.wm++;
+    if (Date.now() - this.useSent > 60000) this.touch();
     if (typeof msg !== 'string') return;
     const a = att(ws);
     if (!a) return;
@@ -349,6 +359,7 @@ export class ArenaRoom extends DurableObject {
 
   async report(d) {
     try {
+      this.use.rq++;
       const r = await this.lobby().put(card(d, this.meta.code));
       if (r && r.merge && this.host) send(this.host, JSON.stringify({ t: '_m', c: r.merge }));
     } catch (e) {}
@@ -371,6 +382,8 @@ export class ArenaRoom extends DurableObject {
     }
     if (this.cl.get(a.i) !== ws) return;
     this.cl.delete(a.i); this.waiting.delete(a.i); this.names.delete(a.i); this.touch();
+    // a refresh or a lost connection mid-match: the room stays a while even if nobody is left, so they can come back in
+    if (this.game && code !== 1000 && this.run(() => this.game.holds(a.i))) this.rjUntil = Date.now() + RJ_HOLD;
     if (code === 1000 || code === 1001) {         // left on purpose; any other close may come back with the same id
       this.forget(a.i);
       if (this.game) this.run(() => this.game.leave(a.i));
@@ -388,7 +401,7 @@ export class ArenaRoom extends DurableObject {
     this.meta.qm = 1; this.ended = false; this.errs = 0; this.cardK = ''; this.cardT = 0; this.emptyAt = 0; this.overAt = 0;
     this.game = createGame();
     this.game.open(this.meta.code, tr, { wait: int(wait || 30, 10, 120) });
-    this.last = Date.now();
+    this.last = this.useAt = Date.now();
     this.loop = setInterval(() => this.step(), 33);
   }
 
@@ -407,7 +420,8 @@ export class ArenaRoom extends DurableObject {
     try { d = JSON.parse(msg) } catch (e) { return }
     if (!d || typeof d.t !== 'string') return;
     const g = this.game;
-    if (g.knows(cid)) this.run(() => g.msg(cid, d));
+    if (d.t === 'hello' && d.rj) this.run(() => g.join(cid, d));   // back after a refresh: the game hands the hero back
+    else if (g.knows(cid)) this.run(() => g.msg(cid, d));
     else if (d.t === 'hello') this.run(() => g.join(cid, d));
     else { this.forget(cid); this.cl.delete(cid); shut(ws, 4004, 'gone') }   // dropped while away
   }
@@ -418,10 +432,11 @@ export class ArenaRoom extends DurableObject {
     if (!g) return;
     const now = Date.now(), dt = Math.min(.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
+    if (now - this.useSent > 60000) this.touch();
     this.run(() => g.tick(dt));
     const st = g.over ? 'over' : g.state;
     if (st !== this.st) { this.st = st; this.touch() }
-    if (!this.cl.size) { if (!this.emptyAt) this.emptyAt = now; if (now - this.emptyAt > 15000) return this.endRoom(4000, 'empty').catch(() => {}) }
+    if (!this.cl.size) { if (!this.emptyAt) this.emptyAt = now; if (now - this.emptyAt > 15000 && !(this.rjUntil > now)) return this.endRoom(4000, 'empty').catch(() => {}) }
     else this.emptyAt = 0;
     if (g.over) {
       if (!this.overAt) { this.overAt = now; this.record().catch(() => {}) }
@@ -449,9 +464,9 @@ export class ArenaRoom extends DurableObject {
     for (const c of this.cl.values()) shut(c, code, why);
     this.cl.clear(); this.waiting.clear(); this.buf.clear(); this.bufN = 0; this.hbuf.clear();
     try { await this.ctx.storage.delete('host') } catch (e) {}
-    if (this.meta) try { await this.lobby().drop(this.meta.code) } catch (e) {}
+    if (this.meta) try { this.use.rq++; await this.lobby().drop(this.meta.code) } catch (e) {}
     clearTimeout(this.censusT); this.censusT = 0; this.names.clear();
-    if (this.meta) try { await this.admin().drop(this.meta.ns, this.meta.code) } catch (e) {}
+    if (this.meta) try { await this.admin().drop(this.meta.ns, this.meta.code, this.takeUse()) } catch (e) {}
   }
 
   // ---- back office ----
@@ -463,12 +478,14 @@ export class ArenaRoom extends DurableObject {
     let d = null;
     try { d = JSON.parse(msg) } catch (e) {}
     if (!d) return msg;
-    if (!this.names.has(cid)) { this.names.set(cid, str(d.name, 12) || '?'); this.joins++; this.touch() }
+    if (!this.names.has(cid)) { this.names.set(cid, str(d.name, 12) || '?'); if (!d.rj) this.joins++; this.touch() }
     if (d.acct === undefined) return msg;
     const [id, tok] = String(d.acct).split('.');
     delete d.acct;
-    if (this.game && ACCT_RE.test(id || '') && TOK_RE.test(tok || ''))
+    if (this.game && ACCT_RE.test(id || '') && TOK_RE.test(tok || '')) {
+      this.use.rq++;
       this.stats().auth(id, tok, str(d.name, 12)).then(ok => { if (ok) this.accts.set(cid, id) }).catch(() => {});
+    }
     return JSON.stringify(d);
   }
 
@@ -482,6 +499,7 @@ export class ArenaRoom extends DurableObject {
     const players = r.players.filter(p => { const a = this.accts.get(p.cid); return a && !seen.has(a) && seen.add(a) }).map(p => Object.assign({ acct: this.accts.get(p.cid) }, p));
     if (!players.length) return;
     let res = null;
+    this.use.rq++;
     try { res = await this.stats().record({ room: this.meta.code, total: r.total, time: r.time, players }) } catch (e) { return }
     for (const p of players) {
       const got = res && res[p.acct], c = this.cl.get(p.cid);
@@ -498,14 +516,25 @@ export class ArenaRoom extends DurableObject {
       const g = this.game, attached = [...this.cl.keys()].filter(i => !this.waiting.has(i));
       const names = g ? (this.run(() => g.names()) || []) : (this.host ? [this.hostName || 'โฮสต์'] : []).concat(attached.map(i => this.names.get(i) || '?'));
       const c = { ns: this.meta.ns, c: this.meta.code, kind: g ? 'srv' : 'relay', qm: this.meta.qm ? 1 : 0, pub: this.pub, st: this.st,
-        n: g ? attached.length : (this.host ? 1 : 0) + attached.length, names: names.slice(0, 32), joins: this.joins };
+        n: g ? attached.length : (this.host ? 1 : 0) + attached.length, names: names.slice(0, 32), joins: this.joins, u: this.takeUse() };
+      // the room and each match it starts are counted once, by the room itself (the back office may have restarted)
+      if (!this.sentRoom) { c.nr = 1; this.sentRoom = 1 }
+      if (this.st === 'play') { if (!this.sentPlay) { c.np = 1; this.sentPlay = 1 } } else if (this.st === 'lobby') this.sentPlay = 0;
       this.joins = 0;
       this.admin().census(c).catch(() => {});
     }, 2000);
   }
 
+  takeUse() {
+    const now = Date.now(), u = this.use;
+    if (this.game) u.s += (now - this.useAt) / 1000;
+    this.useAt = now; this.useSent = now; this.use = { rq: 0, wm: 0, s: 0 };
+    return u;
+  }
+
   // a message from the back office on the screen of everyone in this room
   announce(text) {
+    this.use.rq++;
     const m = JSON.stringify({ t: '_a', m: str(text, 200) });
     let n = 0;
     if (this.host) { send(this.host, m); n++ }
@@ -513,7 +542,7 @@ export class ArenaRoom extends DurableObject {
     return n;
   }
 
-  async adminClose() { await this.endRoom(4000, 'admin') }
+  async adminClose() { this.use.rq++; await this.endRoom(4000, 'admin') }
 }
 
 export class ArenaLobby extends DurableObject {
@@ -578,6 +607,7 @@ export class ArenaLobby extends DurableObject {
   }
 
   list() {
+    meter(this, this.env);
     const now = Date.now();
     this.sweep(now);
     const L = [];
@@ -589,6 +619,7 @@ export class ArenaLobby extends DurableObject {
 
   // a seeker with the server's own game version plays in a room the server runs; any other version has a player host it
   quick(v, skip, allowSrv = 1) {
+    meter(this, this.env);
     const now = Date.now(), srv = allowSrv && String(v) === String(GAME_VER) ? 1 : 0;
     this.sweep(now);
     const t = this.pick(v, skip, null, now, srv);
@@ -604,24 +635,46 @@ export class ArenaLobby extends DurableObject {
 // The back office: live census of every room, daily numbers, settings, announcements, failed-login counting.
 // One instance ('admin'). Room reports live in memory (rooms send them again on every change); settings and the daily
 // numbers are saved.
+// a Durable Object's own count of requests from the Worker, handed to the back office with a later request
+// (at most once a minute, no timer: a waiting timer would keep the object awake and cost duration)
+function meter(o, env) {
+  if (!env || !env.ADMIN) return;
+  o.useN = (o.useN || 0) + 1;
+  const now = Date.now();
+  if (now - (o.useAt || 0) < 60000) return;
+  const n = o.useN; o.useN = 0; o.useAt = now;
+  env.ADMIN.get(env.ADMIN.idFromName('admin')).usage({ rq: n }).catch(() => {});
+}
 const DEFAULT_CFG = { qm: 1, srv: 1, wait: 30, motd: '', qmMsg: '' };
 const dayKey = t => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);   // Thai calendar day
+const hourKey = t => new Date(t).toISOString().slice(0, 13);                // UTC hour: the quota resets at 00:00 UTC (07:00 Thai)
+// the Workers Free plan's daily Durable Objects allowance (https://developers.cloudflare.com/durable-objects/platform/pricing/)
+const QUOTA = { rq: 100000, gs: 13000 };
 export class ArenaAdmin extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.rooms = new Map();      // ns+code -> census
     this.fails = new Map();      // address -> [times]
     this.days = new Map();       // 'YYYY-MM-DD' -> {rooms, matches, joins, peak}
-    this.dirty = new Set(); this.flushT = 0;
+    // UTC 'YYYY-MM-DDTHH' -> {on: most players online, j joins, m matches, r rooms, rq Durable Object requests,
+    // wm WebSocket messages received (billed 20:1), gs GB-seconds of server-run matches}: an estimate from the
+    // server's own counters, two weeks kept
+    this.hours = new Map();
+    this.dirty = new Set(); this.flushT = 0;   // storage keys ('day:…', 'hr:…') to write
     ctx.blockConcurrencyWhile(async () => {
       this.conf = Object.assign({}, DEFAULT_CFG, (await ctx.storage.get('cfg')) || {});
       for (const [k, v] of await ctx.storage.list({ prefix: 'day:' })) this.days.set(k.slice(4), v);
+      for (const [k, v] of await ctx.storage.list({ prefix: 'hr:' })) this.hours.set(k.slice(3), v);
     });
   }
 
-  cfg() { return this.conf }
+  // every call into this object is one request on the quota
+  hit() { this.hour(Date.now()).rq++ }
+
+  cfg() { this.hit(); return this.conf }
 
   async setCfg(b) {
+    this.hit();
     const c = this.conf, n = Object.assign({}, c);
     if ('qm' in b) n.qm = b.qm ? 1 : 0;
     if ('srv' in b) n.srv = b.srv ? 1 : 0;
@@ -633,48 +686,85 @@ export class ArenaAdmin extends DurableObject {
     return { ok: 1, cfg: n };
   }
 
-  blocked(ip) { const now = Date.now(), L = (this.fails.get(ip) || []).filter(t => now - t < 900000); this.fails.set(ip, L); return L.length >= 10 }
-  failed(ip) { const L = this.fails.get(ip) || []; L.push(Date.now()); this.fails.set(ip, L.slice(-20)) }
+  blocked(ip) { this.hit(); const now = Date.now(), L = (this.fails.get(ip) || []).filter(t => now - t < 900000); this.fails.set(ip, L); return L.length >= 10 }
+  failed(ip) { this.hit(); const L = this.fails.get(ip) || []; L.push(Date.now()); this.fails.set(ip, L.slice(-20)) }
 
   day(now) {
     const k = dayKey(now);
     if (!this.days.has(k)) this.days.set(k, { rooms: 0, matches: 0, joins: 0, peak: 0 });
-    this.dirty.add(k);
-    if (!this.flushT) this.flushT = setTimeout(() => this.flush(), 10000);
+    this.mark('day:' + k);
     return this.days.get(k);
   }
+  hour(now) {
+    const k = hourKey(now);
+    if (!this.hours.has(k)) this.hours.set(k, { on: this.online(), j: 0, m: 0, r: 0, rq: 0, wm: 0, gs: 0 });
+    this.mark('hr:' + k);
+    return this.hours.get(k);
+  }
+  mark(key) { this.dirty.add(key); if (!this.flushT) this.flushT = setTimeout(() => this.flush(), 10000) }
   async flush() {
     this.flushT = 0;
     const put = {};
-    for (const k of this.dirty) put['day:' + k] = this.days.get(k);
+    for (const k of this.dirty) { const v = k.startsWith('day:') ? this.days.get(k.slice(4)) : this.hours.get(k.slice(3)); if (v) put[k] = v }
     this.dirty.clear();
     if (Object.keys(put).length) await this.ctx.storage.put(put);
     const keep = [...this.days.keys()].sort().slice(-60);    // two months of history
     for (const k of [...this.days.keys()]) if (!keep.includes(k)) { this.days.delete(k); this.ctx.storage.delete('day:' + k).catch(() => {}) }
+    const keepH = [...this.hours.keys()].sort().slice(-14 * 24);
+    for (const k of [...this.hours.keys()]) if (!keepH.includes(k)) { this.hours.delete(k); this.ctx.storage.delete('hr:' + k).catch(() => {}) }
+  }
+
+  // a room's (or the lobby's, the leaderboard's) count of what it cost since it last said
+  usage(u) { this.hit(); this.addUse(u) }
+  addUse(u) {
+    if (!u || typeof u !== 'object') return;
+    const h = this.hour(Date.now());
+    h.rq += int(u.rq, 0, 1e7); h.wm += int(u.wm, 0, 1e8);
+    h.gs = Math.round((h.gs + Math.max(0, Math.min(86400, +u.s || 0)) * 0.128) * 10) / 10;   // 128 MB billed per second awake
   }
 
   online() { let n = 0; for (const r of this.rooms.values()) n += r.n; return n }
 
   // a room's report: who is in it and what it is doing; joins counts players who entered since its last report
   census(c) {
-    const now = Date.now(), k = c.ns + c.c, o = this.rooms.get(k), d = this.day(now);
-    if (!o) d.rooms++;
-    if (c.st === 'play' && (!o || o.st !== 'play')) d.matches++;
-    d.joins += Math.max(0, c.joins | 0);
+    this.hit();
+    const now = Date.now(), k = c.ns + c.c, o = this.rooms.get(k), d = this.day(now), h = this.hour(now), u = c.u;
+    delete c.u;
+    if (c.nr) { d.rooms++; h.r++ }
+    if (c.np) { d.matches++; h.m++ }
+    delete c.nr; delete c.np;
+    d.joins += Math.max(0, c.joins | 0); h.j += Math.max(0, c.joins | 0);
     this.rooms.set(k, Object.assign({ since: o ? o.since : now }, c, { t: now }));
-    d.peak = Math.max(d.peak, this.online());
+    d.peak = Math.max(d.peak, this.online()); h.on = Math.max(h.on, this.online());
+    this.addUse(u);
   }
-  drop(ns, code) { this.rooms.delete(ns + code) }
+  drop(ns, code, u) { this.hit(); this.rooms.delete(ns + code); this.addUse(u) }
+
+  // the last 48 hours, oldest first (hours with nothing are zeros), and today's Durable Objects quota so far
+  usageReport(now) {
+    const hours = [];
+    for (let i = 47; i >= 0; i--) {
+      const k = hourKey(now - i * 3600e3), v = this.hours.get(k) || { on: 0, j: 0, m: 0, r: 0, rq: 0, wm: 0, gs: 0 };
+      hours.push(Object.assign({ h: k }, v, { req: v.rq + Math.ceil(v.wm / 20) }));
+    }
+    const today = hourKey(now).slice(0, 10), H = new Date(now).getUTCHours() + new Date(now).getUTCMinutes() / 60;
+    let req = 0, gs = 0;
+    for (const [k, v] of this.hours) if (k.startsWith(today)) { req += v.rq + Math.ceil(v.wm / 20); gs += v.gs }
+    const reset = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1);
+    return { hours, quota: { day: today, req, gs: Math.round(gs), lim: QUOTA, reset, pace: H > .25 ? { req: Math.round(req / H * 24), gs: Math.round(gs / H * 24) } : null } };
+  }
 
   state() {
+    this.hit();
     const now = Date.now();
     for (const [k, r] of this.rooms) if (now - r.t > 7200000) this.rooms.delete(k);   // a room that went silent for two hours
     const days = [...this.days.entries()].sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 14).map(([day, v]) => Object.assign({ day }, v));
-    return { now, online: this.online(), rooms: [...this.rooms.values()].sort((a, b) => b.n - a.n || a.since - b.since), days, cfg: this.conf };
+    return Object.assign({ now, online: this.online(), rooms: [...this.rooms.values()].sort((a, b) => b.n - a.n || a.since - b.since), days, cfg: this.conf }, this.usageReport(now));
   }
 
   // a message on the screen of every player in a room right now
   async announce(text) {
+    this.hit();
     if (!text) return { err: 'ข้อความว่าง' };
     let sent = 0;
     await Promise.all([...this.rooms.values()].map(async r => {
@@ -734,6 +824,7 @@ export class ArenaStats extends DurableObject {
   }
 
   async board(me) {
+    meter(this, this.env);
     const week = weekKey(Date.now());
     const top = this.sql.exec(`SELECT w.id, p.name, w.pts, w.wins, w.kills, w.matches FROM weekly w JOIN players p ON p.id = w.id
       WHERE w.week = ? ORDER BY w.pts DESC, w.wins DESC LIMIT 50`, week).toArray();

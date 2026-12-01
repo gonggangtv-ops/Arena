@@ -22,6 +22,8 @@ return {
   join(cid, hello) { hostJoin(cid, hello) },
   msg(cid, d) { hostOnData(cid, d) },
   knows(cid) { return !!net.cl[cid] },
+  // a player whose hero is still in the match: worth keeping the room for when they leave (arena-rejoin.js brings them back)
+  holds(cid) { return state === 'play' && !gameOver && units.some(u => u.hero && !u.dead && (u.ctrl === cid || u.rjCid === cid)) },
   // the players' places once the match is over: those out earlier, then whoever is still standing (the winners)
   results() {
     if (!gameOver) return null;

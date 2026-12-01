@@ -5,8 +5,8 @@ export const GAME_VER = 9;
 export function createGame() {
   const G = makeBrowser();
   var window = G.window, self = G.window, document = G.document, localStorage = G.localStorage, sessionStorage = G.sessionStorage, location = G.location, navigator = G.navigator, innerWidth = G.innerWidth, innerHeight = G.innerHeight, devicePixelRatio = G.devicePixelRatio, screen = G.screen, matchMedia = G.matchMedia, getComputedStyle = G.getComputedStyle, requestAnimationFrame = G.requestAnimationFrame, cancelAnimationFrame = G.cancelAnimationFrame, addEventListener = G.addEventListener, removeEventListener = G.removeEventListener, dispatchEvent = G.dispatchEvent, Image = G.Image, Audio = G.Audio, Path2D = G.Path2D, MutationObserver = G.MutationObserver, ResizeObserver = G.ResizeObserver, CanvasRenderingContext2D = G.CanvasRenderingContext2D, ArenaLanguage = G.ArenaLanguage, alert = G.alert, confirm = G.confirm, prompt = G.prompt, open = G.open, scrollTo = G.scrollTo, speechSynthesis = G.speechSynthesis, THREE = G.THREE, setTimeout = G.setTimeout, clearTimeout = G.clearTimeout, setInterval = G.setInterval, clearInterval = G.clearInterval;
-  var ARENA_SHADING, AR_BOSS, AR_GLTF, AR_ICE, AR_KK, AR_MP_SERVER, AR_QN, ArenaAAA, ArenaBossTrial, ArenaEditor, ArenaIce, ArenaLoadMusic, ArenaPFX, ArenaRegions, ArenaVFX, ArenaVFX3D, ArenaVFXPost, ArenaVFXTex, ArenaVitals, AudioContext, CelestialAssets, GOLEM_MODELS, MoonfallLoading, MoonfallUI, P5_CLASS, PK, Peer, RTCPeerConnection, SFX_PACK, SUMMONER, TITAN, TREES, VFXN_GLSL, __game, __noMenu, __pause, __sfxReady, claude, installArenaCombatControls, installArenaMenuUX, installArenaVitals, installCelestialRender = () => {}, installMoonfallBiome = () => {}, installMoonfallEnvironment = () => {}, installMoonfallInventory = () => {}, installMoonfallLoading = () => {}, installMoonfallMenuUX = () => {}, installMoonfallUI = () => {}, installMoonfallVillage = () => {}, webkitAudioContext;
-  G.link({ get document() { return document }, set document(v) { document = v }, get localStorage() { return localStorage }, set localStorage(v) { localStorage = v }, get sessionStorage() { return sessionStorage }, set sessionStorage(v) { sessionStorage = v }, get location() { return location }, set location(v) { location = v }, get navigator() { return navigator }, set navigator(v) { navigator = v }, get innerWidth() { return innerWidth }, set innerWidth(v) { innerWidth = v }, get innerHeight() { return innerHeight }, set innerHeight(v) { innerHeight = v }, get devicePixelRatio() { return devicePixelRatio }, set devicePixelRatio(v) { devicePixelRatio = v }, get screen() { return screen }, set screen(v) { screen = v }, get matchMedia() { return matchMedia }, set matchMedia(v) { matchMedia = v }, get getComputedStyle() { return getComputedStyle }, set getComputedStyle(v) { getComputedStyle = v }, get requestAnimationFrame() { return requestAnimationFrame }, set requestAnimationFrame(v) { requestAnimationFrame = v }, get cancelAnimationFrame() { return cancelAnimationFrame }, set cancelAnimationFrame(v) { cancelAnimationFrame = v }, get addEventListener() { return addEventListener }, set addEventListener(v) { addEventListener = v }, get removeEventListener() { return removeEventListener }, set removeEventListener(v) { removeEventListener = v }, get dispatchEvent() { return dispatchEvent }, set dispatchEvent(v) { dispatchEvent = v }, get Image() { return Image }, set Image(v) { Image = v }, get Audio() { return Audio }, set Audio(v) { Audio = v }, get Path2D() { return Path2D }, set Path2D(v) { Path2D = v }, get MutationObserver() { return MutationObserver }, set MutationObserver(v) { MutationObserver = v }, get ResizeObserver() { return ResizeObserver }, set ResizeObserver(v) { ResizeObserver = v }, get CanvasRenderingContext2D() { return CanvasRenderingContext2D }, set CanvasRenderingContext2D(v) { CanvasRenderingContext2D = v }, get ArenaLanguage() { return ArenaLanguage }, set ArenaLanguage(v) { ArenaLanguage = v }, get alert() { return alert }, set alert(v) { alert = v }, get confirm() { return confirm }, set confirm(v) { confirm = v }, get prompt() { return prompt }, set prompt(v) { prompt = v }, get open() { return open }, set open(v) { open = v }, get scrollTo() { return scrollTo }, set scrollTo(v) { scrollTo = v }, get speechSynthesis() { return speechSynthesis }, set speechSynthesis(v) { speechSynthesis = v }, get THREE() { return THREE }, set THREE(v) { THREE = v }, get setTimeout() { return setTimeout }, set setTimeout(v) { setTimeout = v }, get clearTimeout() { return clearTimeout }, set clearTimeout(v) { clearTimeout = v }, get setInterval() { return setInterval }, set setInterval(v) { setInterval = v }, get clearInterval() { return clearInterval }, set clearInterval(v) { clearInterval = v }, get ARENA_SHADING() { return ARENA_SHADING }, set ARENA_SHADING(v) { ARENA_SHADING = v }, get AR_BOSS() { return AR_BOSS }, set AR_BOSS(v) { AR_BOSS = v }, get AR_GLTF() { return AR_GLTF }, set AR_GLTF(v) { AR_GLTF = v }, get AR_ICE() { return AR_ICE }, set AR_ICE(v) { AR_ICE = v }, get AR_KK() { return AR_KK }, set AR_KK(v) { AR_KK = v }, get AR_MP_SERVER() { return AR_MP_SERVER }, set AR_MP_SERVER(v) { AR_MP_SERVER = v }, get AR_QN() { return AR_QN }, set AR_QN(v) { AR_QN = v }, get ArenaAAA() { return ArenaAAA }, set ArenaAAA(v) { ArenaAAA = v }, get ArenaBossTrial() { return ArenaBossTrial }, set ArenaBossTrial(v) { ArenaBossTrial = v }, get ArenaEditor() { return ArenaEditor }, set ArenaEditor(v) { ArenaEditor = v }, get ArenaIce() { return ArenaIce }, set ArenaIce(v) { ArenaIce = v }, get ArenaLoadMusic() { return ArenaLoadMusic }, set ArenaLoadMusic(v) { ArenaLoadMusic = v }, get ArenaPFX() { return ArenaPFX }, set ArenaPFX(v) { ArenaPFX = v }, get ArenaRegions() { return ArenaRegions }, set ArenaRegions(v) { ArenaRegions = v }, get ArenaVFX() { return ArenaVFX }, set ArenaVFX(v) { ArenaVFX = v }, get ArenaVFX3D() { return ArenaVFX3D }, set ArenaVFX3D(v) { ArenaVFX3D = v }, get ArenaVFXPost() { return ArenaVFXPost }, set ArenaVFXPost(v) { ArenaVFXPost = v }, get ArenaVFXTex() { return ArenaVFXTex }, set ArenaVFXTex(v) { ArenaVFXTex = v }, get ArenaVitals() { return ArenaVitals }, set ArenaVitals(v) { ArenaVitals = v }, get AudioContext() { return AudioContext }, set AudioContext(v) { AudioContext = v }, get CelestialAssets() { return CelestialAssets }, set CelestialAssets(v) { CelestialAssets = v }, get GOLEM_MODELS() { return GOLEM_MODELS }, set GOLEM_MODELS(v) { GOLEM_MODELS = v }, get MoonfallLoading() { return MoonfallLoading }, set MoonfallLoading(v) { MoonfallLoading = v }, get MoonfallUI() { return MoonfallUI }, set MoonfallUI(v) { MoonfallUI = v }, get P5_CLASS() { return P5_CLASS }, set P5_CLASS(v) { P5_CLASS = v }, get PK() { return PK }, set PK(v) { PK = v }, get Peer() { return Peer }, set Peer(v) { Peer = v }, get RTCPeerConnection() { return RTCPeerConnection }, set RTCPeerConnection(v) { RTCPeerConnection = v }, get SFX_PACK() { return SFX_PACK }, set SFX_PACK(v) { SFX_PACK = v }, get SUMMONER() { return SUMMONER }, set SUMMONER(v) { SUMMONER = v }, get TITAN() { return TITAN }, set TITAN(v) { TITAN = v }, get TREES() { return TREES }, set TREES(v) { TREES = v }, get VFXN_GLSL() { return VFXN_GLSL }, set VFXN_GLSL(v) { VFXN_GLSL = v }, get __game() { return __game }, set __game(v) { __game = v }, get __noMenu() { return __noMenu }, set __noMenu(v) { __noMenu = v }, get __pause() { return __pause }, set __pause(v) { __pause = v }, get __sfxReady() { return __sfxReady }, set __sfxReady(v) { __sfxReady = v }, get claude() { return claude }, set claude(v) { claude = v }, get installArenaCombatControls() { return installArenaCombatControls }, set installArenaCombatControls(v) { installArenaCombatControls = v }, get installArenaMenuUX() { return installArenaMenuUX }, set installArenaMenuUX(v) { installArenaMenuUX = v }, get installArenaVitals() { return installArenaVitals }, set installArenaVitals(v) { installArenaVitals = v }, get installCelestialRender() { return installCelestialRender }, set installCelestialRender(v) { installCelestialRender = v }, get installMoonfallBiome() { return installMoonfallBiome }, set installMoonfallBiome(v) { installMoonfallBiome = v }, get installMoonfallEnvironment() { return installMoonfallEnvironment }, set installMoonfallEnvironment(v) { installMoonfallEnvironment = v }, get installMoonfallInventory() { return installMoonfallInventory }, set installMoonfallInventory(v) { installMoonfallInventory = v }, get installMoonfallLoading() { return installMoonfallLoading }, set installMoonfallLoading(v) { installMoonfallLoading = v }, get installMoonfallMenuUX() { return installMoonfallMenuUX }, set installMoonfallMenuUX(v) { installMoonfallMenuUX = v }, get installMoonfallUI() { return installMoonfallUI }, set installMoonfallUI(v) { installMoonfallUI = v }, get installMoonfallVillage() { return installMoonfallVillage }, set installMoonfallVillage(v) { installMoonfallVillage = v }, get webkitAudioContext() { return webkitAudioContext }, set webkitAudioContext(v) { webkitAudioContext = v } });
+  var ARENA_SHADING, AR_BOSS, AR_GLTF, AR_ICE, AR_KK, AR_MP_SERVER, AR_QN, ArenaAAA, ArenaBossTrial, ArenaEditor, ArenaIce, ArenaLoadMusic, ArenaPFX, ArenaRegions, ArenaRejoin, ArenaVFX, ArenaVFX3D, ArenaVFXPost, ArenaVFXTex, ArenaVitals, AudioContext, CelestialAssets, GOLEM_MODELS, MoonfallLoading, MoonfallUI, P5_CLASS, PK, Peer, RTCPeerConnection, SFX_PACK, SUMMONER, TITAN, TREES, VFXN_GLSL, __game, __noMenu, __pause, __sfxReady, claude, installArenaCombatControls, installArenaMenuUX, installArenaVitals, installCelestialRender = () => {}, installMoonfallBiome = () => {}, installMoonfallEnvironment = () => {}, installMoonfallInventory = () => {}, installMoonfallLoading = () => {}, installMoonfallMenuUX = () => {}, installMoonfallUI = () => {}, installMoonfallVillage = () => {}, webkitAudioContext;
+  G.link({ get document() { return document }, set document(v) { document = v }, get localStorage() { return localStorage }, set localStorage(v) { localStorage = v }, get sessionStorage() { return sessionStorage }, set sessionStorage(v) { sessionStorage = v }, get location() { return location }, set location(v) { location = v }, get navigator() { return navigator }, set navigator(v) { navigator = v }, get innerWidth() { return innerWidth }, set innerWidth(v) { innerWidth = v }, get innerHeight() { return innerHeight }, set innerHeight(v) { innerHeight = v }, get devicePixelRatio() { return devicePixelRatio }, set devicePixelRatio(v) { devicePixelRatio = v }, get screen() { return screen }, set screen(v) { screen = v }, get matchMedia() { return matchMedia }, set matchMedia(v) { matchMedia = v }, get getComputedStyle() { return getComputedStyle }, set getComputedStyle(v) { getComputedStyle = v }, get requestAnimationFrame() { return requestAnimationFrame }, set requestAnimationFrame(v) { requestAnimationFrame = v }, get cancelAnimationFrame() { return cancelAnimationFrame }, set cancelAnimationFrame(v) { cancelAnimationFrame = v }, get addEventListener() { return addEventListener }, set addEventListener(v) { addEventListener = v }, get removeEventListener() { return removeEventListener }, set removeEventListener(v) { removeEventListener = v }, get dispatchEvent() { return dispatchEvent }, set dispatchEvent(v) { dispatchEvent = v }, get Image() { return Image }, set Image(v) { Image = v }, get Audio() { return Audio }, set Audio(v) { Audio = v }, get Path2D() { return Path2D }, set Path2D(v) { Path2D = v }, get MutationObserver() { return MutationObserver }, set MutationObserver(v) { MutationObserver = v }, get ResizeObserver() { return ResizeObserver }, set ResizeObserver(v) { ResizeObserver = v }, get CanvasRenderingContext2D() { return CanvasRenderingContext2D }, set CanvasRenderingContext2D(v) { CanvasRenderingContext2D = v }, get ArenaLanguage() { return ArenaLanguage }, set ArenaLanguage(v) { ArenaLanguage = v }, get alert() { return alert }, set alert(v) { alert = v }, get confirm() { return confirm }, set confirm(v) { confirm = v }, get prompt() { return prompt }, set prompt(v) { prompt = v }, get open() { return open }, set open(v) { open = v }, get scrollTo() { return scrollTo }, set scrollTo(v) { scrollTo = v }, get speechSynthesis() { return speechSynthesis }, set speechSynthesis(v) { speechSynthesis = v }, get THREE() { return THREE }, set THREE(v) { THREE = v }, get setTimeout() { return setTimeout }, set setTimeout(v) { setTimeout = v }, get clearTimeout() { return clearTimeout }, set clearTimeout(v) { clearTimeout = v }, get setInterval() { return setInterval }, set setInterval(v) { setInterval = v }, get clearInterval() { return clearInterval }, set clearInterval(v) { clearInterval = v }, get ARENA_SHADING() { return ARENA_SHADING }, set ARENA_SHADING(v) { ARENA_SHADING = v }, get AR_BOSS() { return AR_BOSS }, set AR_BOSS(v) { AR_BOSS = v }, get AR_GLTF() { return AR_GLTF }, set AR_GLTF(v) { AR_GLTF = v }, get AR_ICE() { return AR_ICE }, set AR_ICE(v) { AR_ICE = v }, get AR_KK() { return AR_KK }, set AR_KK(v) { AR_KK = v }, get AR_MP_SERVER() { return AR_MP_SERVER }, set AR_MP_SERVER(v) { AR_MP_SERVER = v }, get AR_QN() { return AR_QN }, set AR_QN(v) { AR_QN = v }, get ArenaAAA() { return ArenaAAA }, set ArenaAAA(v) { ArenaAAA = v }, get ArenaBossTrial() { return ArenaBossTrial }, set ArenaBossTrial(v) { ArenaBossTrial = v }, get ArenaEditor() { return ArenaEditor }, set ArenaEditor(v) { ArenaEditor = v }, get ArenaIce() { return ArenaIce }, set ArenaIce(v) { ArenaIce = v }, get ArenaLoadMusic() { return ArenaLoadMusic }, set ArenaLoadMusic(v) { ArenaLoadMusic = v }, get ArenaPFX() { return ArenaPFX }, set ArenaPFX(v) { ArenaPFX = v }, get ArenaRegions() { return ArenaRegions }, set ArenaRegions(v) { ArenaRegions = v }, get ArenaRejoin() { return ArenaRejoin }, set ArenaRejoin(v) { ArenaRejoin = v }, get ArenaVFX() { return ArenaVFX }, set ArenaVFX(v) { ArenaVFX = v }, get ArenaVFX3D() { return ArenaVFX3D }, set ArenaVFX3D(v) { ArenaVFX3D = v }, get ArenaVFXPost() { return ArenaVFXPost }, set ArenaVFXPost(v) { ArenaVFXPost = v }, get ArenaVFXTex() { return ArenaVFXTex }, set ArenaVFXTex(v) { ArenaVFXTex = v }, get ArenaVitals() { return ArenaVitals }, set ArenaVitals(v) { ArenaVitals = v }, get AudioContext() { return AudioContext }, set AudioContext(v) { AudioContext = v }, get CelestialAssets() { return CelestialAssets }, set CelestialAssets(v) { CelestialAssets = v }, get GOLEM_MODELS() { return GOLEM_MODELS }, set GOLEM_MODELS(v) { GOLEM_MODELS = v }, get MoonfallLoading() { return MoonfallLoading }, set MoonfallLoading(v) { MoonfallLoading = v }, get MoonfallUI() { return MoonfallUI }, set MoonfallUI(v) { MoonfallUI = v }, get P5_CLASS() { return P5_CLASS }, set P5_CLASS(v) { P5_CLASS = v }, get PK() { return PK }, set PK(v) { PK = v }, get Peer() { return Peer }, set Peer(v) { Peer = v }, get RTCPeerConnection() { return RTCPeerConnection }, set RTCPeerConnection(v) { RTCPeerConnection = v }, get SFX_PACK() { return SFX_PACK }, set SFX_PACK(v) { SFX_PACK = v }, get SUMMONER() { return SUMMONER }, set SUMMONER(v) { SUMMONER = v }, get TITAN() { return TITAN }, set TITAN(v) { TITAN = v }, get TREES() { return TREES }, set TREES(v) { TREES = v }, get VFXN_GLSL() { return VFXN_GLSL }, set VFXN_GLSL(v) { VFXN_GLSL = v }, get __game() { return __game }, set __game(v) { __game = v }, get __noMenu() { return __noMenu }, set __noMenu(v) { __noMenu = v }, get __pause() { return __pause }, set __pause(v) { __pause = v }, get __sfxReady() { return __sfxReady }, set __sfxReady(v) { __sfxReady = v }, get claude() { return claude }, set claude(v) { claude = v }, get installArenaCombatControls() { return installArenaCombatControls }, set installArenaCombatControls(v) { installArenaCombatControls = v }, get installArenaMenuUX() { return installArenaMenuUX }, set installArenaMenuUX(v) { installArenaMenuUX = v }, get installArenaVitals() { return installArenaVitals }, set installArenaVitals(v) { installArenaVitals = v }, get installCelestialRender() { return installCelestialRender }, set installCelestialRender(v) { installCelestialRender = v }, get installMoonfallBiome() { return installMoonfallBiome }, set installMoonfallBiome(v) { installMoonfallBiome = v }, get installMoonfallEnvironment() { return installMoonfallEnvironment }, set installMoonfallEnvironment(v) { installMoonfallEnvironment = v }, get installMoonfallInventory() { return installMoonfallInventory }, set installMoonfallInventory(v) { installMoonfallInventory = v }, get installMoonfallLoading() { return installMoonfallLoading }, set installMoonfallLoading(v) { installMoonfallLoading = v }, get installMoonfallMenuUX() { return installMoonfallMenuUX }, set installMoonfallMenuUX(v) { installMoonfallMenuUX = v }, get installMoonfallUI() { return installMoonfallUI }, set installMoonfallUI(v) { installMoonfallUI = v }, get installMoonfallVillage() { return installMoonfallVillage }, set installMoonfallVillage(v) { installMoonfallVillage = v }, get webkitAudioContext() { return webkitAudioContext }, set webkitAudioContext(v) { webkitAudioContext = v } });
   const room = (function () {
 const ARENA_PUBLISHED_PROJECT={"version": 2, "seed": null, "kinds": {}, "spawns": {}, "meteor": {}, "tuning": {}, "layout": {}};
 const CURSED=true;const MOON=false;
@@ -2458,10 +2458,11 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
   qm(skip,cb){this.api('/mp/qm?v='+encodeURIComponent(String(VER))+'&s='+skip.join(','),j=>cb(j&&(typeof j.join==='string'||typeof j.host==='string'||j.closed)?j:null))},
   host(code,h){this.reset();this.gone=false;this.role='h';this.code=code;this.key=cfId(20);this.h=h;this.connect()},
   // srv: a quick-match room the server itself runs (it is the host; every player is a client)
-  join(code,hello,h,quick,srv){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cfId(12);this.hello=srv?Object.assign({},hello,{acct:this.acct()}):hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.connect()},
+  // cid: the id this browser had in a match it is coming back to (arena-rejoin.js); the room then gives the hero back
+  join(code,hello,h,quick,srv,cid){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cid||cfId(12);this.rj=!!cid;this.hello=srv?Object.assign({},hello,{acct:this.acct()}):hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.connect()},
   // the player's guest account for the leaderboard: made once, kept in this browser; only server-run rooms receive it
   acct(){let a=null;try{a=JSON.parse(lsGet('ar_acct','null'))}catch(e){}if(!a||!/^[a-z0-9]{16}$/.test(a.id||'')||!/^[a-z0-9]{32}$/.test(a.tok||'')){a={id:cfId(16),tok:cfId(32)};lsSet('ar_acct',JSON.stringify(a))}return a.id+'.'+a.tok},
-  connect(){const p=this.role==='h'?'r=h&c='+this.code+'&k='+this.key+'&qm='+(net.qm?1:0):'r=c&c='+this.code+'&i='+this.cid+(this.srv?'&s=1&q=1':this.qw?'&w=1&q=1':'')+(this.opened?'&re=1':'');
+  connect(){const p=this.role==='h'?'r=h&c='+this.code+'&k='+this.key+'&qm='+(net.qm?1:0):'r=c&c='+this.code+'&i='+this.cid+(this.srv?'&s=1&q=1':this.qw?'&w=1&q=1':'')+(this.opened||this.rj?'&re=1':'');
     let ws;try{ws=new WebSocket(this.base.replace(/^http/,'ws')+'/mp/ws?ns='+encodeURIComponent(NET_PREFIX)+'&'+p)}catch(e){this.lost(0);return}
     this.ws=ws;ws.onmessage=e=>{if(this.ws===ws&&typeof e.data==='string')this.recv(e.data)};ws.onclose=e=>{if(this.ws===ws)this.lost(e.code)};ws.onerror=()=>{}},
   sendable(){const ws=this.ws;return this.up&&!!ws&&ws.readyState===1},
@@ -2502,7 +2503,7 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
     if(role==='h'){if(!opened)h.error(code===4003?'unavailable-id':'network');else if(h.lost)h.lost()}
     else if(!opened)h.error(code===4004?'peer-unavailable':'network');else h.close()},
   reset(){clearTimeout(this.rt);this.rt=0;const ws=this.ws;this.ws=null;if(ws){ws.onmessage=ws.onclose=ws.onerror=null;try{ws.close(1000,'bye')}catch(e){}}
-    this.role='';this.srv=false;this.qw=false;this.up=false;this.opened=false;this.gone=true;this.away=false;this.h=null;this.hello=null;this.known=new Set();this.lines=[];this.ctl=[];this.snaps=new Map();
+    this.role='';this.srv=false;this.qw=false;this.rj=false;this.up=false;this.opened=false;this.gone=true;this.away=false;this.h=null;this.hello=null;this.known=new Set();this.lines=[];this.ctl=[];this.snaps=new Map();
     this.retry=0;this.lostAt=0;this.ri='';this.riT=0;this.inp=null;this.outQ=[]},
   // host side: everything sent in one turn of the event loop leaves as one frame
   send(cid,m){const s=this.snaps.get(cid);if(s){this.snaps.delete(cid);this.lines.push(cid,JSON.stringify(s))}   // keeps this player's order
@@ -13374,6 +13375,180 @@ window.installArenaMenuUX=function(){
   setTimeout(() => { try { style(); build() } catch (e) { console.warn('ranks', e) } place() }, 0);
 })();
 
+// Back into the same match after a refresh, a closed tab or a connection that stayed down (Cloudflare rooms only).
+// The client keeps a ticket for the match it is in (localStorage ar_rejoin: room code, its client id, server): the id
+// is the secret, other players never see it. When the page comes back the game reconnects with that id and a hello
+// carrying rj:1; the host (the server's own game for quick match, the creator's browser for a room made with a code)
+// gives the hero back, which a bot played meanwhile, and sends the match start again with what changed in the world
+// since it began (opened chests, items on the ground, felled trees, searched tombs, the drop phase).
+// Not for a hero that is out, a match that ended, a player who was removed, or PeerJS (its ids are per connection).
+(function () {
+  const KEY = 'ar_rejoin', SEEN_MAX = 10 * 60e3, AGE_MAX = 40 * 60e3;
+  const RJ = { keep: false, auto: [] };
+  RJ.get = () => {
+    let t = null;
+    try { t = JSON.parse(lsGet(KEY, 'null')) } catch (e) {}
+    if (!t || t.v !== VER || typeof t.c !== 'string' || !/^[a-z0-9]{12}$/.test(t.i || '') || t.ns !== NET_PREFIX) return null;
+    const now = Date.now();
+    if (!(now - t.t < SEEN_MAX && now - t.t0 < AGE_MAX)) { RJ.clear(); return null }
+    return t;
+  };
+  RJ.save = t => { try { lsSet(KEY, JSON.stringify(t)) } catch (e) {} };
+  RJ.clear = () => { try { localStorage.removeItem(KEY) } catch (e) {} bar() };
+
+  // ---------------------------------------------------------------- host ----------------------------------------------------------------
+  // the seed of the world in play, for a start sent again later
+  { const nb = hostNewGame; hostNewGame = function () { const s = nb.apply(this, arguments); net.rjSeed = s; return s } }
+  // a player who drops out mid-match leaves their hero to a bot; remember whose it was (not for someone removed)
+  { const hd = hostDrop; hostDrop = function (cid) {
+      const u = state === 'play' && !gameOver && net.kicking !== cid ? units.find(q => q.hero && q.ctrl === cid) : null, nm = u && u.name;
+      const r = hd.apply(this, arguments);
+      if (u && !u.ctrl) { u.rjCid = cid; u.rjName = nm }
+      return r } }
+  // what changed in the world since the match began: the rest arrives with the next snapshot
+  function rjState() {
+    const tb = [], tm = [];
+    if (WD && WD.trees) WD.trees.forEach((t, i) => { if (t.broken) tb.push(i) });
+    if (WD && WD.tombs) for (const t of WD.tombs) if (t.done) tm.push(t.id);
+    return { bx: boxes.filter(b => b.open).map(b => b.id), it: items.filter(i => !i.dead), tb, tm,
+      dr: typeof DROP === 'undefined' || (DROP.st !== 'pick' && DROP.st !== 'fall') ? 1 : 0 };
+  }
+  function hostRejoin(cid, d) {
+    const tr = net.tr;
+    if (net.mode !== 'host' || !tr) return;
+    const bye = w => { tr.send(cid, { t: 'rjx', w }); tr.kick(cid) };
+    if (d.v !== VER) { tr.send(cid, { t: 'ver' }); tr.kick(cid); return }
+    if (state !== 'play') { const h = Object.assign({}, d); delete h.rj; return hj(cid, h) }   // back in the lobby: an ordinary join
+    if (gameOver) return bye('over');
+    const u = units.find(q => q.hero && (q.ctrl === cid || q.rjCid === cid));
+    if (!u) return bye('none');
+    if (u.dead) return bye('dead');
+    if (u.ctrl !== cid) {
+      u.ctrl = cid; u.bot = false; if (u.rjName) u.name = u.rjName; u.rjCid = undefined; u.rjName = undefined;
+      emit({ t: 'f', s: u.name + ' กลับเข้าเกม' });
+    }
+    // the reload can take a while on a slow phone: the usual loading grace before silence drops it again
+    net.cl[cid] = { q: [], seq: 0, ea: 0, seen: performance.now() + 30000 };
+    delete net.inputs[cid]; delete net.spec[cid];
+    if (!net.lobby.some(p => p.ctrl === cid)) net.lobby.push({ ctrl: cid, name: u.name, look: u.look, team: 0 });
+    tr.send(cid, { t: 'start', seed: net.rjSeed, ...(WD.lootSeed === undefined ? {} : { lootSeed: WD.lootSeed }), cfg: MC, you: u.id,
+      heroes: units.filter(q => q.hero).map(q => [q.id, q.name, q.look, q.ctrl ? 1 : 0, q.team]), rj: rjState() });
+  }
+  const hj = hostJoin;
+  hostJoin = function (cid, d) { if (d && d.rj) return hostRejoin(cid, d); return hj.apply(this, arguments) };
+  { const ho = hostOnData; hostOnData = function (cid, d) { if (d && d.t === 'hello' && d.rj) return hostRejoin(cid, d); return ho.apply(this, arguments) } }
+
+  // --------------------------------------------------------------- client ---------------------------------------------------------------
+  const live = () => net.mode === 'client' && net.tr === CfT && CfT.role === 'c';
+  let dropped = false;   // this try follows a connection that went down in the match (not the button or a refresh)
+  function fin(why) {
+    net.rj = false;
+    leaveNet(); showMenu();
+    if (why === 'net') { menuMsg('ยังกลับเข้าแมตช์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง'); bar(); return }
+    RJ.clear();
+    menuMsg(why === 'dead' ? 'ฮีโร่ของคุณถูกโค่นไปแล้ว แมตช์นั้นจบสำหรับคุณ' : why === 'over' ? 'แมตช์นั้นจบไปแล้ว'
+      : dropped ? 'หลุดจากห้อง แมตช์นั้นปิดไปแล้ว' : 'กลับเข้าแมตช์ไม่ได้ ห้องนั้นปิดไปแล้ว');
+  }
+  function rejoin(drop) {
+    dropped = drop === true;
+    const t = RJ.get();
+    if (!t) { bar(); return }
+    if (CfT.hold(() => rejoin(drop))) return;
+    if (!CfT.ok() || CfT.base !== t.b) { RJ.clear(); menuMsg('กลับเข้าแมตช์ไม่ได้ ต่อเซิร์ฟเวอร์ห้องเดิมไม่ได้'); return }
+    leaveNet(); hide();
+    net.qm = !!t.q; net.tr = CfT; net.mode = 'client'; net.code = t.c; net.jw = true; net.chat = []; net.rname = ''; net.rj = true;
+    menuMsg('กำลังกลับเข้าแมตช์…', '#9fb6b8');
+    const fail = setTimeout(() => { if (net.rj) fin('net') }, 20000);
+    const h = clientHandlers(t.c, fail);
+    h.error = () => { clearTimeout(fail); if (net.rj) fin(CfT.last === 4004 ? 'none' : 'net') };
+    CfT.join(t.c, { t: 'hello', v: VER, name: t.n || myName(), look: chosenLook, qm: t.q ? 1 : 0, rj: 1 }, h, !!t.q, !!t.s, t.i);
+  }
+  RJ.go = rejoin;
+  // the start: a ticket for this match (a rejoin's start also brings the world up to date)
+  { const cs = clientStart2; clientStart2 = function (d) {
+      const r = cs.apply(this, arguments);
+      try {
+        const rj = d && d.rj;
+        if (rj) {
+          for (const i of rj.bx || []) if (boxes[i]) boxes[i].open = true;
+          if (Array.isArray(rj.it)) items = rj.it;
+          for (const i of rj.tb || []) applyEvent({ t: 'tb', i: i | 0, a: 0 });
+          for (const i of rj.tm || []) applyEvent({ t: 'tse', i: i | 0, u: -1, ok: 1 });
+          if (rj.dr && typeof DROP !== 'undefined') { DROP.st = 'off'; DROP.fall = null }
+          announce = { txt: 'กลับเข้าแมตช์แล้ว', t: 3 };
+        }
+        net.rj = false;
+        if (live()) { const now = Date.now(), o = RJ.get(); RJ.save({ c: net.code, i: CfT.cid, s: CfT.srv ? 1 : 0, q: net.qm ? 1 : 0, b: CfT.base, ns: NET_PREFIX, v: VER,
+          n: myName(), t0: rj && o && o.c === net.code && o.i === CfT.cid ? o.t0 : now, t: now }) }
+        else RJ.clear();
+      } catch (e) { console.warn('rejoin', e) }
+      return r } }
+  // a match of this page's own (solo, or hosting) replaces any old ticket
+  { const hs = hostStartMatch2; hostStartMatch2 = function () { if (net.mode !== 'client') RJ.clear(); return hs.apply(this, arguments) } }
+  // out of the match: nothing to come back to
+  { const ae = applyEvent; applyEvent = function (e) {
+      if (e && (e.t === 'over' || e.t === 'end' && e.id === myId) && net.mode === 'client') RJ.clear();
+      return ae.apply(this, arguments) } }
+  // the server's answer to a rejoin it cannot do; and a host that turns the rejoin away as a new player
+  { const cd = clientOnData; clientOnData = function (d) {
+      if (d && d.t === 'rjx') { if (net.rj || live()) fin(d.w || 'none'); return }
+      if (net.rj && d && (d.t === 'busy' || d.t === 'ver' || d.t === 'full' || d.t === 'kick' || d.t === 'pw')) { fin('none'); return }
+      if (net.rj && d && d.t === 'lobby') { net.rj = false; RJ.clear() }
+      return cd.apply(this, arguments) } }
+  // the connection went for good in the middle of the match: try to come back in (a few times at most)
+  { const ch = clientHandlers; clientHandlers = function (code, fail) {
+      const h = ch.apply(this, arguments), close = h.close;
+      h.close = function () {
+        const t = RJ.get(), c = CfT.last, now = Date.now();
+        const room = c >= 4000 && c < 5000 && c !== 4004;   // the room's own close: it ended, or this player was removed / replaced
+        if (!net.rj && t && t.c === net.code && net.mode === 'client' && state === 'play' && !gameOver && !room) {
+          RJ.auto = RJ.auto.filter(x => now - x < 300000);
+          if (RJ.auto.length < 3) { RJ.auto.push(now); clearTimeout(fail); netBack(); leaveNet(); showMenu(); rejoin(true); return }
+        }
+        if (room && c !== 4005) RJ.clear();
+        return close.apply(this, arguments) };
+      return h } }
+  // keep the ticket fresh while playing
+  setInterval(() => { try { if (state === 'play' && !gameOver && live()) { const t = RJ.get(); if (t && t.c === net.code && t.i === CfT.cid) { t.t = Date.now(); RJ.save(t) } } } catch (e) {} }, 5000);
+
+  // ----------------------------------------------------------------- menu ----------------------------------------------------------------
+  let el = null;
+  function hide() { if (el) el.style.display = 'none' }
+  function bar() {
+    if (typeof document === 'undefined' || !document.body) return;
+    const t = (() => { try { return lsGet(KEY, '') ? RJ.get() : null } catch (e) { return null } })();
+    if (!t || state !== 'menu' || net.rj) { hide(); return }
+    if (!el) {
+      el = document.createElement('div'); el.id = 'rejoinBar';
+      el.style.cssText = 'display:none;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid #eed7a2;border-radius:6px;background:#1d2236e6;color:#e8eefa;font-size:14px;line-height:1.4';
+      el.innerHTML = '<span style="flex:1 1 220px">⚔️ แมตช์ที่คุณเล่นค้างไว้ยังไม่จบ บอทกำลังเล่นแทนฮีโร่ของคุณ</span>'
+        + '<button class="go small" id="rejoinGo" type="button">กลับเข้าแมตช์</button><button class="go ghost small" id="rejoinNo" type="button">ไม่กลับ</button>';
+      const at = document.querySelector('#menu .moonfall-play-actions');
+      if (at) at.before(el); else { const m = document.getElementById('menu'); if (!m) return; m.prepend(el) }
+      el.querySelector('#rejoinGo').onclick = () => { if (typeof AU !== 'undefined') { AU.init(); AU.play('click') } rejoin(false) };
+      el.querySelector('#rejoinNo').onclick = () => { if (typeof AU !== 'undefined') AU.play('click'); RJ.clear(); menuMsg('') };
+    }
+    el.style.display = 'flex';
+  }
+  { const sm = showMenu; showMenu = function () { const r = sm.apply(this, arguments); try { bar() } catch (e) {} return r } }
+  // when the page opens: offer the match; straight back in after a refresh in the middle of it
+  setTimeout(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined' || !window.MoonfallLoading) return;
+    let n = 0;
+    const wait = () => {
+      if (++n > 900) return;
+      if (!MoonfallLoading.isReady() || CfT.base === null) { setTimeout(wait, 200); return }
+      const t = RJ.get();
+      if (!t || state !== 'menu') { bar(); return }
+      let reload = false;
+      try { const e = performance.getEntriesByType('navigation')[0]; reload = !!e && e.type === 'reload' } catch (err) {}
+      if (reload && Date.now() - t.t < 120000) rejoin(false); else bar();
+    };
+    wait();
+  }, 0);
+  if (typeof window !== 'undefined') window.ArenaRejoin = RJ;
+})();
+
 // Arena skill cards use the same level tables and hit formulas as the host.
 const arenaSkillTime=n=>Number(n.toFixed(2))+' วิ';
 const arenaSkillPercent=n=>Math.round(n*100)+'%';
@@ -14106,6 +14281,8 @@ return {
   join(cid, hello) { hostJoin(cid, hello) },
   msg(cid, d) { hostOnData(cid, d) },
   knows(cid) { return !!net.cl[cid] },
+  // a player whose hero is still in the match: worth keeping the room for when they leave (arena-rejoin.js brings them back)
+  holds(cid) { return state === 'play' && !gameOver && units.some(u => u.hero && !u.dead && (u.ctrl === cid || u.rjCid === cid)) },
   // the players' places once the match is over: those out earlier, then whoever is still standing (the winners)
   results() {
     if (!gameOver) return null;
