@@ -23,6 +23,15 @@ cloud = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cloud)
 
 
+PW = 'test-admin-pass'
+
+
+def admin(base, path):
+    req = urllib.request.Request(base + '/mp/admin/' + path, headers={'Authorization': 'Bearer ' + PW})
+    with cloud.OPENER.open(req, timeout=10) as r:
+        return json.load(r)
+
+
 def rank(base, auth=None):
     req = urllib.request.Request(base + '/mp/rank', headers={'Authorization': 'Bearer ' + auth} if auth else {})
     with cloud.OPENER.open(req, timeout=10) as r:
@@ -32,7 +41,7 @@ def rank(base, auth=None):
 def main():
     report, errors = {}, []
     state = Path(tempfile.mkdtemp(prefix='arena-ranks-'))
-    srv = cloud.Server(state)
+    srv = cloud.Server(state, ['--var', 'ADMIN_PASSWORD:' + PW])
     report['serverStart'] = srv.start()
     try:
         with sync_playwright() as playwright:
@@ -81,6 +90,24 @@ def main():
             assert 'me' not in rank(srv.base) and 'me' not in rank(srv.base, acct['id'] + '.' + 'z' * 32)
             assert acct['tok'] not in json.dumps(board) and acct['id'] not in json.dumps(board), 'account stays private'
             report['me'] = {k: board['me'][k] for k in ('pts', 'wins', 'kills', 'best')}
+
+            # --- the same match in the weapon numbers (every hero once, this player as the one human); its crates reached the player ---
+            w = admin(srv.base, 'weapons?days=7')
+            heroes = sum(r['n'] for r in w['rows'])
+            assert w['matches'] == 1 and heroes == 32 and sum(r['n'] for r in w['rows'] if r['h'] == 1) == 1, w
+            assert all(r['name'] for r in w['rows']), w['rows']
+            report['weapons'] = {'rows': len(w['rows']), 'killsWith': sum(r['kw'] for r in w['rows'])}
+            crates = page.evaluate("SUP.list.filter(Boolean).map(c=>[c.i,c.open])")
+            assert len(crates) >= 1, crates
+            report['crates'] = crates
+            ad = context.new_page()
+            ad.goto(srv.base + '/admin.html')
+            ad.fill('#pw', PW)
+            ad.click('#loginBtn')
+            ad.wait_for_function("$('wRows').children.length>0&&$('wInfo').textContent.includes('1 แมตช์')", polling=200, timeout=20000)
+            ad.select_option('#wWho', '0')
+            assert ad.evaluate("$('wRows').children.length") >= 2
+            ad.close()
 
             page.evaluate("showMenu();$('rankBtn').click()")
             page.wait_for_function("$('rankList').querySelector('.rk-row.you')&&$('rankMe').textContent.includes('แมตช์ล่าสุด')", polling=100)

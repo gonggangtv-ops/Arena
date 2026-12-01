@@ -57,4 +57,16 @@ assert.ok(!forged.me && !forged.recent, 'no private numbers with a wrong token')
 for (let i = 0; i < 40; i++) S.record({ total: 10, time: 60, players: [{ acct: bo[0], place: 5, kills: 0, lvl: 2 }] });
 assert.equal(sql.exec('SELECT COUNT(*) AS n FROM history WHERE id = ?', bo[0]).one().n, 30);
 assert.equal(sql.exec('SELECT matches FROM players WHERE id = ?', bo[0]).one().matches, 41);
+// weapon numbers: two matches, a human and bots, kills per weapon, names
+const M = (heroes, kills) => ({ heroes, kills, names: { sword: ['ดาบและโล่', '🗡️'], bow: ['ธนูยาว', '🏹'], none: ['มือเปล่า', '✊'] } });
+S.weapons(M([{ w: 'sword', h: 1, p: 1, k: 4, l: 12 }, { w: 'bow', h: 0, p: 2, k: 2, l: 9 }, { w: 'bow', h: 0, p: 9, k: 0, l: 5 }, { w: 'none', h: 0, p: 32, k: 0, l: 1 }],
+  [{ w: 'sword', h: 1, n: 4 }, { w: 'bow', h: 0, n: 2 }]));
+S.weapons(M([{ w: 'sword', h: 0, p: 3, k: 1, l: 8 }, { w: 'bow', h: 1, p: 1, k: 3, l: 11 }, { w: 'bad key!', h: 0, p: 1, k: 99, l: 1 }], [{ w: 'bow', h: 1, n: 3 }, { w: 'sword', h: 0, n: 1 }]));
+const wr = S.weaponReport(7), row = (w, h) => wr.rows.find(r => r.w === w && r.h === h);
+assert.equal(wr.matches, 2);
+assert.deepEqual([row('sword', 1).n, row('sword', 1).wins, row('sword', 1).top5, row('sword', 1).kills, row('sword', 1).kw, row('sword', 1).name, row('sword', 1).ic], [1, 1, 1, 4, 4, 'ดาบและโล่', '🗡️']);
+assert.deepEqual([row('bow', 0).n, row('bow', 0).wins, row('bow', 0).top5, row('bow', 0).psum, row('bow', 0).kw], [2, 0, 1, 11, 2]);
+assert.deepEqual([row('bow', 1).n, row('bow', 1).wins, row('bow', 1).kw], [1, 1, 3]);
+assert.equal(row('none', 0).psum, 32);
+assert.ok(!wr.rows.some(r => r.w === 'bad key!' || r.w === '*'), 'odd keys and the match counter stay out');
 console.log(JSON.stringify({ ok: 1, week: pub.week, top: pub.top.map(x => x.name + ':' + x.pts) }));

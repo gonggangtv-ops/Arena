@@ -15,6 +15,7 @@
   - `src/admin.html` — หน้าหลังบ้าน (build.py copy ไป assets) API `/mp/admin/*` ต้องใช้ secret `ADMIN_PASSWORD` ห้ามใส่รหัสในโค้ด · Durable Object `ArenaAdmin` เก็บสถานะห้อง สถิติ การตั้งค่า
   - อันดับผู้เล่น: Durable Object `ArenaStats` (SQLite) + `GET /mp/rank` · บัญชี guest `ar_acct` ส่งใน hello ของห้องเซิร์ฟเวอร์ ArenaRoom ตัดออกก่อนถึงเกม (token ห้ามหลุดไปที่อื่น เก็บแค่ hash) · นับเฉพาะผลจาก simulation ของเซิร์ฟเวอร์ (`results()` ใน game-host.js) · UI: `src/arena-ranks.js`
   - กลับเข้าแมตช์: `src/arena-rejoin.js` (ตั๋ว `ar_rejoin`, hello `rj:1`, `hostRejoin` ส่ง start + `rj` สภาพโลก) · ถ้าเพิ่มสิ่งที่เปลี่ยนได้ในโลกระหว่างแมตช์ (เช่น สิ่งที่ทำลายได้) ต้องเพิ่มใน `rjState()` ด้วย ไม่งั้นคนที่กลับเข้ามาจะเห็นของเดิม
+  - เหตุการณ์กลางแมตช์: `src/arena-supply.js` (กล่องเสบียง `SUP`) `src/arena-bounty.js` (ค่าหัว `BTY`) host ตัดสินแล้ว emit ให้ทุกเครื่อง ลงทะเบียนสภาพไว้ใน `ArenaRejoin.parts` · สถิติอาวุธ: `results().weapons` ใน game-host.js → `ArenaStats.weapons` → `/mp/admin/weapons`
   - ตัวนับโควตาในหลังบ้าน: Durable Object ใหม่หรือ RPC ใหม่ต้องนับด้วย (`this.use.rq++` ในห้อง, `meter()` ใน DO อื่น, `hit()` ใน ArenaAdmin)
   - `src/server/gen/arena-game.js` — **ไฟล์ที่ build.py สร้าง** (เกมชุดเดียวกับ index.html ห่อเป็นฟังก์ชันให้ห้องจับคู่ด่วนบนเซิร์ฟเวอร์รัน) ห้ามแก้มือ commit พร้อม index.html ทุกครั้ง · `game-shim.js` แทน DOM/three.js ฝั่งเซิร์ฟเวอร์ · `game-host.js` ต่อท้ายเกมใน scope เดียวกัน
 - `app/src/main/assets/` — ไฟล์ที่ deploy (HTML ที่ build แล้ว, lib, `assets/meshy/*.glb`, `assets/ui/*`, เพลง)
