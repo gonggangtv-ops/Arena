@@ -1,6 +1,7 @@
 // The game the Cloudflare room runs for quick match (src/server/gen/arena-game.js, built by src/build.py), outside the Worker:
 //  · two rooms in one process share no state and leak nothing onto globalThis
 //  · a room counts down, starts with its players, and plays a full 32-hero match to the end; time per step is reported
+//  · once over, results() gives each human's place, kills and level for the leaderboard (ArenaStats)
 //  · a player who stops talking is dropped after 9 s, as in a browser host
 // Run: node src/tests/smoke-arena-server-game.mjs
 import { createGame, GAME_VER } from '../server/gen/arena-game.js';
@@ -36,9 +37,16 @@ const ms = (Date.now() - t0) / n;
 assert.ok(A.g.over, 'the match ended');
 assert.equal(A.g.stats().alive, 1);
 assert.equal(B.g.stats().alive, 32);
+// the result the leaderboard records: every human in the match once, Ann's place among all 32 heroes
+const res = A.g.results();
+assert.ok(res && res.total === 32 && res.time > 0, 'results once over');
+assert.deepEqual(res.players.map(p => p.cid), ['ann']);
+const ann = res.players[0];
+assert.ok(ann.place >= 1 && ann.place <= 32 && ann.name === 'Ann' && ann.lvl >= 1, JSON.stringify(ann));
+assert.equal(B.g.results(), null);
 const leaked = Object.keys(globalThis).filter(k => !before.has(k));
 assert.deepEqual(leaked, []);
 A.g.dispose(); B.g.dispose();
-console.log(JSON.stringify({ version: GAME_VER, steps: n, gameSeconds: Math.round(n / 30), msPerStep: +ms.toFixed(2), snapshots: A.out.snaps,
+console.log(JSON.stringify({ version: GAME_VER, steps: n, gameSeconds: Math.round(n / 30), msPerStep: +ms.toFixed(2), annPlace: ann.place, snapshots: A.out.snaps,
   snapshotKB: +(A.out.bytes / A.out.snaps / 1024).toFixed(2), dropped: A.out.kicked }));
 setTimeout(() => process.exit(0), 50);

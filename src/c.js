@@ -152,7 +152,9 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
   qm(skip,cb){this.api('/mp/qm?v='+encodeURIComponent(String(VER))+'&s='+skip.join(','),j=>cb(j&&(typeof j.join==='string'||typeof j.host==='string'||j.closed)?j:null))},
   host(code,h){this.reset();this.gone=false;this.role='h';this.code=code;this.key=cfId(20);this.h=h;this.connect()},
   // srv: a quick-match room the server itself runs (it is the host; every player is a client)
-  join(code,hello,h,quick,srv){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cfId(12);this.hello=hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.connect()},
+  join(code,hello,h,quick,srv){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cfId(12);this.hello=srv?Object.assign({},hello,{acct:this.acct()}):hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.connect()},
+  // the player's guest account for the leaderboard: made once, kept in this browser; only server-run rooms receive it
+  acct(){let a=null;try{a=JSON.parse(lsGet('ar_acct','null'))}catch(e){}if(!a||!/^[a-z0-9]{16}$/.test(a.id||'')||!/^[a-z0-9]{32}$/.test(a.tok||'')){a={id:cfId(16),tok:cfId(32)};lsSet('ar_acct',JSON.stringify(a))}return a.id+'.'+a.tok},
   connect(){const p=this.role==='h'?'r=h&c='+this.code+'&k='+this.key+'&qm='+(net.qm?1:0):'r=c&c='+this.code+'&i='+this.cid+(this.srv?'&s=1&q=1':this.qw?'&w=1&q=1':'')+(this.opened?'&re=1':'');
     let ws;try{ws=new WebSocket(this.base.replace(/^http/,'ws')+'/mp/ws?ns='+encodeURIComponent(NET_PREFIX)+'&'+p)}catch(e){this.lost(0);return}
     this.ws=ws;ws.onmessage=e=>{if(this.ws===ws&&typeof e.data==='string')this.recv(e.data)};ws.onclose=e=>{if(this.ws===ws)this.lost(e.code)};ws.onerror=()=>{}},
@@ -178,6 +180,7 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
       const Q=this.outQ;this.outQ=[];for(const s of Q)this.ws.send(s)}
     else if(d.t==='_w'){if(this.opened&&!this.away){this.away=true;if(this.h.away)this.h.away()}}
     else if(d.t==='_a')netNotice(d.m)
+    else if(d.t==='_r')netPoints(d)
     else if(d.t==='_x')this.lost(d.c|0,true)},
   back(){if(this.away){this.away=false;if(this.h.back)this.h.back()}},
   // a dropped connection comes back with the same id; the room's own close codes (4000-4999) end it
@@ -278,7 +281,7 @@ function quickMatch(tries,skip,note){
       net.mode='host';net.code=randCode();T.qm=true;T.host(net.code,hostHandlers(()=>{T.close();net.mode='search';again()}))})}
 function qmHello(){return{t:'hello',v:VER,name:myName(),look:chosenLook,qm:1}}
 function qmJoinPeer(T,c){net.mode='client';net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);T.adopt(c,qmHello(),clientHandlers('',fail))}
-function qmJoinCf(code,srv){net.tr=CfT;net.mode='client';net.code=code;net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);CfT.join(code,qmHello(),clientHandlers(code,fail),true,srv)}
+function qmJoinCf(code,srv){if($('endRank'))$('endRank').textContent='';net.tr=CfT;net.mode='client';net.code=code;net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);CfT.join(code,qmHello(),clientHandlers(code,fail),true,srv)}
 function qmJoinRoom(code){net.mode='client';net.code=code;net.jw=true;const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw)qmRequeue()},15000);RoomT.join(code,qmHello(),clientHandlers(code,fail))}
 function qmRequeue(note){note=note||'ห้องเต็มหรือเริ่มไปแล้ว — กำลังหาห้องใหม่…';leaveNet();net.qm=true;net.mode='search';showSearch(note);
   const tok=net.qmTok=(net.qmTok||0)+1;setTimeout(()=>{if(net.qmTok===tok&&net.mode==='search')quickMatch(0,[],note)},200+Math.random()*500)}
@@ -355,6 +358,8 @@ function kickPlayer(cid){if(net.mode!=='host'||!net.cl[cid])return;const p=net.l
 // a short drop on the Cloudflare transport: the room waits while the connection comes back
 const NET_AWAY='การเชื่อมต่อหลุดชั่วคราว กำลังเชื่อมต่อใหม่…';
 function netAway(){if(state==='play')announce={txt:NET_AWAY,t:30};else if(state==='lobby')$('lobbyMsg').textContent=NET_AWAY}
+// the leaderboard points a server-run match gave this player, under the end-screen numbers
+function netPoints(d){const e=$('endRank');if(e)e.textContent=`🏆 +${d.pts|0} คะแนน`+(d.week?` · อันดับสัปดาห์นี้ #${d.week|0}`:'')}
 // an announcement from the back office, on whatever screen the player is on
 function netNotice(m){const s='📢 '+String(m||'').slice(0,200);if(state==='play')announce={txt:s,t:8};else if(state==='lobby')$('lobbyMsg').textContent=s;else menuMsg(s,'#ffd27a')}
 function netBack(){if(announce&&announce.txt===NET_AWAY)announce=null;if($('lobbyMsg').textContent===NET_AWAY)$('lobbyMsg').textContent=''}

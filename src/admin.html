@@ -89,6 +89,12 @@ label{display:block;margin:10px 0 4px;color:var(--dim);font-size:13px}
   </div>
 
   <section class="card">
+    <h2>อันดับสัปดาห์นี้ <span class="names" id="rankInfo"></span></h2>
+    <table><thead><tr><th>#</th><th>ชื่อ</th><th>คะแนน</th><th>ชนะ</th><th>คิล</th><th>แมตช์</th></tr></thead><tbody id="ranks"></tbody></table>
+    <div class="empty" id="noRanks">สัปดาห์นี้ยังไม่มีใครได้คะแนน</div>
+  </section>
+
+  <section class="card">
     <h2>สถิติรายวัน (เวลาไทย)</h2>
     <table><thead><tr><th>วันที่</th><th>ห้องที่เปิด</th><th>แมตช์</th><th>เข้าห้อง (ครั้ง)</th><th>ออนไลน์พร้อมกันสูงสุด</th></tr></thead><tbody id="days"></tbody></table>
     <div class="empty" id="noDays">ยังไม่มีข้อมูล</div>
@@ -120,7 +126,16 @@ function render(s){
   $('updated').textContent='อัปเดต '+new Date().toLocaleTimeString('th-TH');
 }
 function fillCfg(c){$('sQm').checked=!!c.qm;$('sSrv').checked=!!c.srv;$('wait').value=c.wait;$('motd').value=c.motd||'';$('qmMsg').value=c.qmMsg||''}
+let rankT=0;
+async function ranks(){   // public leaderboard (same as the game's), every 30 s
+  if(Date.now()-rankT<30000)return;rankT=Date.now();
+  try{const r=await (await fetch('/mp/rank',{cache:'no-store'})).json();
+    $('ranks').innerHTML=r.top.slice(0,10).map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.name)}</td><td><b>${x.pts}</b></td><td>${x.wins}</td><td>${x.kills}</td><td>${x.matches}</td></tr>`).join('');
+    $('noRanks').style.display=r.top.length?'none':'';$('rankInfo').textContent=`· สัปดาห์เริ่ม ${r.week} · บัญชีที่เคยเล่น ${r.players} บัญชี`}
+  catch(e){$('rankInfo').textContent='· โหลดอันดับไม่ได้'}
+}
 async function refresh(first){
+  ranks();
   try{const s=await api('state');render(s);if(first)fillCfg(s.cfg)}
   catch(e){if(e.status===401||e.status===429)return logout(e.message);$('updated').textContent='อัปเดตไม่ได้: '+e.message}
 }
