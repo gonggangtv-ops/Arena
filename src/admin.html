@@ -36,6 +36,20 @@ label{display:block;margin:10px 0 4px;color:var(--dim);font-size:13px}
 .msg{min-height:20px;font-size:13px;color:var(--dim)}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
 .empty{color:var(--dim);padding:10px 0}
 #login{max-width:360px;margin:12vh auto}#app{display:none}
+/* usage charts: one series each (blue), recessive grid, the bar is the hover target */
+.viz{--series-1:#338ced;--track:#1b2a45;--grid:#232c47;--warn:#fbb315;--crit:#dc3c3d;position:relative}
+.viz h3{font-size:13px;font-weight:500;color:var(--text);margin:14px 0 6px}.viz h3:first-child{margin-top:0}
+.viz svg{display:block;width:100%;height:auto;overflow:visible}
+.viz .bar{fill:var(--series-1);pointer-events:none}.viz .hit:hover+.bar,.viz .hit:focus+.bar{fill:#5aa3f2}.viz .hit{fill:transparent;cursor:default;outline:none}
+.viz .ax{fill:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}.viz .gl{stroke:var(--grid);stroke-width:1}
+.tip{position:absolute;pointer-events:none;background:#0b1020;border:1px solid #2f3b63;border-radius:8px;padding:6px 10px;font-size:12px;color:var(--dim);white-space:nowrap;display:none;z-index:3}
+.tip b{display:block;color:var(--text);font-size:15px}
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.meter .top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.meter .top b{font-size:24px;font-weight:600}.meter .top span{color:var(--dim);font-size:13px}
+.meter .track{height:8px;border-radius:4px;background:var(--track);margin:8px 0 6px;overflow:hidden}.meter .fill{height:100%;border-radius:4px;background:var(--series-1);min-width:2px}
+.meter .st{font-size:13px;color:var(--dim)}.meter .st.warn{color:var(--warn)}.meter .st.crit{color:var(--crit)}
+.note{color:var(--dim);font-size:12px;line-height:1.6;margin-top:12px}
+.linkbtn{background:none;border:0;color:var(--blue);padding:0;font-size:13px;text-decoration:underline;cursor:pointer}
 </style>
 </head>
 <body>
@@ -56,6 +70,25 @@ label{display:block;margin:10px 0 4px;color:var(--dim);font-size:13px}
     <div class="kpi"><b id="kMatches">0</b><span>แมตช์วันนี้</span></div>
     <div class="kpi"><b id="kJoins">0</b><span>เข้าห้องวันนี้ (ครั้ง)</span></div>
     <div class="kpi"><b id="kPeak">0</b><span>ออนไลน์พร้อมกันสูงสุดวันนี้</span></div>
+  </section>
+
+  <section class="card viz">
+    <h2>โควตา Cloudflare วันนี้ <span class="names" id="qInfo"></span></h2>
+    <div class="meters">
+      <div class="meter" id="mReq"></div>
+      <div class="meter" id="mGs"></div>
+    </div>
+    <div class="note">ตัวเลขเป็นค่าประมาณจากตัวนับของเซิร์ฟเวอร์เกมเอง (คำขอเข้า Durable Objects และข้อความ WebSocket ที่ผู้เล่นส่งมา คิด 20 ข้อความเป็น 1 คำขอ · เวลาทำงานนับเฉพาะแมตช์ที่เซิร์ฟเวอร์คำนวณ 128 MB ต่อวินาที) ไฟล์เกมไม่นับโควตา · ตัวเลขจริงดูที่ Cloudflare dashboard → Workers &amp; Pages → arena → Metrics · ถ้าคำขอเกิน 100,000 ต่อวัน ห้องใหม่จะกลับไปใช้ PeerJS จนรีเซ็ต · แผน Workers Paid ($5 ต่อเดือน) ได้ 1 ล้านคำขอต่อเดือน</div>
+  </section>
+
+  <section class="card viz" id="hourly">
+    <h2>รายชั่วโมง · 48 ชั่วโมงล่าสุด (เวลาไทย) <button class="linkbtn" id="hTableBtn" type="button">ดูเป็นตาราง</button></h2>
+    <h3>ผู้เล่นออนไลน์พร้อมกันสูงสุดในแต่ละชั่วโมง</h3>
+    <div id="cOnline"></div>
+    <h3>คำขอ Durable Objects ต่อชั่วโมง (ประมาณ)</h3>
+    <div id="cReq"></div>
+    <div id="hTable" style="display:none;max-height:360px;overflow:auto;margin-top:12px"><table><thead><tr><th>ชั่วโมง</th><th>ออนไลน์สูงสุด</th><th>เข้าห้อง</th><th>แมตช์</th><th>คำขอ (ประมาณ)</th><th>GB-วินาที</th></tr></thead><tbody id="hRows"></tbody></table></div>
+    <div class="tip" id="tip"></div>
   </section>
 
   <section class="card">
@@ -124,7 +157,58 @@ function render(s){
   $('days').innerHTML=s.days.map(d=>`<tr><td>${esc(d.day)}</td><td>${d.rooms}</td><td>${d.matches}</td><td>${d.joins}</td><td>${d.peak}</td></tr>`).join('');
   $('noDays').style.display=s.days.length?'none':'';
   $('updated').textContent='อัปเดต '+new Date().toLocaleTimeString('th-TH');
+  renderUsage(s);
 }
+// ---- usage: quota meters and the hourly charts ----
+const nf=n=>Math.round(n).toLocaleString('en-US');
+const thHour=h=>{const d=new Date(Date.parse(h+':00:00Z')+7*3600e3);return{hh:String(d.getUTCHours()).padStart(2,'0'),day:d.getUTCDate()+'/'+(d.getUTCMonth()+1)}};
+function meter(el,label,v,lim,unit,pace){
+  const r=v/lim,cls=r>=.9?'crit':r>=.7?'warn':'',col=cls==='crit'?'var(--crit)':cls==='warn'?'var(--warn)':'var(--series-1)';
+  el.innerHTML=`<div class="top"><b></b><span></span></div><div class="track" role="meter" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${Math.round(v)}"><div class="fill"></div></div><div class="st"></div>`;
+  el.querySelector('b').textContent=nf(v);el.querySelector('.top span').textContent=`/ ${nf(lim)} ${unit} · ${label}`;
+  el.querySelector('.track').setAttribute('aria-label',label);
+  const f=el.querySelector('.fill');f.style.width=Math.min(100,r*100).toFixed(1)+'%';f.style.background=col;
+  const st=el.querySelector('.st');st.className='st '+cls;
+  st.textContent=(r>=1?'⛔ เกินโควตาแล้ว · ':cls==='crit'?'⛔ เกือบเต็มแล้ว · ':cls==='warn'?'⚠️ ใกล้เต็ม · ':'')+`ใช้ไป ${(r*100).toFixed(r<.1?1:0)}%`+(pace?` · ถ้าใช้แบบนี้ทั้งวัน ≈ ${nf(pace)} (${Math.round(pace/lim*100)}%)`:'');
+}
+// one series of hourly bars: 4px rounded tops on the baseline, 2px gaps, 3 recessive gridlines, a tooltip per bar
+function hourBars(box,hours,val,tipOf){
+  const W=Math.max(320,box.clientWidth||640),H=150,L=36,B=22,T=8,n=hours.length,step=(W-L)/n,bw=Math.max(2,step-2);
+  const mx=Math.max(1,...hours.map(val)),nice=(()=>{const p=Math.pow(10,Math.floor(Math.log10(mx))),m=mx/p;return(m<=1?1:m<=2?2:m<=5?5:10)*p})();
+  const y=v=>T+(H-T-B)*(1-v/nice),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('role','img');
+  const el=(t,a,txt)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;svg.appendChild(e);return e};
+  for(const g of[0,.5,1]){const v=nice*g;el('line',{class:'gl',x1:L,x2:W,y1:y(v),y2:y(v)});el('text',{class:'ax',x:L-6,y:y(v)+4,'text-anchor':'end'},v>=1000?(v/1000)+'K':String(+v.toFixed(1)))}
+  hours.forEach((h,i)=>{const v=val(h),x=L+i*step+1,top=y(v),bh=Math.max(0,y(0)-top),t=thHour(h.h);
+    const hit=el('rect',{class:'hit',x:L+i*step,y:T,width:step,height:H-T-B,tabindex:0});
+    if(bh>0){const r=Math.min(4,bh,bw/2);el('path',{class:'bar',d:`M${x},${y(0)}V${top+r}Q${x},${top} ${x+r},${top}H${x+bw-r}Q${x+bw},${top} ${x+bw},${top+r}V${y(0)}Z`})}
+    else el('rect',{class:'bar',x,y:y(0),width:0,height:0});
+    // hour labels every 6 hours (12 on a narrow screen), the date at midnight; the first bar's date only if no midnight is near
+    const every=step*6>=46?6:12,room=Math.ceil(46/step),nearMid=hours.slice(1,room+1).some(q=>thHour(q.h).hh==='00');
+    if(t.hh==='00'||i===0&&!nearMid)el('text',{class:'ax',x:x+bw/2,y:H-6,'text-anchor':i===0?'start':'middle'},t.day);
+    else if(+t.hh%every===0&&!(i<room&&!nearMid))el('text',{class:'ax',x:x+bw/2,y:H-6,'text-anchor':'middle'},t.hh+':00');
+    const show=()=>{const tip=$('tip'),[a,b]=tipOf(h,t);tip.replaceChildren();const s=document.createElement('b');s.textContent=a;tip.append(s,document.createTextNode(b));
+      tip.style.display='block';const sec=$('hourly').getBoundingClientRect(),r=hit.getBoundingClientRect(),sv=svg.getBoundingClientRect(),sc=sv.height/H;
+      tip.style.left=Math.min(sec.width-tip.offsetWidth-8,Math.max(8,r.left-sec.left+r.width/2-tip.offsetWidth/2))+'px';
+      tip.style.top=Math.max(sv.top-sec.top-tip.offsetHeight-4,sv.top-sec.top+top*sc-tip.offsetHeight-8)+'px'};
+    const hide=()=>{$('tip').style.display='none'};
+    hit.addEventListener('pointerenter',show);hit.addEventListener('focus',show);hit.addEventListener('pointerleave',hide);hit.addEventListener('blur',hide)});
+  box.replaceChildren(svg);
+}
+let usageK='';
+function renderUsage(s){
+  if(!s.hours||!s.quota)return;
+  const q=s.quota;
+  $('qInfo').textContent=`· แผนฟรี · เริ่มนับใหม่ 07:00 น. (อีก ${ago(q.reset-s.now)})`;
+  meter($('mReq'),'คำขอ Durable Objects',q.req,q.lim.rq,'คำขอ',q.pace&&q.pace.req);
+  meter($('mGs'),'เวลาทำงาน',q.gs,q.lim.gs,'GB-วินาที',q.pace&&q.pace.gs);
+  const k=JSON.stringify(s.hours)+'|'+$('cOnline').clientWidth;if(k===usageK)return;usageK=k;
+  const label=t=>`${t.day} ${t.hh}:00–${t.hh}:59`;
+  hourBars($('cOnline'),s.hours,h=>h.on,(h,t)=>[`${h.on} คน`,`${label(t)} · เข้าห้อง ${h.j} ครั้ง · แมตช์ ${h.m}`]);
+  hourBars($('cReq'),s.hours,h=>h.req,(h,t)=>[`${nf(h.req)} คำขอ`,`${label(t)} · ข้อความ WebSocket ${nf(h.wm)} · ${h.gs} GB-วินาที`]);
+  $('hRows').innerHTML=s.hours.slice().reverse().map(h=>{const t=thHour(h.h);return`<tr><td>${esc(label(t))}</td><td>${h.on}</td><td>${h.j}</td><td>${h.m}</td><td>${nf(h.req)}</td><td>${h.gs}</td></tr>`}).join('');
+}
+addEventListener('resize',()=>{if(last){usageK='';renderUsage(last)}});
 function fillCfg(c){$('sQm').checked=!!c.qm;$('sSrv').checked=!!c.srv;$('wait').value=c.wait;$('motd').value=c.motd||'';$('qmMsg').value=c.qmMsg||''}
 let rankT=0;
 async function ranks(){   // public leaderboard (same as the game's), every 30 s
@@ -151,6 +235,7 @@ $('annBtn').onclick=async()=>{const text=$('annText').value.trim();if(!text)retu
 $('saveBtn').onclick=async()=>{try{const r=await api('settings',{qm:$('sQm').checked,srv:$('sSrv').checked,wait:+$('wait').value||30,motd:$('motd').value,qmMsg:$('qmMsg').value});fillCfg(r.cfg);say('saveMsg','บันทึกแล้ว (มีผลกับห้องใหม่ภายใน 15 วินาที)',true)}catch(e){say('saveMsg',e.message,false)}};
 $('rooms').onclick=async e=>{const b=e.target.closest('button[data-c]');if(!b||!confirm('ปิดห้อง '+b.dataset.c+'? ผู้เล่นในห้องจะถูกส่งกลับเมนู'))return;
   try{await api('close',{ns:b.dataset.ns,c:b.dataset.c});refresh(false)}catch(err){alert(err.message)}};
+$('hTableBtn').onclick=()=>{const t=$('hTable'),on=t.style.display==='none';t.style.display=on?'':'none';$('hTableBtn').textContent=on?'ซ่อนตาราง':'ดูเป็นตาราง'};
 if(pw)start();
 </script>
 </body>

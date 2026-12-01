@@ -1441,5 +1441,17 @@
   "ต้องต่อเซิร์ฟเวอร์ Cloudflare ได้จึงจะดูอันดับได้": "Rankings need a connection to the Cloudflare server",
   "กำลังโหลดอันดับ…": "Loading rankings…",
   "โหลดอันดับไม่สำเร็จ ลองอีกครั้ง": "Could not load rankings. Try again.",
-  "คะแนนต่อแมตช์: อันดับ (ที่ 1 ได้ 100 ลดลงจนอันดับสุดท้ายได้ 0) + ชนะ 50 + คิลละ 10 · นับเฉพาะจับคู่ด่วนที่เซิร์ฟเวอร์ Cloudflare คำนวณ · ตารางสัปดาห์เริ่มใหม่ทุกวันจันทร์ · บัญชีผูกกับเบราว์เซอร์หรือแอปเครื่องนี้ ล้างข้อมูลเบราว์เซอร์แล้วจะเริ่มใหม่": "Points per match: placement (1st gets 100, down to 0 for last) + 50 for a win + 10 per kill · Only quick matches run by the Cloudflare server count · The weekly table resets every Monday · Your account lives in this browser or app; clearing browser data starts a new one"
+  "คะแนนต่อแมตช์: อันดับ (ที่ 1 ได้ 100 ลดลงจนอันดับสุดท้ายได้ 0) + ชนะ 50 + คิลละ 10 · นับเฉพาะจับคู่ด่วนที่เซิร์ฟเวอร์ Cloudflare คำนวณ · ตารางสัปดาห์เริ่มใหม่ทุกวันจันทร์ · บัญชีผูกกับเบราว์เซอร์หรือแอปเครื่องนี้ ล้างข้อมูลเบราว์เซอร์แล้วจะเริ่มใหม่": "Points per match: placement (1st gets 100, down to 0 for last) + 50 for a win + 10 per kill · Only quick matches run by the Cloudflare server count · The weekly table resets every Monday · Your account lives in this browser or app; clearing browser data starts a new one",
+  "กลับเข้าเกม": "is back in the game",
+  "กำลังกลับเข้าแมตช์…": "Getting back into the match…",
+  "กลับเข้าแมตช์แล้ว": "Back in the match",
+  "กลับเข้าแมตช์": "Back to the match",
+  "ไม่กลับ": "Not now",
+  "แมตช์ที่คุณเล่นค้างไว้ยังไม่จบ บอทกำลังเล่นแทนฮีโร่ของคุณ": "Your match is still on. A bot is playing your hero for now",
+  "ยังกลับเข้าแมตช์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง": "Could not get back into the match yet. Check your connection and try again",
+  "ฮีโร่ของคุณถูกโค่นไปแล้ว แมตช์นั้นจบสำหรับคุณ": "Your hero has fallen. That match is over for you",
+  "แมตช์นั้นจบไปแล้ว": "That match has ended",
+  "หลุดจากห้อง แมตช์นั้นปิดไปแล้ว": "Disconnected. That match has closed",
+  "กลับเข้าแมตช์ไม่ได้ ห้องนั้นปิดไปแล้ว": "Could not get back in. That room has closed",
+  "กลับเข้าแมตช์ไม่ได้ ต่อเซิร์ฟเวอร์ห้องเดิมไม่ได้": "Could not get back in. The match's server is out of reach"
 }
