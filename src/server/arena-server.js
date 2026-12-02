@@ -36,7 +36,7 @@ const ACCT_RE = /^[a-z0-9]{16}$/, TOK_RE = /^[a-z0-9]{32}$/;
 const NS_RE = /^[a-z0-9-]{1,32}$/, CODE_RE = /^[A-Z0-9]{5}$/, CID_RE = /^[a-z0-9]{6,16}$/, KEY_RE = /^[a-z0-9]{12,32}$/;
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const HOST_GRACE = 20000;            // a host that drops (not a deliberate leave) has this long to reconnect
-const RJ_HOLD = 180000;              // a server-run match with nobody left waits this long for a player whose hero is still in it
+const RJ_HOLD = 360000;              // a server-run match with nobody left waits this long for a player whose hero is still in it
 const CL_MAX = 40;                   // sockets per room (the game allows 32 players)
 const BUF_TTL = 15000, BUF_CID = 1500000, BUF_ALL = 8000000;   // host messages kept for a client that is reconnecting
 const LIST_TTL = 45000, WAIT_TTL = 8000, HOLD_MS = 10000;      // room cards expire unless the host refreshes them
@@ -400,7 +400,11 @@ export class ArenaRoom extends DurableObject {
     const tr = { kind: 'cf', budget: 1e9, rate: 15, up: true,
       send: (cid, m) => this.toClient(cid, JSON.stringify(m)),
       snap: (cid, s) => this.toClient(cid, JSON.stringify(s)),
-      kick: cid => { this.forget(cid); const c = this.cl.get(cid); if (c) { this.cl.delete(cid); this.waiting.delete(cid); shut(c, 4001, 'kick') } },
+      kick: cid => {
+        // the game drops a player who went quiet (a phone in another app, a tab in the background): their hero is still in
+        // the match, so the room waits for them as for a refresh (arena-rejoin.js brings them back)
+        if (this.run(() => this.game && this.game.holds(cid))) this.rjUntil = Date.now() + RJ_HOLD;
+        this.forget(cid); const c = this.cl.get(cid); if (c) { this.cl.delete(cid); this.waiting.delete(cid); shut(c, 4001, 'kick') } },
       setState: () => this.gameCard(), card: () => this.gameCard(), close() {} };
     this.meta.qm = 1; this.ended = false; this.errs = 0; this.cardK = ''; this.cardT = 0; this.emptyAt = 0; this.overAt = 0;
     this.game = createGame();

@@ -2,6 +2,7 @@
 office's usage numbers.
 
 A real browser plays a server-run quick match alone (31 bots):
+  · mid-match the page goes quiet (another app, a background tab) and the room drops it: it comes straight back in
   · mid-match the page is refreshed: the game goes straight back into the same match with the same hero under the
     player's own name, the world as it was (chests opened before stay open, items picked up stay gone), snapshots
     flow and input moves the hero
@@ -63,11 +64,21 @@ def main():
                 assert page.evaluate('MoonfallLoading.isReady()'), page.evaluate('MoonfallLoading.snapshot()')
                 page.wait_for_function('CfT.base===location.origin', polling=100)
 
+            class HeroOut(Exception):
+                """the player's hero fell (an idle hero, or the bot playing it while away, against 31 bots): try a new match"""
+
+            def out(page):
+                try:
+                    return page.evaluate("!!(ME()&&ME().dead)||$('menuMsg').textContent.includes('ถูกโค่น')||(state==='menu'&&!localStorage.getItem('ar_rejoin'))")
+                except Exception:
+                    return False
+
             def in_match(page, hero):
                 try:
                     page.wait_for_function(f"state==='play'&&WD&&ME()&&myId==={hero}&&net.lastN>10", polling=200, timeout=120000)
                 except Exception:
-                    raise AssertionError(page.evaluate("({state,mode:net.mode,rj:net.rj,msg:$('menuMsg').textContent,last:CfT.last,myId})"))
+                    info = page.evaluate("({state,mode:net.mode,rj:net.rj,msg:$('menuMsg').textContent,last:CfT.last,myId})")
+                    raise (HeroOut if out(page) else AssertionError)(info)
 
             def moves(page):
                 # walk one way, then the other if a wall is in the way
@@ -82,46 +93,81 @@ def main():
                 page.evaluate("window.localInput=()=>({mx:0,my:0,atk:false,am:false,blk:false})")
                 p1 = page.evaluate('[ME().tx,ME().ty]')
                 d = round(((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2) ** .5)
+                if d <= 100 and out(page):
+                    raise HeroOut('fell while walking')
                 assert d > 100, (d, page.evaluate("({dead:ME().dead,drop:__game.drop.st,lastN:net.lastN,stun:ME().stunT,mode:net.mode,up:CfT.up})"))
                 return d
 
-            page = open_page()
-            ready(page)
-            page.evaluate("$('qmBtn').click()")
-            page.wait_for_function("net.mode==='client'&&net.qm&&net.srvRoom", polling=100)
-            page.wait_for_function("state==='play'&&WD&&ME()&&net.lastN>10", polling=200, timeout=120000)
-            page.evaluate('__game.skipDrop()')
-            page.wait_for_timeout(6000)   # a little play first (an idle hero does not last long against 31 bots)
-            w0 = page.evaluate(WORLD)
-            t = w0['ticket']
-            assert t and t['c'] == w0['code'] and t['s'] == 1 and t['q'] == 1 and len(t['i']) == 12, t
-            assert w0['name'] == 'Alpha', w0['name']
-            report['before'] = {k: (len(v) if isinstance(v, list) else v) for k, v in w0.items() if k in ('id', 'open', 'missing', 'items')}
+            def scenario(page):
+                page.evaluate("localStorage.removeItem('ar_rejoin')")
+                page.evaluate("$('qmBtn').click()")
+                page.wait_for_function("net.mode==='client'&&net.qm&&net.srvRoom", polling=100)
+                page.wait_for_function("state==='play'&&WD&&ME()&&net.lastN>10", polling=200, timeout=120000)
+                page.evaluate('__game.skipDrop()')
+                page.wait_for_timeout(6000)   # a little play first
+                w0 = page.evaluate(WORLD)
+                t = w0['ticket']
+                if not t and out(page):
+                    raise HeroOut('fell in the first seconds')
+                assert t and t['c'] == w0['code'] and t['s'] == 1 and t['q'] == 1 and len(t['i']) == 12, t
+                assert w0['name'] == 'Alpha', w0['name']
+                report['before'] = {k: (len(v) if isinstance(v, list) else v) for k, v in w0.items() if k in ('id', 'open', 'missing', 'items')}
 
-            # --- refresh in the middle of the match: straight back in ---
-            t0 = time.time()
-            page.reload(wait_until='domcontentloaded')
-            ready(page)
-            in_match(page, w0['id'])
-            report['reloadBackIn'] = round(time.time() - t0, 1)
-            w1 = page.evaluate(WORLD)
-            assert w1['code'] == w0['code'] and w1['name'] == 'Alpha', (w1['code'], w1['name'])
-            assert set(w0['open']) <= set(w1['open']), ('chests', set(w0['open']) - set(w1['open']))
-            assert set(w0['missing']) <= set(w1['missing']), ('items back', set(w0['missing']) - set(w1['missing']))
-            assert w1['ticket']['i'] == t['i'] and w1['ticket']['t0'] == t['t0'], w1['ticket']
-            report['reloadMoved'] = moves(page)
+                # --- refresh in the middle of the match: straight back in ---
+                t0 = time.time()
+                page.reload(wait_until='domcontentloaded')
+                ready(page)
+                in_match(page, w0['id'])
+                report['reloadBackIn'] = round(time.time() - t0, 1)
+                w1 = page.evaluate(WORLD)
+                assert w1['code'] == w0['code'] and w1['name'] == 'Alpha', (w1['code'], w1['name'])
+                assert set(w0['open']) <= set(w1['open']), ('chests', set(w0['open']) - set(w1['open']))
+                assert set(w0['missing']) <= set(w1['missing']), ('items back', set(w0['missing']) - set(w1['missing']))
+                assert w1['ticket']['i'] == t['i'] and w1['ticket']['t0'] == t['t0'], w1['ticket']
+                report['reloadMoved'] = moves(page)
 
-            # --- the tab closes; the room waits with nobody in it; a new tab offers the match ---
-            page.close()
-            time.sleep(17)   # past the 15 s an empty room used to last
-            page = open_page()
-            ready(page)
-            page.wait_for_function("$('rejoinBar')&&$('rejoinBar').style.display==='flex'", polling=200, timeout=30000)
-            assert page.evaluate("state==='menu'")
-            page.evaluate("$('rejoinGo').click()")
-            in_match(page, w0['id'])
-            report['newTabMoved'] = moves(page)
-            assert page.evaluate("ME().name") == 'Alpha'
+                # --- the page goes quiet (a phone switched to another app, a tab in the background): the room drops it after 9 s
+                #     of silence (4001 with no 'kick' message); it comes straight back into the same hero, the ticket kept ---
+                t1 = time.time()
+                page.evaluate("CfT.ws.send=()=>{}")
+                page.wait_for_function("CfT.last===4001", polling=200, timeout=90000)
+                in_match(page, w0['id'])
+                report['quietBackIn'] = round(time.time() - t1, 1)
+                wq = page.evaluate(WORLD)
+                assert wq['ticket'] and wq['ticket']['i'] == t['i'] and wq['name'] == 'Alpha', wq['ticket']
+                assert page.evaluate("ArenaRejoin.auto.length") >= 1
+                report['quietMoved'] = moves(page)
+
+                # --- the tab closes; the room waits with nobody in it; a new tab offers the match ---
+                page.close()
+                time.sleep(17)   # past the 15 s an empty room used to last
+                page = open_page()
+                ready(page)
+                try:
+                    page.wait_for_function("$('rejoinBar')&&$('rejoinBar').style.display==='flex'", polling=200, timeout=30000)
+                except Exception:
+                    raise HeroOut('no ticket after the tab closed')
+                assert page.evaluate("state==='menu'")
+                page.evaluate("$('rejoinGo').click()")
+                in_match(page, w0['id'])
+                report['newTabMoved'] = moves(page)
+                assert page.evaluate("ME().name") == 'Alpha'
+                return page, t
+
+            for attempt in range(4):
+                page = open_page()
+                ready(page)
+                try:
+                    page, t = scenario(page)
+                    break
+                except HeroOut as e:
+                    report.setdefault('retries', []).append(str(e)[:120])
+                    try:
+                        page.close()
+                    except Exception:
+                        pass
+            else:
+                raise AssertionError('the hero fell in every try: ' + json.dumps(report.get('retries')))
 
             # --- the back office: this hour's players and requests, today's quota ---
             time.sleep(62)   # rooms report their usage at least once a minute

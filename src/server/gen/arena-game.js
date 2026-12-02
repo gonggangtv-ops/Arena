@@ -13383,7 +13383,8 @@ window.installArenaMenuUX=function(){
 // since it began (opened chests, items on the ground, felled trees, searched tombs, the drop phase).
 // Not for a hero that is out, a match that ended, a player who was removed, or PeerJS (its ids are per connection).
 (function () {
-  const KEY = 'ar_rejoin', SEEN_MAX = 10 * 60e3, AGE_MAX = 40 * 60e3;
+  // the ticket lasts as long as a match can (a player who comes back after the room closed is told so, not left guessing)
+  const KEY = 'ar_rejoin', SEEN_MAX = 20 * 60e3, AGE_MAX = 40 * 60e3;
   // parts: other match state a rejoin brings back ({get() -> fields for the start's rj, set(rj)}: arena-supply.js, arena-bounty.js)
   const RJ = { keep: false, auto: [], parts: [] };
   RJ.get = () => {
@@ -13497,20 +13498,24 @@ window.installArenaMenuUX=function(){
   // the server's answer to a rejoin it cannot do; and a host that turns the rejoin away as a new player
   { const cd = clientOnData; clientOnData = function (d) {
       if (d && d.t === 'rjx') { if (net.rj || live()) fin(d.w || 'none'); return }
+      if (d && d.t === 'kick') RJ.clear();   // removed by the room's creator: nothing to come back to
       if (net.rj && d && (d.t === 'busy' || d.t === 'ver' || d.t === 'full' || d.t === 'kick' || d.t === 'pw')) { fin('none'); return }
       if (net.rj && d && d.t === 'lobby') { net.rj = false; RJ.clear() }
       return cd.apply(this, arguments) } }
-  // the connection went for good in the middle of the match: try to come back in (a few times at most)
+  // the connection went for good in the middle of the match: try to come back in (a few times at most).
+  // 4001 without a {t:'kick'} first is the host dropping a player who went quiet for 9 s: a phone that switched to another
+  // app, a tab left in the background (its timers slow down and the inputs stop). That player comes back like any other.
+  // 4000 is the room itself ending (over, empty, closed from the back office, its creator gone); 4005 another tab took over.
   { const ch = clientHandlers; clientHandlers = function (code, fail) {
       const h = ch.apply(this, arguments), close = h.close;
       h.close = function () {
         const t = RJ.get(), c = CfT.last, now = Date.now();
-        const room = c >= 4000 && c < 5000 && c !== 4004;   // the room's own close: it ended, or this player was removed / replaced
-        if (!net.rj && t && t.c === net.code && net.mode === 'client' && state === 'play' && !gameOver && !room) {
+        const back = !(c >= 4000 && c < 5000) || c === 4001 || c === 4004;
+        if (!net.rj && t && t.c === net.code && net.mode === 'client' && state === 'play' && !gameOver && back) {
           RJ.auto = RJ.auto.filter(x => now - x < 300000);
           if (RJ.auto.length < 3) { RJ.auto.push(now); clearTimeout(fail); netBack(); leaveNet(); showMenu(); rejoin(true); return }
         }
-        if (room && c !== 4005) RJ.clear();
+        if (c === 4000) RJ.clear();
         return close.apply(this, arguments) };
       return h } }
   // keep the ticket fresh while playing
