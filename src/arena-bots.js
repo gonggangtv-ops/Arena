@@ -18,12 +18,12 @@ if(typeof botThink==='function'){
 const inZone=p=>Math.hypot(p.x-zone.x,p.y-zone.y)<zone.r-60;
 function botxHuntOk(u,h,sight){return h&&h.hero&&!h.dead&&isEnemy(u,h)&&(!h.hidden||dist(u,h)<170)&&dist(u,h)<sight*1.35&&inZone(h)}
 function botxDecide(u){const ai=u.ai,hpR=u.hp/u.maxHp,sight=Math.min(visionR(),420+90*zone.ph);
-  // 1) heroes
+  // 1) heroes (the bounty of arena-bounty.js scores higher: it draws hunters)
   if(ai.hunt){const h=UMAP.get(ai.hunt.id);if(!botxHuntOk(u,h,sight)||hpR<.3||!u.wk||gameT>ai.hunt.until)ai.hunt=null;else{ai.tgt=h;ai.goal=null;ai.flee=false}}
   if(!ai.hunt&&u.wk&&gameT>=BOTX.grace&&hpR>.35&&!(ai.flee&&ai.tgt&&ai.tgt.hero)){
     let best=null,bs=-1e9;
     for(const h of units){if(!h.hero||h.dead||h===u||!isEnemy(u,h)||h.hidden&&dist(u,h)>=170)continue;const d=dist(u,h);if(d>sight||!inZone(h))continue;
-      const sc=-d/300+(1-h.hp/h.maxHp)*2.2+(power(u)-power(h))*.25+(isHuman(h)?.15:0);if(sc>bs){bs=sc;best=h}}
+      const sc=-d/300+(1-h.hp/h.maxHp)*2.2+(power(u)-power(h))*.25+(isHuman(h)?.15:0)+(h.id===BTY.id?.7:0);if(sc>bs){bs=sc;best=h}}
     if(best){const d=dist(u,best),hr=best.hp/best.maxHp,edge=power(u)-power(best),cur=ai.tgt;
       const want=edge>-2.5||hr<.35||hpR>.8&&edge>-4,take=!cur||cur.dead||cur.mob&&(d<BOTX.near||ai.threat!==cur);
       if(want&&take&&Math.random()<(d<BOTX.near?BOTX.engage:BOTX.far*(.6+(ai.agg||.5)*.6))){ai.hunt={id:best.id,until:gameT+BOTX.huntMax};ai.tgt=best;ai.goal=null;ai.flee=false}}}

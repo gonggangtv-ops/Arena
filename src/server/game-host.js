@@ -10,13 +10,28 @@ emit = (orig => function (ev) {
   if (ev && ev.t === 'end') { const u = units.find(x => x.id === ev.id); if (u && typeof u.ctrl === 'string' && u.ctrl !== 'host') done.set(u.ctrl, { cid: u.ctrl, name: u.name, place: ev.rank | 0, kills: ev.kills | 0, lvl: ev.lvl | 0 }) }
   return orig.apply(this, arguments);
 })(emit);
+// weapon numbers for the back office: each hero kill counted for the weapon the killer held at that moment
+// ('h' 1 = a player's hero, 0 = a bot), the same killer b.js kill() credits
+const wkills = new Map();
+kill = (orig => function (t, src) {
+  const live = t && t.hero && !t.dead;
+  const r = orig.apply(this, arguments);
+  try {
+    if (live && t.dead && !(t.reviveT > 0)) {
+      const by = src && src.hero && src !== t && isEnemy(src, t) ? src : (t.lastHit && gameT - t.lastHit.time < 8 && !t.lastHit.src.dead && t.lastHit.src.hero ? t.lastHit.src : null);
+      if (by) { const k = (by.wk || 'none') + '|' + (isHuman(by) || by.rjCid ? 1 : 0); wkills.set(k, (wkills.get(k) || 0) + 1) }
+    }
+  } catch (e) {}
+  return r;
+})(kill);
+const human = u => typeof u.ctrl === 'string' && u.ctrl !== 'host' || !!u.rjCid;
 return {
   ver: VER,
   // a new quick-match lobby with nobody in it yet; the first join starts the usual 30 s countdown
   open(code, tr, opt = {}) {
     net.mode = 'host'; net.qm = true; net.srv = true; net.code = code; net.tr = tr; net.pub = false; net.pw = '';
     net.lobby = []; net.cl = {}; net.inputs = {}; net.spec = {}; net.chat = []; net.chatT = {}; net.starting = false; net.snapT = 0;
-    done.clear();
+    done.clear(); wkills.clear();
     net.qmEnd = performance.now() + (opt.wait || QM_WAIT) * 1000; state = 'lobby'; gameOver = false;   // the back office sets the countdown
   },
   join(cid, hello) { hostJoin(cid, hello) },
@@ -30,9 +45,17 @@ return {
     const out = new Map(done);
     for (const u of units) if (u.hero && typeof u.ctrl === 'string' && u.ctrl !== 'host' && !out.has(u.ctrl))
       out.set(u.ctrl, { cid: u.ctrl, name: u.name, place: u.rank || 1, kills: u.kills | 0, lvl: u.lvl | 0 });
-    return { total: units.filter(u => u.hero).length, time: gameT | 0, players: [...out.values()] };
+    const heroes = units.filter(u => u.hero), names = {};
+    for (const u of heroes) if (!names[u.wk || 'none']) names[u.wk || 'none'] = u.wk && WEAPONS[u.wk] ? [WEAPONS[u.wk].n, WEAPONS[u.wk].ic] : ['มือเปล่า', '✊'];
+    for (const k of wkills.keys()) { const w = k.split('|')[0]; if (!names[w]) names[w] = w !== 'none' && WEAPONS[w] ? [WEAPONS[w].n, WEAPONS[w].ic] : ['มือเปล่า', '✊'] }
+    // every hero, with the weapon they ended the match holding (bots too: 'h' tells them apart)
+    const weapons = { heroes: heroes.map(u => ({ w: u.wk || 'none', t: u.wk ? u.wt | 0 : -1, h: human(u) ? 1 : 0, p: u.rank || 1, k: u.kills | 0, l: u.lvl | 0 })),
+      kills: [...wkills].map(([k, n]) => { const [w, h] = k.split('|'); return { w, h: +h, n } }), names };
+    return { total: heroes.length, time: gameT | 0, players: [...out.values()], weapons };
   },
   names() { return net.lobby.map(p => p.name) },
+  // what a player coming back would get with the start (arena-rejoin.js), for the tests
+  catchup() { return typeof ArenaRejoin !== 'undefined' && ArenaRejoin.state ? ArenaRejoin.state() : null },
   leave(cid) { if (net.cl[cid]) hostDrop(cid) },
   // one step of d.js's frame loop for a host: simulate, age the effects, send snapshots 15 times a second
   tick(dt) {

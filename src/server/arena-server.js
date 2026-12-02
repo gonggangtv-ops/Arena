@@ -89,6 +89,10 @@ async function adminApi(req, env, p) {
   if (req.method === 'POST') { try { body = await req.json() } catch (e) { return nojson({ err: 'bad body' }, 400) } }
   else if (req.method !== 'GET') return nojson({ err: 'method' }, 405);
   if (p === '/mp/admin/state') return nojson(await A.state());
+  if (p === '/mp/admin/weapons') {   // weapon numbers of the server-run matches (ArenaStats)
+    const days = int(new URL(req.url).searchParams.get('days') || 7, 1, 90);
+    return nojson(await env.STATS.get(env.STATS.idFromName('stats')).weaponReport(days));
+  }
   if (req.method !== 'POST') return nojson({ err: 'method' }, 405);
   if (p === '/mp/admin/login') return nojson({ ok: 1 });
   if (p === '/mp/admin/settings') { const r = await A.setCfg(body); cfgCache = { v: null, t: 0 }; return nojson(r) }
@@ -494,7 +498,10 @@ export class ArenaRoom extends DurableObject {
   // the match is over: every player with an account gets it on the leaderboard, and those still here see their points
   async record() {
     const g = this.game, r = g && this.run(() => g.results());
-    if (!r || !r.players.length) return;
+    if (!r) return;
+    // every hero's weapon, for the back office's weapon numbers (whether or not anyone here has an account)
+    if (r.weapons) { this.use.rq++; this.stats().weapons(r.weapons).catch(() => {}) }
+    if (!r.players.length) return;
     const seen = new Set();   // one entry per account, even if it played in two tabs
     const players = r.players.filter(p => { const a = this.accts.get(p.cid); return a && !seen.has(a) && seen.add(a) }).map(p => Object.assign({ acct: this.accts.get(p.cid) }, p));
     if (!players.length) return;
@@ -791,7 +798,40 @@ export class ArenaStats extends DurableObject {
       CREATE TABLE IF NOT EXISTS history(id TEXT, at INTEGER, place INTEGER, total INTEGER, kills INTEGER, lvl INTEGER, pts INTEGER, time INTEGER);
       CREATE INDEX IF NOT EXISTS players_pts ON players(pts DESC);
       CREATE INDEX IF NOT EXISTS weekly_pts ON weekly(week, pts DESC);
-      CREATE INDEX IF NOT EXISTS history_id ON history(id, at DESC);`);
+      CREATE INDEX IF NOT EXISTS history_id ON history(id, at DESC);
+      CREATE TABLE IF NOT EXISTS wstat(day TEXT, w TEXT, h INTEGER, n INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, top5 INTEGER DEFAULT 0,
+        psum INTEGER DEFAULT 0, kills INTEGER DEFAULT 0, lsum INTEGER DEFAULT 0, kw INTEGER DEFAULT 0, PRIMARY KEY(day, w, h));
+      CREATE TABLE IF NOT EXISTS wname(w TEXT PRIMARY KEY, name TEXT, ic TEXT);`);
+  }
+
+  // one server-run match: every hero's weapon at the end (n), its place (wins, top 5, place sum), the hero's kills and level,
+  // and the hero kills made holding each weapon (kw). Rows per Thai day; w '*' counts the matches; 90 days kept.
+  weapons(m) {
+    const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10), W = /^[A-Za-z0-9_+-]{1,24}$/;
+    if (!m || !Array.isArray(m.heroes)) return;
+    const up = (w, h, n, wins, top5, psum, kills, lsum, kw) => this.sql.exec(`INSERT INTO wstat(day, w, h, n, wins, top5, psum, kills, lsum, kw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(day, w, h) DO UPDATE SET n = n + excluded.n, wins = wins + excluded.wins, top5 = top5 + excluded.top5, psum = psum + excluded.psum,
+      kills = kills + excluded.kills, lsum = lsum + excluded.lsum, kw = kw + excluded.kw`, day, w, h, n, wins, top5, psum, kills, lsum, kw);
+    up('*', 0, 1, 0, 0, 0, 0, 0, 0);
+    for (const x of m.heroes.slice(0, 64)) {
+      if (!x || !W.test(x.w || '')) continue;
+      const p = int(x.p, 1, 64);
+      up(x.w, x.h ? 1 : 0, 1, p === 1 ? 1 : 0, p <= 5 ? 1 : 0, p, int(x.k, 0, 999), int(x.l, 1, 99), 0);
+    }
+    for (const x of (m.kills || []).slice(0, 200)) if (x && W.test(x.w || '')) up(x.w, x.h ? 1 : 0, 0, 0, 0, 0, 0, 0, int(x.n, 0, 999));
+    for (const [w, v] of Object.entries(m.names || {}).slice(0, 80)) if (W.test(w) && Array.isArray(v))
+      this.sql.exec('INSERT INTO wname(w, name, ic) VALUES (?, ?, ?) ON CONFLICT(w) DO UPDATE SET name = excluded.name, ic = excluded.ic', w, str(v[0], 40), str(v[1], 8));
+    const old = new Date(Date.now() + 7 * 3600e3 - 90 * 86400e3).toISOString().slice(0, 10);
+    this.sql.exec('DELETE FROM wstat WHERE day < ?', old);
+  }
+
+  weaponReport(days) {
+    const since = new Date(Date.now() + 7 * 3600e3 - (int(days, 1, 90) - 1) * 86400e3).toISOString().slice(0, 10);
+    const rows = this.sql.exec(`SELECT s.w, s.h, SUM(s.n) AS n, SUM(s.wins) AS wins, SUM(s.top5) AS top5, SUM(s.psum) AS psum, SUM(s.kills) AS kills,
+      SUM(s.lsum) AS lsum, SUM(s.kw) AS kw, MAX(x.name) AS name, MAX(x.ic) AS ic FROM wstat s LEFT JOIN wname x ON x.w = s.w
+      WHERE s.day >= ? AND s.w != '*' GROUP BY s.w, s.h`, since).toArray();
+    const mt = this.sql.exec("SELECT SUM(n) AS n FROM wstat WHERE day >= ? AND w = '*'", since).toArray()[0];
+    return { since, days: int(days, 1, 90), matches: (mt && mt.n) || 0, rows };
   }
 
   // a new account is made on first use; after that the token must match

@@ -11424,12 +11424,12 @@ if(typeof botThink==='function'){
 const inZone=p=>Math.hypot(p.x-zone.x,p.y-zone.y)<zone.r-60;
 function botxHuntOk(u,h,sight){return h&&h.hero&&!h.dead&&isEnemy(u,h)&&(!h.hidden||dist(u,h)<170)&&dist(u,h)<sight*1.35&&inZone(h)}
 function botxDecide(u){const ai=u.ai,hpR=u.hp/u.maxHp,sight=Math.min(visionR(),420+90*zone.ph);
-  // 1) heroes
+  // 1) heroes (the bounty of arena-bounty.js scores higher: it draws hunters)
   if(ai.hunt){const h=UMAP.get(ai.hunt.id);if(!botxHuntOk(u,h,sight)||hpR<.3||!u.wk||gameT>ai.hunt.until)ai.hunt=null;else{ai.tgt=h;ai.goal=null;ai.flee=false}}
   if(!ai.hunt&&u.wk&&gameT>=BOTX.grace&&hpR>.35&&!(ai.flee&&ai.tgt&&ai.tgt.hero)){
     let best=null,bs=-1e9;
     for(const h of units){if(!h.hero||h.dead||h===u||!isEnemy(u,h)||h.hidden&&dist(u,h)>=170)continue;const d=dist(u,h);if(d>sight||!inZone(h))continue;
-      const sc=-d/300+(1-h.hp/h.maxHp)*2.2+(power(u)-power(h))*.25+(isHuman(h)?.15:0);if(sc>bs){bs=sc;best=h}}
+      const sc=-d/300+(1-h.hp/h.maxHp)*2.2+(power(u)-power(h))*.25+(isHuman(h)?.15:0)+(h.id===BTY.id?.7:0);if(sc>bs){bs=sc;best=h}}
     if(best){const d=dist(u,best),hr=best.hp/best.maxHp,edge=power(u)-power(best),cur=ai.tgt;
       const want=edge>-2.5||hr<.35||hpR>.8&&edge>-4,take=!cur||cur.dead||cur.mob&&(d<BOTX.near||ai.threat!==cur);
       if(want&&take&&Math.random()<(d<BOTX.near?BOTX.engage:BOTX.far*(.6+(ai.agg||.5)*.6))){ai.hunt={id:best.id,until:gameT+BOTX.huntMax};ai.tgt=best;ai.goal=null;ai.flee=false}}}
@@ -13384,7 +13384,8 @@ window.installArenaMenuUX=function(){
 // Not for a hero that is out, a match that ended, a player who was removed, or PeerJS (its ids are per connection).
 (function () {
   const KEY = 'ar_rejoin', SEEN_MAX = 10 * 60e3, AGE_MAX = 40 * 60e3;
-  const RJ = { keep: false, auto: [] };
+  // parts: other match state a rejoin brings back ({get() -> fields for the start's rj, set(rj)}: arena-supply.js, arena-bounty.js)
+  const RJ = { keep: false, auto: [], parts: [] };
   RJ.get = () => {
     let t = null;
     try { t = JSON.parse(lsGet(KEY, 'null')) } catch (e) {}
@@ -13410,8 +13411,10 @@ window.installArenaMenuUX=function(){
     const tb = [], tm = [];
     if (WD && WD.trees) WD.trees.forEach((t, i) => { if (t.broken) tb.push(i) });
     if (WD && WD.tombs) for (const t of WD.tombs) if (t.done) tm.push(t.id);
-    return { bx: boxes.filter(b => b.open).map(b => b.id), it: items.filter(i => !i.dead), tb, tm,
+    const out = { bx: boxes.filter(b => b.open).map(b => b.id), it: items.filter(i => !i.dead), tb, tm,
       dr: typeof DROP === 'undefined' || (DROP.st !== 'pick' && DROP.st !== 'fall') ? 1 : 0 };
+    for (const p of RJ.parts) try { Object.assign(out, p.get()) } catch (e) {}
+    return out;
   }
   function hostRejoin(cid, d) {
     const tr = net.tr;
@@ -13434,6 +13437,7 @@ window.installArenaMenuUX=function(){
     tr.send(cid, { t: 'start', seed: net.rjSeed, ...(WD.lootSeed === undefined ? {} : { lootSeed: WD.lootSeed }), cfg: MC, you: u.id,
       heroes: units.filter(q => q.hero).map(q => [q.id, q.name, q.look, q.ctrl ? 1 : 0, q.team]), rj: rjState() });
   }
+  RJ.state = rjState;
   const hj = hostJoin;
   hostJoin = function (cid, d) { if (d && d.rj) return hostRejoin(cid, d); return hj.apply(this, arguments) };
   { const ho = hostOnData; hostOnData = function (cid, d) { if (d && d.t === 'hello' && d.rj) return hostRejoin(cid, d); return ho.apply(this, arguments) } }
@@ -13475,6 +13479,7 @@ window.installArenaMenuUX=function(){
           for (const i of rj.tb || []) applyEvent({ t: 'tb', i: i | 0, a: 0 });
           for (const i of rj.tm || []) applyEvent({ t: 'tse', i: i | 0, u: -1, ok: 1 });
           if (rj.dr && typeof DROP !== 'undefined') { DROP.st = 'off'; DROP.fall = null }
+          for (const p of RJ.parts) try { p.set(rj) } catch (e) {}
           announce = { txt: 'กลับเข้าแมตช์แล้ว', t: 3 };
         }
         net.rj = false;
@@ -13547,6 +13552,323 @@ window.installArenaMenuUX=function(){
     wait();
   }, 0);
   if (typeof window !== 'undefined') window.ArenaRejoin = RJ;
+})();
+
+// Supply drops (owner 2026-12-02: "ทำ 1 2 9" · 1 = กล่องเสบียงจากฟ้า): three times a match a crate of legendary / SSR gear
+// comes down on a parachute at a random open spot inside the next safe circle. Everyone is told 25 s before it lands and
+// sees it on the minimap, an arrow at the screen edge and a pillar of gold light, so the middle of the match gets a fight.
+// Host-authoritative like the chests: {t:'sup',i,x,y,l} a crate is on its way (l = gameT it lands) · {t:'supl',i} it landed ·
+// {t:'supo',i,by} someone opened it (the loot is ordinary items on the ground around it). The open button, the F key and
+// bots reach it through boxNear / openBox with ids from SUP.BASE up. A rejoin brings the crates back (arena-rejoin.js parts).
+const SUP = { list: [], next: 0, AT: [150, 300, 450], WARN: 25, FALL: 8, BASE: 90000, H: 900 };
+(function () {
+  const landed = c => gameT >= c.l;
+  const host = () => typeof net === 'undefined' || net.mode !== 'client';
+  const sim = () => typeof simMode !== 'undefined' && simMode;
+
+  // a new world: no crates
+  { const sw = setupWorld; setupWorld = function () { SUP.list = []; SUP.next = 0; return sw.apply(this, arguments) } }
+
+  // ---------------------------------------------------------------- host ----------------------------------------------------------------
+  // an open spot inside the circle the storm is closing to, away from water, houses, the dungeon, the other crates and the
+  // bosses' grounds (the Overlord's altar, the castle, the Snow Queen's fort, any boss or big monster still standing)
+  function spot() {
+    const C = WD.castle, F = WD.fort && WD.fort.castle;
+    const big = units.filter(u => u.mob && !u.dead && (u.boss || u.golem || u.big || u.elite || u.ecl || u.lord));
+    const camps = (WD.camps || []).filter(c => c.tier === 'ancient' || c.tier === 'eclipse');
+    const ok = p => walkable(p.x, p.y, 44) && !inWater(p.x, p.y) && !houseAt(p) && !inDG(p, 120) && !blockedAt(p, 46)
+      && Math.hypot(p.x - zone.x, p.y - zone.y) < zone.r - 260 && SUP.list.every(c => c.open || Math.hypot(c.x - p.x, c.y - p.y) > 900)
+      && !(C && p.x > C.x - 300 && p.x < C.x + C.w + 300 && p.y > C.y - 300 && p.y < C.y + C.h + 300) && !(F && Math.hypot(p.x - F.x, p.y - F.y) < 1400)
+      && camps.every(c => Math.hypot(c.x - p.x, c.y - p.y) > 1100) && big.every(u => Math.hypot(u.x - p.x, u.y - p.y) > 800);
+    const R = Math.max(260, zone.tr * .8);
+    for (let k = 0; k < 400; k++) {
+      const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * (k < 300 ? R : zone.r * .7), cx = k < 300 ? zone.tx : zone.x, cy = k < 300 ? zone.ty : zone.y;
+      const p = { x: Math.round(cx + Math.cos(a) * d), y: Math.round(cy + Math.sin(a) * d) };
+      if (ok(p)) return p;
+    }
+    return null;
+  }
+  function drop() {
+    const p = spot();
+    if (!p) return;
+    const i = SUP.list.length;
+    emit({ t: 'sup', i, x: p.x, y: p.y, l: Math.round(gameT + SUP.WARN) });
+    emit({ t: 'a', s: '📦 กล่องเสบียงกำลังร่วงลงมา! ของระดับตำนานรออยู่ ดูจุดบนแผนที่', d: 4 });
+    emit({ t: 'f', s: '📦 กล่องเสบียงจะลงในอีก ' + SUP.WARN + ' วินาที' });
+  }
+  function tick() {
+    if (state !== 'play' || gameOver || sim() || !WD || !zone) return;
+    if (SUP.next < SUP.AT.length && gameT >= SUP.AT[SUP.next] - SUP.WARN) {
+      SUP.next++;
+      if (units.filter(u => u.hero && !u.dead).length >= 3) drop();
+    }
+    for (const c of SUP.list) if (!c.down && landed(c)) {
+      c.down = 1;
+      emit({ t: 'supl', i: c.i });
+      sndAt('heavy', c.x, c.y); emit({ t: 'k', a: 9, x: c.x, y: c.y });
+      emit({ t: 'f', s: '📦 กล่องเสบียงลงถึงพื้นแล้ว' });
+    }
+  }
+  { const hu = hostUpdate; hostUpdate = function () { const r = hu.apply(this, arguments); try { tick() } catch (e) { if (!SUP.err) { SUP.err = 1; console.warn('supply', e) } } return r } }
+
+  function open(u, i) {
+    const c = SUP.list[i];
+    if (!c || c.open || !landed(c) || !u || !u.hero || u.dead || dist(u, c) > u.r + 80) return;
+    emit({ t: 'supo', i, by: u.id });
+    burstE(c.x, c.y, '#ffd35a', 44); sndAt('chest', c.x, c.y);
+    // the loot fans out in front of the crate: a legendary or SSR weapon and armour, gold, a big potion, sometimes a tome
+    const at = k => ({ x: c.x + Math.cos(k * 1.26) * 62, y: c.y + Math.sin(k * 1.26) * 62 });
+    dropItem(Object.assign({ k: 'w', wk: WK[Math.floor(Math.random() * WK.length)], tier: Math.random() < .35 ? 4 : 3 }, at(0)));
+    dropItem(Object.assign({ k: 'r', tier: Math.random() < .35 ? 4 : 3 }, at(1)));
+    dropItem(Object.assign({ k: 'c', n: 3, gold: true }, at(2)));
+    dropItem(Object.assign({ k: 'p', b: 2 }, at(3)));
+    if (Math.random() < .45) dropItem(Object.assign({ k: 'i', it: 'tome' }, at(4)));
+    emit({ t: 'f', s: `📦 ${u.name} เปิดกล่องเสบียง!` });
+    if (isHuman(u)) fxTextFor(c.x, c.y - 70, '💎 กล่องเสบียง!', '#ffd35a', 1.8, [u.id], 1);
+  }
+  { const ob = openBox; openBox = function (u, id) { if ((id | 0) >= SUP.BASE) return open(u, (id | 0) - SUP.BASE); return ob.apply(this, arguments) } }
+  // the open button / F key / a passing bot: a landed crate within reach counts as the nearest chest
+  { const bn = boxNear; boxNear = function (u) {
+      const b = bn.apply(this, arguments);
+      if (!u || u.dead || !SUP.list.length) return b;
+      let best = null, bd = u.r + 70;
+      for (const c of SUP.list) { if (c.open || !landed(c)) continue; const d = dist(u, c); if (d < bd) { bd = d; best = c } }
+      if (!best || b && dist(u, b) < bd) return b;
+      return { id: SUP.BASE + best.i, x: best.x, y: best.y, supply: 1 };
+    } }
+  // bots near a crate go for it (the closest few, not all 31), and open it when they get there
+  if (typeof botThink === 'function') {
+    const bt = botThink;
+    botThink = function (u, dt) {
+      const ai = u.ai, dec = ai && ai.t - dt <= 0;
+      const m = bt.apply(this, arguments);
+      try {
+        if (dec && SUP.list.length && u.wk && !ai.flee && u.hp > u.maxHp * .45 && !(ai.tgt && ai.tgt.hero && dist(u, ai.tgt) < 500)) {
+          for (const c of SUP.list) {
+            if (c.open || gameT < c.l - 14) continue;
+            const d = dist(u, c);
+            if (d > 2400 || Math.hypot(c.x - zone.x, c.y - zone.y) > zone.r - 80) continue;
+            const closer = units.filter(o => o.hero && !o.dead && o !== u && dist(o, c) < d).length;
+            if (closer < 5) { ai.goal = { x: c.x, y: c.y, sup: c.i }; ai.tgt = ai.tgt && ai.tgt.hero ? ai.tgt : null; break }
+          }
+        }
+        const G = ai && ai.goal;
+        if (G && G.sup !== undefined) { const c = SUP.list[G.sup]; if (!c || c.open) ai.goal = null; else if (landed(c) && dist(u, c) < u.r + 70) open(u, c.i) }
+      } catch (e) {}
+      return m;
+    };
+  }
+
+  // --------------------------------------------------------------- every peer ---------------------------------------------------------------
+  { const ae = applyEvent; applyEvent = function (e) {
+      if (e && e.t === 'sup') { if (!SUP.list[e.i | 0]) SUP.list[e.i | 0] = { i: e.i | 0, x: +e.x, y: +e.y, l: +e.l, open: 0 }; return }
+      if (e && e.t === 'supl') { const c = SUP.list[e.i | 0]; if (c) { c.down = 1; c.fx = 1 } return }
+      if (e && e.t === 'supo') { const c = SUP.list[e.i | 0]; if (c) { c.open = 1; c.by = e.by | 0; c.fx = 2 } return }
+      return ae.apply(this, arguments) } }
+  // a rejoin: the crates of this match
+  if (window.ArenaRejoin) ArenaRejoin.parts.push({
+    get: () => ({ sp: SUP.list.filter(Boolean).map(c => [c.i, c.x, c.y, c.l, c.open ? 1 : 0, c.down ? 1 : 0]), spn: SUP.next }),
+    set: rj => { if (!Array.isArray(rj.sp)) return; SUP.list = []; for (const q of rj.sp) SUP.list[q[0] | 0] = { i: q[0] | 0, x: +q[1], y: +q[2], l: +q[3], open: q[4] ? 1 : 0, down: q[5] ? 1 : 0 }; SUP.next = rj.spn | 0 } });
+
+  // ------------------------------------------------------------------ HUD ------------------------------------------------------------------
+  const live = () => SUP.list.filter(c => c && !c.open);
+  // the minimap: a crate on its way pulses (with its countdown), a landed one is a gold square
+  { const dm = drawMinimap; drawMinimap = function (me, s) {
+      const B = dm.apply(this, arguments);
+      try {
+        const L = live();
+        if (!L.length) return B;
+        const k = B.w / WORLD, T = performance.now() / 1000;
+        ctx.save(); ctx.beginPath(); ctx.rect(B.x, B.y, B.w, B.h); ctx.clip();
+        for (const c of L) {
+          const x = B.x + c.x * k, y = B.y + c.y * k, wait = c.l - gameT;
+          ctx.strokeStyle = '#ffd35a'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(x, y, 5 + 4 * (.5 + .5 * Math.sin(T * 5)), 0, 7); ctx.stroke();
+          ctx.fillStyle = '#ffd35a'; ctx.fillRect(x - 3, y - 3, 6, 6); ctx.strokeStyle = '#3a2a08'; ctx.lineWidth = 1; ctx.strokeRect(x - 3, y - 3, 6, 6);
+          if (wait > 0) { ctx.font = `bold ${8.5 * s}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,.8)';
+            const t = Math.ceil(wait) + ''; ctx.strokeText(t, x, y - 7); ctx.fillStyle = '#ffe9a8'; ctx.fillText(t, x, y - 7) }
+        }
+        ctx.restore();
+      } catch (e) {}
+      return B } }
+  // the screen: an arrow at the edge toward a crate that is off screen; over the spot itself, the countdown
+  { const dh = drawHUD; drawHUD = function () {
+      const r = dh.apply(this, arguments);
+      try {
+        const me = ME(), L = live();
+        if (!me || !L.length || state !== 'play') return r;
+        const s = UI.s, F = listener() || me;
+        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        for (const c of L) {
+          const p = w2s(c.x, c.y), wait = c.l - gameT, on = p.ok && p.x > 40 && p.x < W - 40 && p.y > 60 && p.y < H - 60;
+          const txt = wait > 0 ? `📦 ${Math.ceil(wait)} วิ` : '📦';
+          if (on) {
+            if (wait > 0) { ctx.font = `bold ${13 * s}px system-ui,sans-serif`; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(txt, p.x, p.y - 30 * s); ctx.fillStyle = '#ffe9a8'; ctx.fillText(txt, p.x, p.y - 30 * s) }
+            continue;
+          }
+          // off screen: an arrow on a ring round the hero (clear of the HUD along the edges), pointing at it
+          const o = w2s(F.x, F.y), a = Math.atan2(c.y - F.y, c.x - F.x), ca = Math.cos(a), sa = Math.sin(a), R = Math.min(W, H) * .3;
+          const x = clamp((o.ok ? o.x : W / 2) + ca * R, 70 * s, W - 70 * s), y = clamp((o.ok ? o.y : H / 2) + sa * R * .8, 90 * s, H - 90 * s);
+          ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = '#ffd35a'; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(16 * s, 0); ctx.lineTo(4 * s, -8 * s); ctx.lineTo(4 * s, 8 * s); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+          ctx.font = `bold ${12 * s}px system-ui,sans-serif`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)';
+          const lx = x - ca * 22 * s, ly = y - sa * 18 * s; ctx.strokeText(txt, lx, ly); ctx.fillStyle = '#ffe9a8'; ctx.fillText(txt, lx, ly);
+        }
+        ctx.restore();
+      } catch (e) {}
+      return r } }
+
+  // ------------------------------------------------------------------- 3D -------------------------------------------------------------------
+  if (typeof R3 === 'undefined' || typeof THREE === 'undefined') return;
+  const T = THREE, P = R3;
+  const mats = R => SUP.mats || (SUP.mats = {
+    wood: new T.MeshStandardMaterial({ color: '#6a4426', roughness: .82, metalness: 0 }),
+    gold: new T.MeshStandardMaterial({ color: '#e8b846', roughness: .3, metalness: .85 }),
+    gem: new T.MeshStandardMaterial({ color: '#8ff4ff', roughness: .2, emissive: '#36d6ff', emissiveIntensity: 2 }),
+    cloth: new T.MeshStandardMaterial({ color: '#d8423a', roughness: .9, side: T.DoubleSide }),
+    ring: new T.MeshBasicMaterial({ color: '#ffd35a', transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, side: T.DoubleSide }),
+    line: new T.LineBasicMaterial({ color: '#f2ecd8', transparent: true, opacity: .8 }) });
+  function build(R) {
+    const M = mats(R), g = new T.Group(), crate = new T.Group();
+    const add = (geo, m, x, y, z, to) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = !!R.hi; o.receiveShadow = true; (to || crate).add(o); return o };
+    add(new T.BoxGeometry(70, 46, 70), M.wood, 0, 23, 0);
+    for (const x of [-24, 24]) add(new T.BoxGeometry(6, 48, 72), M.gold, x, 23, 0);
+    add(new T.BoxGeometry(74, 4, 74), M.gold, 0, 2, 0);
+    const lid = new T.Group(); lid.position.set(0, 46, -35); crate.add(lid);
+    add(new T.BoxGeometry(74, 10, 74), M.wood, 0, 5, 35, lid); add(new T.BoxGeometry(76, 3, 76), M.gold, 0, 1.5, 35, lid); add(new T.BoxGeometry(14, 6, 60), M.gem, 0, 11, 35, lid);
+    g.add(crate);
+    // the parachute: a canopy over four cords to the crate's corners
+    const chute = new T.Group();
+    const can = new T.Mesh(new T.SphereGeometry(120, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), M.cloth); can.position.y = 230; can.scale.y = .55; chute.add(can);
+    const pts = [];
+    for (const [x, z] of [[-34, -34], [34, -34], [34, 34], [-34, 34]]) pts.push(new T.Vector3(x, 48, z), new T.Vector3(x * 3, 236, z * 3));
+    chute.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), M.line));
+    g.add(chute);
+    // a pillar of gold light while it is unopened, and a ring where it will land
+    const beam = new T.Mesh(new T.CylinderGeometry(15, 20, 1900, 16, 1, true), new T.MeshBasicMaterial({ color: '#ffd35a', transparent: true, opacity: .2, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, side: T.DoubleSide })); beam.position.y = 950; beam.renderOrder = 3;
+    const ring = new T.Mesh(new T.RingGeometry(120, 142, 48), M.ring); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 3;
+    for (const o of [g, beam, ring]) { o.userData.ownMat = 1; R.scene.add(o) }
+    return { g, crate, lid, chute, beam, ring, k: 0 };
+  }
+  function frame(R, dt) {
+    if (SUP.scene !== R.scene) { SUP.scene = R.scene; SUP.objs = new Map() }
+    const O = SUP.objs, T0 = performance.now() / 1000;
+    for (const [i, o] of O) if (!SUP.list[i]) { for (const m of [o.g, o.beam, o.ring]) R.scene.remove(m); O.delete(i) }
+    for (const c of SUP.list) {
+      if (!c) continue;
+      let o = O.get(c.i);
+      if (!o) { o = build(R); O.set(c.i, o) }
+      const gy = R.gY(c.x, c.y), wait = Math.max(0, c.l - gameT), h = wait > 0 ? SUP.H * Math.min(1, wait / SUP.FALL) : 0;   // high up, then down in the last FALL seconds
+      o.g.position.set(c.x, gy + h, c.y); o.g.rotation.y = c.i * 1.7 + (wait > 0 ? Math.sin(T0 * .9) * .25 : 0);
+      o.chute.visible = wait > 0; o.ring.visible = wait > 0;
+      o.ring.position.set(c.x, gy + 3, c.y); const q = 1 + .08 * Math.sin(T0 * 5); o.ring.scale.set(q, q, q);
+      o.k = c.open ? Math.min(1, o.k + (dt || 0) * 3) : 0;
+      o.lid.rotation.x = -1.9 * o.k;
+      const L = listener(), near = L ? Math.min(1, Math.max(0, (Math.hypot(L.x - c.x, L.y - c.y) - 250) / 900)) : 1;
+      o.beam.position.set(c.x, gy + 950, c.y); o.beam.visible = o.k < 1; o.beam.material.opacity = (.05 + .17 * near) * (1 + .3 * Math.sin(T0 * 3));
+      o.beam.scale.x = o.beam.scale.z = 1 - o.k;
+      // landing: dust; opening: sparks
+      if (c.fx && R.pfxApi) {
+        if (c.fx === 1) R.pfxApi.smoke({ x: c.x, y: gy + 10, z: c.y }, R.hi ? 16 : 8, '#b8a888', 90, { a: .5, size: 1.6 });
+        else R.pfxApi.sparks({ x: c.x, y: gy + 50, z: c.y }, R.hi ? 30 : 14, '#ffd35a', '#ffffff', 320, 260, { life: .9 });
+        c.fx = 0;
+      }
+      if (!c.open && wait <= 0 && dt > 0 && R.sp && Math.random() < dt * 6)
+        R.sp(true, { x: c.x + rand(-30, 30), y: gy + rand(30, 70), z: c.y + rand(-30, 30), vx: rand(-8, 8), vy: rand(40, 80), vz: rand(-8, 8), l: rand(1, 1.6), s: rand(8, 14), s1: 2, c: '#ffe9a8', sp: 1, dr: .6 });
+    }
+  }
+  const fx = P.fxExtra;
+  P.fxExtra = function (Tm, dt) { const r = fx.apply(this, arguments); try { if (this.scene) frame(this, dt) } catch (e) { if (!SUP.err3) { SUP.err3 = 1; console.warn('supply 3d', e) } } return r };
+})();
+
+// A bounty on the kill leader (owner 2026-12-02: "ทำ 1 2 9" · 2 = ค่าหัวคนคิลเยอะสุด): the hero with the most kills (at least
+// BTY.MIN, and more than anyone else) carries a bounty. Everyone sees them on the minimap wherever they are and a badge over
+// their health bar; whoever brings them down gets gold and EXP that grow with their kills. A runaway leader becomes the
+// target of the whole valley, so a strong player does not win as easily.
+// Host-authoritative: {t:'bty',id,k} who carries it now (id 0 = nobody) · the reward is an ordinary kill plus gold / EXP.
+const BTY = { id: 0, k: 0, MIN: 3, t: 0, gold: k => 60 + 30 * k, xp: k => 60 * k };
+(function () {
+  const sim = () => typeof simMode !== 'undefined' && simMode;
+  { const sw = setupWorld; setupWorld = function () { BTY.id = 0; BTY.k = 0; BTY.t = 0; return sw.apply(this, arguments) } }
+
+  // ---------------------------------------------------------------- host ----------------------------------------------------------------
+  function leader() {
+    let a = null, second = 0;
+    for (const u of units) {
+      if (!u.hero || u.dead) continue;
+      if (!a || u.kills > a.kills) { if (a) second = Math.max(second, a.kills); a = u } else second = Math.max(second, u.kills);
+    }
+    const cur = BTY.id && UMAP.get(BTY.id);
+    // the one who has it keeps it while nobody passes them; a new leader needs to be ahead on their own
+    if (cur && cur.hero && !cur.dead && cur.kills >= BTY.MIN && cur.kills >= (a ? a.kills : 0)) return cur;
+    return a && a.kills >= BTY.MIN && a.kills > second ? a : null;
+  }
+  function tick(dt) {
+    if (state !== 'play' || gameOver || sim()) return;
+    if ((BTY.t -= dt || 0) > 0) return;
+    BTY.t = 1;
+    const L = leader(), id = L ? L.id : 0, k = L ? L.kills : 0;
+    if (id === BTY.id && k === BTY.k) return;
+    const fresh = id && id !== BTY.id;
+    emit({ t: 'bty', id, k });
+    if (fresh) {
+      emit({ t: 'a', s: `🎯 ค่าหัว 💰${BTY.gold(k)} · ${L.name} · คิล ${k}`, d: 3.5 });
+      emit({ t: 'a', s: '🎯 คุณมีค่าหัว! ทุกคนเห็นตำแหน่งคุณบนแผนที่', d: 4, v: [id] });
+      emit({ t: 'f', s: `🎯 ${L.name} มีค่าหัว (คิล ${k})` });
+    }
+  }
+  { const hu = hostUpdate; hostUpdate = function (dt) { const r = hu.apply(this, arguments); try { tick(dt) } catch (e) { if (!BTY.err) { BTY.err = 1; console.warn('bounty', e) } } return r } }
+  // the reward: whoever b.js kill() credits with the kill (the last enemy hero to hit them within 8 s)
+  { const kl = kill; kill = function (t, src) {
+      const was = t && t.hero && !t.dead && BTY.id && t.id === BTY.id, k = BTY.k;
+      const r = kl.apply(this, arguments);
+      try {
+        if (was && t.dead && !(t.reviveT > 0) && !(typeof net !== 'undefined' && net.mode === 'client')) {
+          const by = src && src.hero && src !== t && isEnemy(src, t) ? src : (t.lastHit && gameT - t.lastHit.time < 8 && !t.lastHit.src.dead && t.lastHit.src.hero ? t.lastHit.src : null);
+          if (by) {
+            const g = BTY.gold(k);
+            by.gold = (by.gold || 0) + g; gainXp(by, BTY.xp(k));
+            if (isHuman(by)) fxTextFor(by.x, by.y - 96, `+${g} 🪙 ค่าหัว!`, '#ffd35a', 1.9, [by.id], 1);
+            emit({ t: 'f', s: `💰 ${by.name} ล่าค่าหัว ${t.name} ได้ ${g} ทอง`, v: [by.id, t.id] });
+          }
+          emit({ t: 'bty', id: 0, k: 0 }); BTY.t = 0;
+        }
+      } catch (e) {}
+      return r } }
+
+  // --------------------------------------------------------------- every peer ---------------------------------------------------------------
+  { const ae = applyEvent; applyEvent = function (e) { if (e && e.t === 'bty') { BTY.id = e.id | 0; BTY.k = e.k | 0; return } return ae.apply(this, arguments) } }
+  if (window.ArenaRejoin) ArenaRejoin.parts.push({ get: () => ({ bt: [BTY.id, BTY.k] }), set: rj => { if (Array.isArray(rj.bt)) { BTY.id = rj.bt[0] | 0; BTY.k = rj.bt[1] | 0 } } });
+
+  // ------------------------------------------------------------------ HUD ------------------------------------------------------------------
+  const holder = () => { const u = BTY.id && UMAP.get(BTY.id); return u && u.hero && !u.dead ? u : null };
+  // the minimap: the bounty, wherever they are
+  { const dm = drawMinimap; drawMinimap = function (me, s) {
+      const B = dm.apply(this, arguments);
+      try {
+        const u = holder();
+        if (!u) return B;
+        const k = B.w / WORLD, x = B.x + u.x * k, y = B.y + u.y * k, T = performance.now() / 1000;
+        ctx.save(); ctx.beginPath(); ctx.rect(B.x, B.y, B.w, B.h); ctx.clip();
+        ctx.strokeStyle = u === me ? '#ffd35a' : '#ff4a4a'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(x, y, 6 + 3 * (.5 + .5 * Math.sin(T * 6)), 0, 7); ctx.stroke();
+        ctx.font = `${10 * s}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🎯', x, y);
+        ctx.restore();
+      } catch (e) {}
+      return B } }
+  // over the health bar: the badge with what they are worth (after arena-vitals.js has put its own bars in, at the end of the script)
+  setTimeout(() => { const db = drawBars; drawBars = function (px, py, u, me, sc) {
+      const r = db.apply(this, arguments);
+      try {
+        if (u && u.hero && u.id === BTY.id && !u.dead) {
+          const txt = `🎯 ค่าหัว 💰${BTY.gold(BTY.k)}`;
+          ctx.save(); ctx.font = `bold ${10.5 * sc}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          const w = ctx.measureText(txt).width + 12 * sc, h = 16 * sc, x = px - w / 2, y = py - 32 * sc;
+          ctx.fillStyle = 'rgba(70,8,8,.88)'; rr(x, y, w, h, h / 2); ctx.fill(); ctx.strokeStyle = '#ffd35a'; ctx.lineWidth = 1.2; ctx.stroke();
+          ctx.fillStyle = '#ffe9a8'; ctx.fillText(txt, px, y + h / 2 + .5); ctx.restore();
+        }
+      } catch (e) {}
+      return r } }, 0);
 })();
 
 // Arena skill cards use the same level tables and hit formulas as the host.
@@ -14269,13 +14591,28 @@ emit = (orig => function (ev) {
   if (ev && ev.t === 'end') { const u = units.find(x => x.id === ev.id); if (u && typeof u.ctrl === 'string' && u.ctrl !== 'host') done.set(u.ctrl, { cid: u.ctrl, name: u.name, place: ev.rank | 0, kills: ev.kills | 0, lvl: ev.lvl | 0 }) }
   return orig.apply(this, arguments);
 })(emit);
+// weapon numbers for the back office: each hero kill counted for the weapon the killer held at that moment
+// ('h' 1 = a player's hero, 0 = a bot), the same killer b.js kill() credits
+const wkills = new Map();
+kill = (orig => function (t, src) {
+  const live = t && t.hero && !t.dead;
+  const r = orig.apply(this, arguments);
+  try {
+    if (live && t.dead && !(t.reviveT > 0)) {
+      const by = src && src.hero && src !== t && isEnemy(src, t) ? src : (t.lastHit && gameT - t.lastHit.time < 8 && !t.lastHit.src.dead && t.lastHit.src.hero ? t.lastHit.src : null);
+      if (by) { const k = (by.wk || 'none') + '|' + (isHuman(by) || by.rjCid ? 1 : 0); wkills.set(k, (wkills.get(k) || 0) + 1) }
+    }
+  } catch (e) {}
+  return r;
+})(kill);
+const human = u => typeof u.ctrl === 'string' && u.ctrl !== 'host' || !!u.rjCid;
 return {
   ver: VER,
   // a new quick-match lobby with nobody in it yet; the first join starts the usual 30 s countdown
   open(code, tr, opt = {}) {
     net.mode = 'host'; net.qm = true; net.srv = true; net.code = code; net.tr = tr; net.pub = false; net.pw = '';
     net.lobby = []; net.cl = {}; net.inputs = {}; net.spec = {}; net.chat = []; net.chatT = {}; net.starting = false; net.snapT = 0;
-    done.clear();
+    done.clear(); wkills.clear();
     net.qmEnd = performance.now() + (opt.wait || QM_WAIT) * 1000; state = 'lobby'; gameOver = false;   // the back office sets the countdown
   },
   join(cid, hello) { hostJoin(cid, hello) },
@@ -14289,9 +14626,17 @@ return {
     const out = new Map(done);
     for (const u of units) if (u.hero && typeof u.ctrl === 'string' && u.ctrl !== 'host' && !out.has(u.ctrl))
       out.set(u.ctrl, { cid: u.ctrl, name: u.name, place: u.rank || 1, kills: u.kills | 0, lvl: u.lvl | 0 });
-    return { total: units.filter(u => u.hero).length, time: gameT | 0, players: [...out.values()] };
+    const heroes = units.filter(u => u.hero), names = {};
+    for (const u of heroes) if (!names[u.wk || 'none']) names[u.wk || 'none'] = u.wk && WEAPONS[u.wk] ? [WEAPONS[u.wk].n, WEAPONS[u.wk].ic] : ['มือเปล่า', '✊'];
+    for (const k of wkills.keys()) { const w = k.split('|')[0]; if (!names[w]) names[w] = w !== 'none' && WEAPONS[w] ? [WEAPONS[w].n, WEAPONS[w].ic] : ['มือเปล่า', '✊'] }
+    // every hero, with the weapon they ended the match holding (bots too: 'h' tells them apart)
+    const weapons = { heroes: heroes.map(u => ({ w: u.wk || 'none', t: u.wk ? u.wt | 0 : -1, h: human(u) ? 1 : 0, p: u.rank || 1, k: u.kills | 0, l: u.lvl | 0 })),
+      kills: [...wkills].map(([k, n]) => { const [w, h] = k.split('|'); return { w, h: +h, n } }), names };
+    return { total: heroes.length, time: gameT | 0, players: [...out.values()], weapons };
   },
   names() { return net.lobby.map(p => p.name) },
+  // what a player coming back would get with the start (arena-rejoin.js), for the tests
+  catchup() { return typeof ArenaRejoin !== 'undefined' && ArenaRejoin.state ? ArenaRejoin.state() : null },
   leave(cid) { if (net.cl[cid]) hostDrop(cid) },
   // one step of d.js's frame loop for a host: simulate, age the effects, send snapshots 15 times a second
   tick(dt) {

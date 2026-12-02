@@ -1453,5 +1453,17 @@
   "แมตช์นั้นจบไปแล้ว": "That match has ended",
   "หลุดจากห้อง แมตช์นั้นปิดไปแล้ว": "Disconnected. That match has closed",
   "กลับเข้าแมตช์ไม่ได้ ห้องนั้นปิดไปแล้ว": "Could not get back in. That room has closed",
-  "กลับเข้าแมตช์ไม่ได้ ต่อเซิร์ฟเวอร์ห้องเดิมไม่ได้": "Could not get back in. The match's server is out of reach"
+  "กลับเข้าแมตช์ไม่ได้ ต่อเซิร์ฟเวอร์ห้องเดิมไม่ได้": "Could not get back in. The match's server is out of reach",
+  "กล่องเสบียงกำลังร่วงลงมา! ของระดับตำนานรออยู่ ดูจุดบนแผนที่": "A supply crate is coming down! Legendary gear inside, see the map",
+  "กล่องเสบียงจะลงในอีก": "Supply crate lands in",
+  "วินาที": "seconds",
+  "กล่องเสบียงลงถึงพื้นแล้ว": "The supply crate has landed",
+  "เปิดกล่องเสบียง!": "opened the supply crate!",
+  "กล่องเสบียง!": "Supply crate!",
+  "คุณมีค่าหัว! ทุกคนเห็นตำแหน่งคุณบนแผนที่": "You have a bounty! Everyone sees you on the map",
+  "ค่าหัว!": "Bounty!",
+  "มีค่าหัว": "has a bounty",
+  "ล่าค่าหัว": "claimed the bounty on",
+  "ค่าหัว": "Bounty",
+  " ได้ ": " for "
 }

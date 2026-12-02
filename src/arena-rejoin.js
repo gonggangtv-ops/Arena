@@ -7,7 +7,8 @@
 // Not for a hero that is out, a match that ended, a player who was removed, or PeerJS (its ids are per connection).
 (function () {
   const KEY = 'ar_rejoin', SEEN_MAX = 10 * 60e3, AGE_MAX = 40 * 60e3;
-  const RJ = { keep: false, auto: [] };
+  // parts: other match state a rejoin brings back ({get() -> fields for the start's rj, set(rj)}: arena-supply.js, arena-bounty.js)
+  const RJ = { keep: false, auto: [], parts: [] };
   RJ.get = () => {
     let t = null;
     try { t = JSON.parse(lsGet(KEY, 'null')) } catch (e) {}
@@ -33,8 +34,10 @@
     const tb = [], tm = [];
     if (WD && WD.trees) WD.trees.forEach((t, i) => { if (t.broken) tb.push(i) });
     if (WD && WD.tombs) for (const t of WD.tombs) if (t.done) tm.push(t.id);
-    return { bx: boxes.filter(b => b.open).map(b => b.id), it: items.filter(i => !i.dead), tb, tm,
+    const out = { bx: boxes.filter(b => b.open).map(b => b.id), it: items.filter(i => !i.dead), tb, tm,
       dr: typeof DROP === 'undefined' || (DROP.st !== 'pick' && DROP.st !== 'fall') ? 1 : 0 };
+    for (const p of RJ.parts) try { Object.assign(out, p.get()) } catch (e) {}
+    return out;
   }
   function hostRejoin(cid, d) {
     const tr = net.tr;
@@ -57,6 +60,7 @@
     tr.send(cid, { t: 'start', seed: net.rjSeed, ...(WD.lootSeed === undefined ? {} : { lootSeed: WD.lootSeed }), cfg: MC, you: u.id,
       heroes: units.filter(q => q.hero).map(q => [q.id, q.name, q.look, q.ctrl ? 1 : 0, q.team]), rj: rjState() });
   }
+  RJ.state = rjState;
   const hj = hostJoin;
   hostJoin = function (cid, d) { if (d && d.rj) return hostRejoin(cid, d); return hj.apply(this, arguments) };
   { const ho = hostOnData; hostOnData = function (cid, d) { if (d && d.t === 'hello' && d.rj) return hostRejoin(cid, d); return ho.apply(this, arguments) } }
@@ -98,6 +102,7 @@
           for (const i of rj.tb || []) applyEvent({ t: 'tb', i: i | 0, a: 0 });
           for (const i of rj.tm || []) applyEvent({ t: 'tse', i: i | 0, u: -1, ok: 1 });
           if (rj.dr && typeof DROP !== 'undefined') { DROP.st = 'off'; DROP.fall = null }
+          for (const p of RJ.parts) try { p.set(rj) } catch (e) {}
           announce = { txt: 'กลับเข้าแมตช์แล้ว', t: 3 };
         }
         net.rj = false;
