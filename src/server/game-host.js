@@ -59,9 +59,18 @@ return {
     // every hero, with the weapon they ended the match holding (bots too: 'h' tells them apart)
     const weapons = { heroes: heroes.map(u => ({ w: u.wk || 'none', t: u.wk ? u.wt | 0 : -1, h: human(u) ? 1 : 0, p: u.rank || 1, k: u.kills | 0, l: u.lvl | 0 })),
       kills: [...wkills].map(([k, n]) => { const [w, h] = k.split('|'); return { w, h: +h, n } }), names };
-    return { total: heroes.length, time: gameT | 0, players: [...out.values()], weapons };
+    // the leaderboard points this match's game data sets (the server keeps them in range)
+    const score = typeof RANK_POINTS !== 'undefined' ? { place: RANK_POINTS.place, win: RANK_POINTS.win, kill: RANK_POINTS.kill } : null;
+    return { total: heroes.length, time: gameT | 0, players: [...out.values()], weapons, score };
   },
   names() { return net.lobby.map(p => p.name) },
+  // the numbers this match runs with that the World Editor sets (match events, loot, bots), for the tests
+  tuning() {
+    return { sup: { AT: SUP.AT.slice(), WARN: SUP.WARN, ALIVE: SUP.ALIVE, SSR: SUP.SSR, GOLD: SUP.GOLD, TOME: SUP.TOME },
+      bty: { MIN: BTY.MIN, G0: BTY.G0, GK: BTY.GK, XK: BTY.XK }, drop: { PICK: DROP.PICK, PICKN: DROP.PICKN, F: DROP.F },
+      score: Object.assign({}, RANK_POINTS), odds: Object.assign({}, LOOT_ODDS), loot: JSON.parse(JSON.stringify(LOOT)),
+      bots: Object.assign({}, BOTX, { err: undefined }), think: units.filter(u => u.hero && u.ai && !u.dead).map(u => u.ai.t) };
+  },
   // what a player coming back would get with the start (arena-rejoin.js), for the tests
   catchup() { return typeof ArenaRejoin !== 'undefined' && ArenaRejoin.state ? ArenaRejoin.state() : null },
   leave(cid) { if (net.cl[cid]) hostDrop(cid) },

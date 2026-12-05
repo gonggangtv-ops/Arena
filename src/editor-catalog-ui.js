@@ -3,13 +3,30 @@ function installEditorLibrary(api){
   const dialog=$('edLibrary'),category=$('edCategory'),rows=$('edDataList'),group=$('edMapGroup'),objects=$('edMapRow');
   const en=ArenaLanguage.language==='en',tr=(th,eng)=>en?eng:th;
   const pair=s=>s.split('|')[en?1:0];
-  const groups={rules:'กติกาแมตช์|Match rules',heroes:'ฮีโร่|Heroes',weapons:'อาวุธ|Weapons',skills:'สกิลอาวุธ|Weapon skills',specials:'สกิลพิเศษ|Special skills',creatures:'มอนสเตอร์และอสูรอัญเชิญ|Monsters and summons',bosses:'เฟสบอส|Boss phases',equipment:'เครื่องสวมใส่และระดับ|Equipment and tiers',items:'ไอเทมและยา|Items and potions',economy:'ร้านค้าและเหรียญ|Shop and rewards',circle:'วงบีบ|Storm circle',regions:'แสงและภูมิภาค|Regions and lighting',audio:'เสียง|Audio'};
+  const groups={rules:'กติกาแมตช์|Match rules',heroes:'ฮีโร่|Heroes',weapons:'อาวุธ|Weapons',skills:'สกิลอาวุธ|Weapon skills',specials:'สกิลพิเศษ|Special skills',creatures:'มอนสเตอร์และอสูรอัญเชิญ|Monsters and summons',bosses:'เฟสบอส|Boss phases',equipment:'เครื่องสวมใส่และระดับ|Equipment and tiers',items:'ไอเทมและยา|Items and potions',economy:'ร้านค้าและเหรียญ|Shop and rewards',circle:'วงบีบ|Storm circle',events:'เหตุการณ์ในแมตช์|Match events',loot:'ของในแผนที่|Map loot',bots:'บอท|Bots',regions:'แสงและภูมิภาค|Regions and lighting',audio:'เสียง|Audio'};
   const mapGroups={spawns:'จุดเกิดผู้เล่น (แผนที่ใหญ่)|Player spawns (large map)',npcs:'พ่อค้า|Merchants',boxes:'กล่องสมบัติ|Chests',items:'ไอเทมบนพื้น|Ground loot'};
-  const names={day:'กลางวัน (วิ)|Day length (s)',night:'กลางคืน (วิ)|Night length (s)',fusion:'เวลาหลอมอาวุธ (วิ)|Fusion time (s)',dash:'คูลดาวน์พุ่ง (วิ)|Dash cooldown (s)',pvp:'ตัวคูณดาเมจ PvP|PvP damage multiplier',skill:'ตัวคูณดาเมจสกิล|Skill damage multiplier',critical:'โอกาสคริติคอล (0–1)|Critical chance (0–1)',n:'ชื่อ|Name',name:'ชื่อ|Name',desc:'คำอธิบาย|Description',d:'คำอธิบาย|Description',names:'ชื่อแต่ละระดับ|Tier names',ic:'ไอคอน|Icon',c:'สี|Color',col:'สี|Color',glow:'สีแสง|Glow color',hp:'พลังชีวิต|Health',mp:'มานา|Mana',hpR:'ฟื้นฟู HP|HP regen',mpR:'ฟื้นฟูมานา|Mana regen',dmg:'ความเสียหาย|Damage',dmg2:'ความเสียหายครั้งที่สอง|Follow-up damage',gd:'ความเสียหายของผู้พิทักษ์|Guardian damage',bs:'โจมตีจากเงา|Backstab damage',sh:'พลังโล่|Shield points',baseDamage:'ดาเมจพื้นฐาน|Base damage',perLevel:'ดาเมจต่อเลเวล|Damage per level',armor:'เกราะ|Armor',mr:'ต้านเวท (0–1)|Magic resistance (0–1)',spd:'ความเร็ว|Speed',range:'ระยะ|Range',reach:'ระยะร่าย|Cast range',atkT:'ช่วงโจมตี (วิ)|Attack interval (s)',r:'รัศมี|Radius',radius:'รัศมี|Radius',count:'จำนวน|Count',cd:'คูลดาวน์ (วิ)|Cooldown (s)',duration:'ระยะเวลา (วิ)|Duration (s)',t:'ระยะเวลา (วิ)|Duration (s)',stun:'สตัน (วิ)|Stun (s)',root:'ตรึง (วิ)|Root (s)',heal:'สัดส่วนฟื้นฟู|Healing fraction',shield:'สัดส่วนโล่|Shield fraction',slow:'ชะลอ|Slow',slowAmt:'สัดส่วนลดความเร็ว|Slow fraction',delay:'เวลารอ (วิ)|Delay (s)',w:'น้ำหนัก|Weight',s:'เวลาบีบ (วิ)|Shrink time (s)',p:'ราคาซื้อ|Price',xp:'ค่าประสบการณ์|XP reward',leash:'ระยะไล่|Leash',max:'จำนวนสูงสุด|Stack limit',level:'ซื้อเลเวล|Buy level',levelStep:'ราคาเพิ่มต่อเลเวล|Price per level',reforge:'หลอมใหม่|Reforge',reforgeStep:'ราคาเพิ่มต่อระดับ|Price per tier',fog:'สีหมอก|Fog color',fogD:'ความหนาหมอก|Fog density',hemi:'สีแสงท้องฟ้า|Sky color',sun:'สีแสงอาทิตย์|Sun color',sunK:'ความเข้มแสงอาทิตย์|Sun intensity',hemiK:'ความเข้มแสงท้องฟ้า|Sky intensity',bloom:'แสงฟุ้ง|Bloom',sat:'ความอิ่มสี|Saturation',con:'คอนทราสต์|Contrast',vig:'ขอบมืด|Vignette',mist:'หมอกภาคพื้น|Ground mist',ap:'หมอกระยะไกล|Aerial haze',lift:'สีเงา RGB|Shadow RGB',gain:'สีสว่าง RGB|Highlight RGB',tip:'คำอธิบายพื้นที่|Region tip',haste:'สัดส่วนความเร็วโจมตี|Attack speed fraction',damageBonus:'สัดส่วนดาเมจเพิ่ม|Bonus damage fraction'};
+  const names={day:'กลางวัน (วิ)|Day length (s)',night:'กลางคืน (วิ)|Night length (s)',fusion:'เวลาหลอมอาวุธ (วิ)|Fusion time (s)',dash:'คูลดาวน์พุ่ง (วิ)|Dash cooldown (s)',pvp:'ตัวคูณดาเมจ PvP|PvP damage multiplier',skill:'ตัวคูณดาเมจสกิล|Skill damage multiplier',critical:'โอกาสคริติคอล (0–1)|Critical chance (0–1)',n:'ชื่อ|Name',name:'ชื่อ|Name',desc:'คำอธิบาย|Description',d:'คำอธิบาย|Description',names:'ชื่อแต่ละระดับ|Tier names',ic:'ไอคอน|Icon',c:'สี|Color',col:'สี|Color',glow:'สีแสง|Glow color',hp:'พลังชีวิต|Health',mp:'มานา|Mana',hpR:'ฟื้นฟู HP|HP regen',mpR:'ฟื้นฟูมานา|Mana regen',dmg:'ความเสียหาย|Damage',dmg2:'ความเสียหายครั้งที่สอง|Follow-up damage',gd:'ความเสียหายของผู้พิทักษ์|Guardian damage',bs:'โจมตีจากเงา|Backstab damage',sh:'พลังโล่|Shield points',baseDamage:'ดาเมจพื้นฐาน|Base damage',perLevel:'ดาเมจต่อเลเวล|Damage per level',armor:'เกราะ|Armor',mr:'ต้านเวท (0–1)|Magic resistance (0–1)',spd:'ความเร็ว|Speed',range:'ระยะ|Range',reach:'ระยะร่าย|Cast range',atkT:'ช่วงโจมตี (วิ)|Attack interval (s)',r:'รัศมี|Radius',radius:'รัศมี|Radius',count:'จำนวน|Count',cd:'คูลดาวน์ (วิ)|Cooldown (s)',duration:'ระยะเวลา (วิ)|Duration (s)',t:'ระยะเวลา (วิ)|Duration (s)',stun:'สตัน (วิ)|Stun (s)',root:'ตรึง (วิ)|Root (s)',heal:'สัดส่วนฟื้นฟู|Healing fraction',shield:'สัดส่วนโล่|Shield fraction',slow:'ชะลอ|Slow',slowAmt:'สัดส่วนลดความเร็ว|Slow fraction',delay:'เวลารอ (วิ)|Delay (s)',w:'น้ำหนัก|Weight',s:'เวลาบีบ (วิ)|Shrink time (s)',p:'ราคาซื้อ|Price',xp:'ค่าประสบการณ์|XP reward',leash:'ระยะไล่|Leash',max:'จำนวนสูงสุด|Stack limit',level:'ซื้อเลเวล|Buy level',levelStep:'ราคาเพิ่มต่อเลเวล|Price per level',reforge:'หลอมใหม่|Reforge',reforgeStep:'ราคาเพิ่มต่อระดับ|Price per tier',fog:'สีหมอก|Fog color',fogD:'ความหนาหมอก|Fog density',hemi:'สีแสงท้องฟ้า|Sky color',sun:'สีแสงอาทิตย์|Sun color',sunK:'ความเข้มแสงอาทิตย์|Sun intensity',hemiK:'ความเข้มแสงท้องฟ้า|Sky intensity',bloom:'แสงฟุ้ง|Bloom',sat:'ความอิ่มสี|Saturation',con:'คอนทราสต์|Contrast',vig:'ขอบมืด|Vignette',mist:'หมอกภาคพื้น|Ground mist',ap:'หมอกระยะไกล|Aerial haze',lift:'สีเงา RGB|Shadow RGB',gain:'สีสว่าง RGB|Highlight RGB',tip:'คำอธิบายพื้นที่|Region tip',haste:'สัดส่วนความเร็วโจมตี|Attack speed fraction',damageBonus:'สัดส่วนดาเมจเพิ่ม|Bonus damage fraction',
+    supplyAt:'เวลาที่กล่องลง (วินาทีของแมตช์ · 0 = ไม่ทิ้ง)|Drop times (match seconds · 0 = none)',supplyWarn:'บอกล่วงหน้า (วิ)|Warning (s)',
+    supplyFall:'ช่วงที่เห็นกล่องร่วง (วิ)|Visible fall (s)',supplyAlive:'ทิ้งเมื่อเหลือฮีโร่อย่างน้อย|Drop only with at least this many heroes left',
+    supplySsr:'โอกาสได้ SSR (0–1, ไม่ได้ = ตำนาน)|SSR chance (0–1, else legendary)',supplyGold:'เหรียญทองในกล่อง|Gold coins inside',supplyTome:'โอกาสได้คัมภีร์ (0–1)|Tome chance (0–1)',
+    bountyKills:'คิลที่ต้องมีจึงติดค่าหัว|Kills to carry a bounty',bountyGold:'ทองพื้นฐาน|Base gold',bountyGoldKill:'ทองเพิ่มต่อคิลของเป้าหมาย|Gold per kill of the target',
+    bountyXp:'EXP ต่อคิลของเป้าหมาย|EXP per kill of the target',dropPickSolo:'เวลาเลือกจุดลง เล่นคนเดียว (วิ)|Landing pick time, Solo (s)',
+    dropPick:'เวลาเลือกจุดลง ออนไลน์ (วิ)|Landing pick time, online (s)',dropFall:'เวลาร่วงลงพื้น (วิ)|Fall time (s)',
+    scorePlace:'คะแนนที่ 1 (ลดลงทีละขั้นจนอันดับสุดท้ายได้ 0)|Points for 1st (down to 0 for last)',scoreWin:'โบนัสผู้ชนะ|Win bonus',scoreKill:'คะแนนต่อคิล|Points per kill',
+    tierWeights:'น้ำหนักแต่ละระดับ (มาก = ออกบ่อย)|Weight per tier (more = more often)',oddsChest:'โอกาสกล่องในบ้านมีของ (0–1)|Chance a house chest has loot (0–1)',
+    oddsVaultWeapon:'กล่องสมบัติหลังบอส · อาวุธเป็น SSR (0–1)|Boss treasure chest · weapon is SSR (0–1)',
+    oddsVaultArmor:'กล่องสมบัติหลังบอส · เกราะเป็น SSR (0–1)|Boss treasure chest · armour is SSR (0–1)',
+    oddsWarden:'ผู้คุมคุกใต้ดิน · อาวุธเป็น SSR (0–1)|Dungeon warden · weapon is SSR (0–1)',oddsZombie:'ซอมบี้ดรอปอาวุธ SSR (0–0.09)|Zombie drops an SSR weapon (0–0.09)',
+    botThink:'เวลาคิดของบอท (× · มาก = ตอบสนองช้า)|Bot thinking time (× · more = slower)',botSkill:'ความถี่ใช้สกิลตอนสู้ (×)|Skill use in a fight (×)',
+    botGrace:'เริ่มล่าผู้เล่นหลังเริ่มแมตช์ (วิ)|Hunts heroes after (s)',botEngage:'โอกาสเข้าตีฮีโร่ที่อยู่ใกล้ (0–1)|Chance to attack a nearby hero (0–1)',
+    botFar:'โอกาสเข้าตีฮีโร่ที่อยู่ไกล (0–1)|Chance to attack a distant hero (0–1)',botNear:'ระยะที่ถือว่าใกล้|Counts as near within',
+    botHunt:'ไล่ล่านานสุด (วิ)|Longest hunt (s)',botChest:'ไม่มีอาวุธ เดินไปหากล่องไกลสุด|Unarmed: walks to chests within',
+    botShopGold:'ทองขั้นต่ำก่อนไปซื้อของ|Gold before shopping',botShopEvery:'ไปร้านค้าทุก (วิ)|Shops every (s)'};
   function option(node,value,label){node.add(new Option(label,value))}
   for(const [key,title] of Object.entries(groups))option(category,key,pair(title));
   for(const [key,title] of Object.entries(mapGroups))option(group,key,pair(title));
   function entryName(e){
+    if(e.label.includes('|'))return pair(e.label);
     if(e.id==='rules.match')return pair(groups.rules);
     if(e.id==='heroes.base')return tr('ค่าพื้นฐานฮีโร่','Base hero');
     if(e.id==='heroes.growth')return tr('ค่าที่เพิ่มต่อเลเวล','Per level');
@@ -57,7 +74,7 @@ function installEditorLibrary(api){
         current=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent=fieldName(entry,f);current.append(legend);fragment.append(current);previous=key;
       }
       const label=document.createElement('label'),input=document.createElement('input'),mult=scale(entry,f);
-      if(f.rank)label.textContent=['gain','lift'].includes(f.caption)?'RGB'[f.rank-1]:String(f.rank);
+      if(f.rank)label.textContent=['gain','lift'].includes(f.caption)?'RGB'[f.rank-1]:f.caption==='tierWeights'?ArenaLanguage.text(TIERS[f.rank-1]?.n||String(f.rank)):String(f.rank);
       input.setAttribute('aria-label',fieldName(entry,f)+(f.rank?' '+f.rank:''));input.dataset.setting=f.path;input.type=f.kind;input.required=true;
       const v=tuning[f.path]??f.initial;
       if(f.kind==='number'){const [min,max,step]=f.limits;input.min=min*mult;input.max=max*mult;input.step=step?step*mult:'any';input.value=Number((v*mult).toFixed(8))}
@@ -232,7 +249,10 @@ function installEditorLibrary(api){
   function describe(path){
     if(!described){described=new Map();for(const e of ArenaCatalog.entries)for(const f of e.fields)described.set(f.path,{e,f})}
     const d=described.get(path);if(!d)return null;
-    const {e,f}=d;return {name:entryName(e)+' · '+fieldName(e,f)+(f.rank?' '+f.rank:''),mult:f.kind==='number'?scale(e,f):1};
+    const {e,f}=d;
+    // a loot weight reads by its tier ("… · ตำนาน"), not by its position
+    if(f.caption==='tierWeights')return {name:entryName(e)+' · '+ArenaLanguage.text(TIERS[f.rank-1]?.n||String(f.rank)),mult:1};
+    return {name:entryName(e)+' · '+fieldName(e,f)+(f.rank?' '+f.rank:''),mult:f.kind==='number'?scale(e,f):1};
   }
   return {open,picked,describe,get picking(){return !!pickPath},confirmFileExit:files.confirmExit};
 }

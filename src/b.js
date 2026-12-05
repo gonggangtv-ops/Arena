@@ -183,12 +183,12 @@ function removeItem(it){items=items.filter(i=>i!==it);bcast({t:'ir',id:it.id})}
 // (big ones and elites more often, harder lands better tiers); summons, pets and Eclipse units keep their own loot
 function mobGear(t){if(t.ecl||t.summon||t.pet||t.boss)return;const big=t.kind==='ogre'||t.kind==='golem'||t.big,k=(big?1.7:1)*(t.elite?1.6:1),r=Math.random(),R=()=>({x:t.x+rand(-28,28),y:t.y+rand(-28,28)});
   const hard=(t.rg|0)>=3||t.elite;
-  if(r<.075*k)dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier(hard?[8,34,40,16,2]:[30,40,24,6])},R()));
-  else if(r<.14*k)dropItem(Object.assign({k:'r',tier:pickTier(hard?[0,24,42,28,6]:[30,36,24,10,0])},R()))}
+  if(r<.075*k)dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier(hard?LOOT.elite:LOOT.monster)},R()));
+  else if(r<.14*k)dropItem(Object.assign({k:'r',tier:pickTier(hard?LOOT.eliteArmor:LOOT.monsterArmor)},R()))}
 function richLoot(t,src){const x=t.x,y=t.y,g=t.rich===2?1.35:1,r=Math.random(),R=()=>({x:x+rand(-24,24),y:y+rand(-24,24)});
-  if(t.lord){dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:Math.random()<.18?4:3},R()));dropItem(Object.assign({k:'c',n:3,gold:true},R()));emit({t:'f',s:`👑 ${src&&src.hero?src.name:'ใครบางคน'} ปราบผู้คุมคุกใต้ดิน!`})}
-  if(r<.2*g)dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier([0,45,40,14,t.rich===2?1:0])},R()));   // 2026-11-23: .13 -> .2
-  else if(r<.36*g)dropItem(Object.assign({k:'r',tier:pickTier([0,30,45,22,3])},R()));                                                    // .24 -> .36
+  if(t.lord){dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:Math.random()<LOOT_ODDS.wardenSsr?4:3},R()));dropItem(Object.assign({k:'c',n:3,gold:true},R()));emit({t:'f',s:`👑 ${src&&src.hero?src.name:'ใครบางคน'} ปราบผู้คุมคุกใต้ดิน!`})}
+  if(r<.2*g)dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier(t.rich===2?LOOT.campDeep:LOOT.camp)},R()));   // 2026-11-23: .13 -> .2
+  else if(r<.36*g)dropItem(Object.assign({k:'r',tier:pickTier(LOOT.campArmor)},R()));                                                    // .24 -> .36
   else if(r<.6)dropItem(Object.assign({k:'c',n:1+(Math.random()<.3?1:0)},R()));
   else if(r<.8)dropItem(Object.assign({k:'p',b:Math.random()<.6?0:1},R()))}
 // stairways between the valley and the dungeon (people only; bots stay up top)
@@ -505,27 +505,26 @@ function equipArmor(u,it){it.dead=true;removeItem(it);
   if(isHuman(u))fxTextFor(u.x,u.y-84,`${ARMORS[it.tier].ic} ${ARMORS[it.tier].n}`,ARMORS[it.tier].c,2,[u.id])}
 function pickSwap(u,id){if(!u||u.dead||u.fuseT>0)return;const it=items.find(i=>i.id===id&&!i.dead);if(!it||dist(u,it)>u.r+60)return;if(it.k==='w')equipWeapon(u,it);else if(it.k==='r')equipArmor(u,it)}
 function swapCandidate(u){if(!u||u.dead||!u.wk)return null;let best=null,bd=1e9;for(const it of items){if(it.dead||it.k!=='w'||(it.wk===u.wk||it.wk===u.wk2)&&!(CURSED&&it.wk===u.wk&&it.tier>=u.wt&&itWV(it)!==(u.wv|0)))continue;const d=dist(u,it);if(d>u.r+52||d>=bd)continue;best=it;bd=d}return best}
-// ---- house chests: press to open, BOX_RATE chance of loot ----
-const BOX_RATE=.68;   // 2026-11-23: was .2 — chests are a main source of gear now
+// ---- house chests: press to open, LOOT_ODDS.chest chance of loot (a.js; 2026-11-23: .2 -> .68 — chests are a main source of gear now) ----
 function boxNear(u){if(!u||u.dead)return null;let best=null,bd=1e9;for(const b of boxes){if(b.open||Math.abs(b.x-u.x)>110||Math.abs(b.y-u.y)>110)continue;const d=dist(u,b);if(d>u.r+62||d>=bd)continue;
     const h=WD.houses[b.house];if(h&&!inRect(u,h,0))continue;best=b;bd=d}return best}
 function openBox(u,id){const b=boxes[id];if(!b||b.open||!u||u.dead||dist(u,b)>u.r+70)return;const h=WD.houses[b.house];if(h&&!inRect(u,h,4))return;
-  b.open=true;const ok=b.vault||Math.random()<BOX_RATE;const fx=b.x+Math.cos(b.a)*34,fy=b.y+Math.sin(b.a)*34;
+  b.open=true;const ok=b.vault||Math.random()<LOOT_ODDS.chest;const fx=b.x+Math.cos(b.a)*34,fy=b.y+Math.sin(b.a)*34;
   fxE('box',{id,x:b.x|0,y:b.y|0,ok:ok?1:0});sndAt(ok?'chest':'pick',b.x,b.y);const H=isHuman(u)?[u.id]:null;
   // the gilded treasure chests (a.js, owner 2026-11-23): never empty — what used to lie on the floor behind a boss. vault:1 the dungeon
   // warden's vault, vault:2 behind the Snow Queen, vault:3 the old city's temple
   if(b.vault){const r=Math.random(),sx=-Math.sin(b.a)*30,sy=Math.cos(b.a)*30;
-    if(r<.45)dropItem({k:'w',x:fx,y:fy,wk:WK[Math.floor(Math.random()*WK.length)],tier:Math.random()<.25?4:3});
-    else if(r<.78)dropItem({k:'r',x:fx,y:fy,tier:Math.random()<.3?4:3});
+    if(r<.45)dropItem({k:'w',x:fx,y:fy,wk:WK[Math.floor(Math.random()*WK.length)],tier:Math.random()<LOOT_ODDS.vaultWeaponSsr?4:3});
+    else if(r<.78)dropItem({k:'r',x:fx,y:fy,tier:Math.random()<LOOT_ODDS.vaultArmorSsr?4:3});
     else if(r<.9)dropItem({k:'i',x:fx,y:fy,it:'tome'});
     else dropItem({k:'c',x:fx,y:fy,n:4,gold:true});
     if(Math.random()<.4)dropItem(Math.random()<.5?{k:'c',x:fx+sx,y:fy+sy,n:2,gold:true}:{k:'p',x:fx+sx,y:fy+sy,b:Math.random()<.5?2:0});
     if(H)fxTextFor(b.x,b.y-46,['','💎 สมบัติผู้คุม!','💎 สมบัติราชินีหิมะ!','💎 สมบัติวิหาร!'][b.vault]||'💎 สมบัติ!','#ffd35a',1.7,H,1);return}
   if(ok){const r=Math.random(),sx=-Math.sin(b.a)*30,sy=Math.cos(b.a)*30;
-    if(r<.48)dropItem({k:'w',x:fx,y:fy,wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier([6,36,38,18,2])});
-    else if(r<.84)dropItem({k:'r',x:fx,y:fy,tier:pickTier([0,22,40,30,8])});
+    if(r<.48)dropItem({k:'w',x:fx,y:fy,wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier(LOOT.chest)});
+    else if(r<.84)dropItem({k:'r',x:fx,y:fy,tier:pickTier(LOOT.chestArmor)});
     else dropItem({k:'c',x:fx,y:fy,n:2,gold:true});
-    if(Math.random()<.35){const q=Math.random();if(q<.5)dropItem({k:'p',x:fx+sx,y:fy+sy,b:Math.random()<.6?0:1});else if(q<.8)dropItem({k:'c',x:fx+sx,y:fy+sy,n:1});else dropItem({k:'r',x:fx+sx,y:fy+sy,tier:pickTier([20,40,30,10,0])})}
+    if(Math.random()<.35){const q=Math.random();if(q<.5)dropItem({k:'p',x:fx+sx,y:fy+sy,b:Math.random()<.6?0:1});else if(q<.8)dropItem({k:'c',x:fx+sx,y:fy+sy,n:1});else dropItem({k:'r',x:fx+sx,y:fy+sy,tier:pickTier(LOOT.chestBonus)})}
     if(H)fxTextFor(b.x,b.y-46,'✨ เจอของ!','#ffe27a',1.5,H,1)}
   else if(H)fxTextFor(b.x,b.y-46,'📦 ว่างเปล่า…','#c8c0b0',1.3,H)}
 function tryPickup(u){
@@ -768,7 +767,7 @@ function botThink(u,dt){
       if(d>want+30)add(navDir(u,t.x,t.y),1);else if(!u.melee&&d<want-60){const aw=dirTo(u,t);add({x:-aw.x,y:-aw.y},.8)}
       if(!u.melee){const dx=t.x-u.x,dy=t.y-u.y,l=Math.hypot(dx,dy)||1;mx+=-dy/l*.5*ai.strafe;my+=dx/l*.5*ai.strafe}
       if(d<u.range+t.r+(u.melee?10:0))basic(u,t);
-      if(Math.random()<dt*2.4)aiSkills(u,t,d,hpR);
+      if(Math.random()<dt*2.4*(typeof BOTX!=='undefined'?BOTX.skill:1))aiSkills(u,t,d,hpR);   // BOTX.skill: World Editor → บอท
     }
   }else if(ai.goal)add(navDir(u,ai.goal.x,ai.goal.y),1);
   else add(navDir(u,ai.wx,ai.wy),.8);
@@ -845,11 +844,11 @@ function dawn(){for(const u of units)if(u.zombie&&!u.dead){u.dead=true;u.deadAt=
 // what a slain zombie drops: potions mostly, sometimes gear, SSR at 1%
 function zombieLoot(t,src){const x=t.x,y=t.y,r=Math.random(),H=isHuman(src)?[src.id]:[];
   const wpn=tier=>dropItem({k:'w',x:x+rand(-20,20),y:y+rand(-20,20),wk:WK[Math.floor(Math.random()*WK.length)],tier});
-  if(r<.01){wpn(4);emit({t:'a',s:'🌈 SSR!! อาวุธระดับเทพหล่นจากซอมบี้',d:3,v:H});emit({t:'f',s:`🌈 ${src.name} ได้อาวุธ SSR จากซอมบี้!`});fxE('ssr',{x:x|0,y:y|0})}
-  else if(r<.09){if(Math.random()<.6)wpn(pickTier([0,0,70,30]));else dropItem({k:'r',x,y,tier:pickTier([0,0,55,40,5])})}   // 2026-11-23: .06 -> .09
+  if(r<LOOT_ODDS.zombieSsr){wpn(4);emit({t:'a',s:'🌈 SSR!! อาวุธระดับเทพหล่นจากซอมบี้',d:3,v:H});emit({t:'f',s:`🌈 ${src.name} ได้อาวุธ SSR จากซอมบี้!`});fxE('ssr',{x:x|0,y:y|0})}
+  else if(r<.09){if(Math.random()<.6)wpn(pickTier(LOOT.zombie));else dropItem({k:'r',x,y,tier:pickTier(LOOT.zombieArmor)})}   // 2026-11-23: .06 -> .09
   else if(r<.31)dropItem({k:'p',x,y,b:0});else if(r<.45)dropItem({k:'p',x,y,b:1});else if(r<.50)dropItem({k:'p',x,y,b:2});else if(r<.55)dropItem({k:'p',x,y,b:3});
   else if(r<.62){const pool=ITEMS.filter(i=>i.id!=='potion'&&i.id!=='mana');dropItem({k:'i',x,y,it:pickW(pool).id})}
-  if(t.lord){wpn(pickTier([0,0,55,45]));dropItem({k:'p',x:x+30,y,b:2});dropItem({k:'p',x:x-30,y,b:0});emit({t:'f',s:`👑 ${src.name} ปราบราชาซอมบี้!`})}}
+  if(t.lord){wpn(pickTier(LOOT.zombieKing));dropItem({k:'p',x:x+30,y,b:2});dropItem({k:'p',x:x-30,y,b:0});emit({t:'f',s:`👑 ${src.name} ปราบราชาซอมบี้!`})}}
 // a zombie's bite rots: 1% of max HP a second (+ a little more each night) for 4 s, refreshed by every bite, healing halved meanwhile
 function rotBite(z,t){if(!t.hero)return;t.rotT=4;t.rotDps=t.maxHp*.01+4+2*nightN;t.rotSrc=z}
 // the Zombie King calls three more of the dead out of the ground around it

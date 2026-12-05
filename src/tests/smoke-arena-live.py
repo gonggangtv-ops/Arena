@@ -101,7 +101,7 @@ def main():
             ed.wait_for_function("typeof state!=='undefined'&&state==='editor'", polling=200, timeout=180000)
             assert ed.evaluate("ArenaProject.read().tuning['heroes.base.hp']") == 1234, 'the draft starts from what players have'
             # a draft with one more change, through the editor's own JSON import
-            draft = dict(V1, tuning=dict(V1['tuning'], **{'heroes.base.mp': 333}))
+            draft = dict(V1, tuning=dict(V1['tuning'], **{'heroes.base.mp': 333, 'loot.chest.w.4': 40}))
             f = state / 'draft.json'
             f.write_text(json.dumps(draft, ensure_ascii=False))
             ed.set_input_files('#edFile', str(f))
@@ -110,7 +110,7 @@ def main():
             ed.wait_for_function("$('edManager').open&&!document.querySelector('[data-mpage=publish]').hidden&&$('edDiff').children.length>0", polling=200, timeout=20000)
             assert ed.evaluate("$('edManagerWho').textContent.length>0"), 'signed in without asking'
             diff = ed.evaluate("[...$('edDiff').children].map(li=>li.textContent)")
-            assert len(diff) == 1 and '333' in diff[0], diff
+            assert len(diff) == 2 and '333' in diff[0] and diff[1] == 'กล่องสมบัติ · อาวุธ · SSR2 → 40', diff
             report['diff'] = diff
             if SHOTS:
                 tab.screenshot(path=str(Path(SHOTS) / 'manager-publish.png'))

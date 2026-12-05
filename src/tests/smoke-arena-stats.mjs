@@ -1,6 +1,6 @@
 // The leaderboard store (ArenaStats in src/server/arena-server.js) outside the Worker, on Node's own SQLite:
 //  · an account is made on first use and its token must match after that (only the hash is kept)
-//  · record() gives placement points (1st 100 … last 0) + 50 for a win + 10 a kill, and the weekly rank
+//  · record() gives placement points (1st 100 … last 0) + 50 for a win + 10 a kill (or the match's own, kept in range), and the weekly rank
 //  · board() lists the week and all time, marks the caller, and shows their own numbers and recent matches only with the right token
 // Run: node src/tests/smoke-arena-stats.mjs
 import { register } from 'node:module';
@@ -57,6 +57,13 @@ assert.ok(!forged.me && !forged.recent, 'no private numbers with a wrong token')
 for (let i = 0; i < 40; i++) S.record({ total: 10, time: 60, players: [{ acct: bo[0], place: 5, kills: 0, lvl: 2 }] });
 assert.equal(sql.exec('SELECT COUNT(*) AS n FROM history WHERE id = ?', bo[0]).one().n, 30);
 assert.equal(sql.exec('SELECT matches FROM players WHERE id = ?', bo[0]).one().matches, 41);
+// the match's game data may set other points (World Editor: RANK_POINTS), kept in range: here 200 for 1st, no win bonus,
+// 25 a kill; numbers past the limits are cut to them, and points that are not numbers keep the usual ones
+r = S.record({ total: 11, time: 60, score: { place: 200, win: 0, kill: 25 }, players: [{ acct: ann[0], place: 1, kills: 2, lvl: 5 }, { acct: bo[0], place: 6, kills: 1, lvl: 5 }] });
+assert.equal(r[ann[0]].pts, 200 + 0 + 50);
+assert.equal(r[bo[0]].pts, 100 + 25);
+r = S.record({ total: 2, time: 60, score: { place: 5000, win: -9, kill: 'x' }, players: [{ acct: ann[0], place: 1, kills: 1, lvl: 5 }] });
+assert.equal(r[ann[0]].pts, 1000 + 0 + 10);
 // weapon numbers: two matches, a human and bots, kills per weapon, names
 const M = (heroes, kills) => ({ heroes, kills, names: { sword: ['ดาบและโล่', '🗡️'], bow: ['ธนูยาว', '🏹'], none: ['มือเปล่า', '✊'] } });
 S.weapons(M([{ w: 'sword', h: 1, p: 1, k: 4, l: 12 }, { w: 'bow', h: 0, p: 2, k: 2, l: 9 }, { w: 'bow', h: 0, p: 9, k: 0, l: 5 }, { w: 'none', h: 0, p: 32, k: 0, l: 1 }],
