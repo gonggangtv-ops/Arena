@@ -5,6 +5,9 @@
   · a quick match the server runs is built from it: the start names it and the player's hero has its health
   · the World Editor (unlocked with the same passphrase as the admin password) is signed in to the server without asking,
     shows what publishing its draft would change, publishes a new version, and switches players back to an older one
+  · the back office as tabs in the same game manager (admin-dash.js): overview numbers and charts, the live room with the
+    game data version it plays, an announcement, online settings (saving them keeps the published version), the stats; the
+    tabs stop asking the server once the manager closes; signing out and back in; every text has its English version
   · switching to the game's own data: the next page load uses the build again and forgets its copy
 Run: WRANGLER=/path/to/wrangler python3 src/tests/smoke-arena-live.py
 """
@@ -128,6 +131,62 @@ def main():
             ed.locator('.ed-version').nth(1).locator('button', has_text='ใช้เวอร์ชันนี้').click()
             ed.wait_for_function("$('edManagerStatus').dataset.tone==='ok'&&ArenaProject.liveVersion()===1", polling=200, timeout=20000)
             assert api(srv.base, '/mp/admin/project')['current'] == 1
+
+            # --- the back office tabs in the same manager ---
+            def shot(name):
+                if SHOTS:
+                    tab.screenshot(path=str(Path(SHOTS) / name))
+            ed.click('[data-mtab=overview]')
+            ed.wait_for_function("$('edManager').classList.contains('ed-wide')&&!document.querySelector('[data-mpage=dash]').hidden"
+                                 "&&document.querySelectorAll('#adm-cOnline svg .hit').length===48&&$('adm-kData').textContent.includes('1')", polling=200, timeout=20000)
+            assert ed.evaluate("$('adm-mReq').textContent.includes('/ 100,000')&&$('adm-rooms').closest('[data-ad]').hidden")
+            assert ed.evaluate("$('edManagerStatus').textContent.includes('อัปเดต')")
+            shot('manager-overview.png')
+            # a player waiting in a quick-match lobby: the room shows with the game data it plays, and hears the announcement
+            player = open_page()
+            player.evaluate("$('qmBtn').click()")
+            player.wait_for_function("net.mode==='client'&&net.srvRoom&&!net.jw&&net.lobby.length===1", polling=100, timeout=60000)
+            code = player.evaluate('net.code')
+            ed.click('[data-mtab=rooms]')
+            ed.wait_for_function(f"[...document.querySelectorAll('#adm-rooms tr')].some(t=>t.textContent.includes('{code}')&&t.textContent.includes('Alpha')&&t.textContent.includes('เวอร์ชัน 1'))", polling=200, timeout=30000)
+            assert ed.evaluate("$('adm-hourly').hidden&&!$('adm-annText').closest('[data-ad]').hidden")
+            ed.fill('#adm-annText', 'ทดสอบจากตัวจัดการเกม')
+            ed.click('#adm-annBtn')
+            ed.wait_for_function("$('adm-annMsg').textContent.includes('1 คน')", polling=200, timeout=20000)
+            player.wait_for_function("(announce&&announce.txt.includes('ทดสอบจากตัวจัดการเกม'))||$('lobbyMsg').textContent.includes('ทดสอบจากตัวจัดการเกม')", polling=100, timeout=20000)
+            shot('manager-rooms.png')
+            player.close()
+            ed.click('[data-mtab=online]')
+            ed.wait_for_function("$('adm-wait').value==='30'&&!$('adm-saveBtn').closest('[data-ad]').hidden", polling=200, timeout=20000)
+            ed.fill('#adm-wait', '20')
+            ed.click('#adm-saveBtn')
+            ed.wait_for_function("$('adm-saveMsg').textContent.includes('บันทึกแล้ว')", polling=200, timeout=20000)
+            cfg = api(srv.base, '/mp/admin/state')['cfg']
+            assert cfg['wait'] == 20 and cfg['pv'] == 1, cfg
+            shot('manager-online.png')
+            ed.click('[data-mtab=stats]')
+            ed.wait_for_function("$('adm-rankInfo').textContent.includes('สัปดาห์')&&$('adm-wInfo').textContent.includes('แมตช์')", polling=200, timeout=20000)
+            shot('manager-stats.png')
+            # closing the manager stops the asking; opening it again starts it
+            ed.click('#edManagerClose')
+            assert ed.evaluate("!ArenaEditor.manager.dash.running")
+            ed.click('#edManagerBtn')
+            ed.wait_for_function("ArenaEditor.manager.dash.running&&ArenaEditor.manager.tab==='stats'", polling=200, timeout=20000)
+            # signing out, then in again with the admin password
+            ed.click('#edManagerOut')
+            ed.wait_for_function("!document.querySelector('[data-mpage=login]').hidden&&!sessionStorage.getItem('arAdmin')&&!ArenaEditor.manager.dash.running", polling=200, timeout=20000)
+            ed.fill('#edManagerPw', PW)
+            ed.click('#edManagerLogin button[type=submit]')
+            ed.wait_for_function("document.querySelector('[data-mpage=login]').hidden&&ArenaEditor.manager.dash.running", polling=200, timeout=20000)
+            ed.click('#edManagerClose')
+            # every text of the back office views has its English version
+            thai = ed.evaluate("""()=>{const d=document.createElement('div');d.id='enCheck';document.body.append(d);
+              installAdminDash({root:d,prefix:'en-',t:(th,en)=>en,call:async()=>({})});
+              const out=[...d.querySelectorAll('*')].flatMap(e=>[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.data)
+                .concat(['placeholder','aria-label','title'].map(a=>e.getAttribute(a)||''))).filter(x=>/[\u0e00-\u0e7f]/.test(x));
+              d.remove();return out}""")
+            assert not thai, thai
+            report['managerTabs'] = ['overview', 'rooms', 'online', 'stats']
             tab.close()
 
             # --- back to the game's own data: the next visit uses the build and drops its copy ---

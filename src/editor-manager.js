@@ -1,7 +1,8 @@
-// The game manager inside the World Editor (owner 2026-12-05: "ตัวจัดการเกม"): publish the editor's data so every new match uses
-// it, see what changes against the version players have now, and switch back to any earlier version. Server calls carry the
-// admin password (the ADMIN_PASSWORD secret, as in admin.html); when the editor's own passphrase is the same, opening the
-// editor signs in here too (editor-gate.html hands it over once).
+// The game manager inside the World Editor (owner 2026-12-05: "ตัวจัดการเกม", "รวมเป็นหน้าเดียว"): publish the editor's data so
+// every new match uses it, see what changes against the version players have now, switch back to any earlier version, and the
+// back office as tabs (admin-dash.js, the same views as admin.html: overview, live rooms, online settings, stats). Server calls
+// carry the admin password (the ADMIN_PASSWORD secret, as in admin.html); when the editor's own passphrase is the same,
+// opening the editor signs in here too (editor-gate.html hands it over once).
 function installEditorManager(api){
   const dialog=$('edManager'),status=$('edManagerStatus');
   const en=()=>ArenaLanguage.language==='en',tr=(th,eng)=>en()?eng:th;
@@ -13,10 +14,16 @@ function installEditorManager(api){
     const r=await fetch(base()+'/mp/admin/'+path,{method:body?'POST':'GET',cache:'no-store',
       headers:Object.assign({Authorization:'Bearer '+key},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});
     let j={};try{j=await r.json()}catch{}
-    if(r.status===401){key='';try{sessionStorage.removeItem('arAdmin')}catch{};show();throw Error(tr('ต้องเข้าสู่ระบบใหม่','Sign in again'))}
-    if(!r.ok)throw Error(j.err||('HTTP '+r.status));
+    if(r.status===401){key='';try{sessionStorage.removeItem('arAdmin')}catch{};show();const e=Error(tr('ต้องเข้าสู่ระบบใหม่','Sign in again'));e.status=401;throw e}
+    if(!r.ok){const e=Error(j.err||('HTTP '+r.status));e.status=r.status;throw e}
     return j;
   }
+  // the back office tabs: they ask the server every 5 s only while one of them is on screen
+  const DASH=new Set(['overview','rooms','online','stats']);
+  const dash=installAdminDash({root:$('admDash'),prefix:'adm-',t:tr,call,
+    rank:async()=>{const r=await fetch(base()+'/mp/rank',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()},
+    stamp:(text,tone)=>{if(dialog.open&&DASH.has(tab))say(text,tone)},
+    failed:e=>!key||e.status===429});
   async function login(pw,quiet){
     const r=await fetch(base()+'/mp/admin/login',{method:'POST',cache:'no-store',headers:{Authorization:'Bearer '+pw,'Content-Type':'application/json'},body:'{}'});
     if(!r.ok){if(!quiet){let j={};try{j=await r.json()}catch{}throw Error(j.err||tr('รหัสผ่านไม่ถูกต้อง','Wrong password'))}return false}
@@ -55,12 +62,16 @@ function installEditorManager(api){
   }
 
   async function show(){
-    const signed=!!key;
+    const signed=!!key,board=DASH.has(tab),page=board?'dash':tab;
+    dialog.classList.toggle('ed-wide',signed&&board);
     dialog.querySelector('[data-mpage=login]').hidden=signed;
-    for(const s of dialog.querySelectorAll('[data-mpage]:not([data-mpage=login])'))s.hidden=!signed||s.dataset.mpage!==tab;
+    for(const s of dialog.querySelectorAll('[data-mpage]:not([data-mpage=login])'))s.hidden=!signed||s.dataset.mpage!==page;
     for(const b of dialog.querySelectorAll('[data-mtab]'))b.setAttribute('aria-pressed',String(b.dataset.mtab===tab));
     $('edManagerWho').textContent=signed?tr('เชื่อมต่อเซิร์ฟเวอร์แล้ว','Signed in'):'';
-    if(!signed){$('edManagerPw').focus();return}
+    $('edManagerOut').hidden=!signed;
+    if(!signed){dash.stop();$('edManagerPw').focus();return}
+    if(board){dash.show(tab);if(dialog.open)dash.start();return}
+    dash.stop();
     if(tab==='publish')await drawPublish();
   }
   async function drawPublish(){
@@ -126,8 +137,10 @@ function installEditorManager(api){
   for(const b of dialog.querySelectorAll('[data-mtab]'))b.onclick=()=>{tab=b.dataset.mtab;say('');show()};
   $('edPublishGo').onclick=publish;
   $('edManagerClose').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>dash.stop());
+  $('edManagerOut').onclick=()=>{key='';try{sessionStorage.removeItem('arAdmin')}catch{};dash.stop();say('');show()};
   return {
     open(page){tab=page||tab;say('');if(!dialog.open)dialog.showModal();show()},
-    get signedIn(){return !!key},call
+    get signedIn(){return !!key},get tab(){return tab},call,dash
   };
 }

@@ -90,14 +90,14 @@ body.ed-open #c,body.ed-open #vig{visibility:hidden}
 @media(min-width:601px){#edLibrary .ed-catalog{overflow:hidden}.ed-catalog aside,#edDataBody{overflow:auto;min-height:0;scrollbar-gutter:stable}.ed-catalog aside{align-self:start}.ed-catalog #edDataBody{padding-right:4px}}
 /* the game manager (editor-manager.js) */
 #edManager{color-scheme:dark;background:#141d23;color:#f0ece1;border:1px solid #766c54;border-radius:8px;padding:0;width:min(760px,96vw);max-height:94dvh;font:14px/1.45 system-ui,sans-serif}
-#edManager[open]{display:flex;flex-direction:column}#edManager::backdrop{background:#070d12ba}#edManager [hidden]{display:none!important}
+#edManager[open]{display:flex;flex-direction:column}#edManager.ed-wide{width:min(1180px,96vw)}#edManager::backdrop{background:#070d12ba}#edManager [hidden]{display:none!important}
 #edManager header,#edManager footer,#edManager nav{display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid #39454b;flex-wrap:wrap}
 #edManager footer{border-top:1px solid #39454b;border-bottom:0}#edManager h2{font:25px Georgia,serif;flex:1;margin:0;color:#efdcb9}
 #edManager h3{font-size:16px;margin:18px 0 8px;color:#efdcb9}#edManager h3:first-child{margin-top:0}
 #edManager section{padding:16px 18px;overflow:auto;min-height:0}
 #edManager button,#edManager input,#edManager select{font:inherit;color:inherit;background:#10191e;border:1px solid #526067;border-radius:4px;padding:6px 9px;min-width:0}
 #edManager button{cursor:pointer;background:#253139}#edManager button:disabled{opacity:.45;cursor:default}#edManager button[aria-pressed=true]{border-color:#c4a779;background:#514736}
-#edManager :focus-visible{outline:2px solid #9bdfd6;outline-offset:1px}#edManager label{display:block;color:#ced4d0;margin:10px 0 4px}#edManager input{width:100%;box-sizing:border-box}
+#edManager :focus-visible{outline:2px solid #9bdfd6;outline-offset:1px}#edManager label{display:block;color:#ced4d0;margin:10px 0 4px}#edManager input{width:100%;box-sizing:border-box;text-align:left}
 #edManager .ed-go{margin-top:12px;background:#e9cb99;color:#24221d;border-color:#f6dbac;font-weight:700;width:100%;min-height:40px}
 #edManagerWho{color:#9fd3c7;font-size:12px}#edManagerStatus{flex:1;color:#d1c4a8}#edManagerStatus[data-tone=error]{color:#ffb4a2}#edManagerStatus[data-tone=ok]{color:#a8e0b0}
 #edManager .ed-note{color:#a9b5b2;font-size:13px;margin:6px 0}#edManager .ed-live{margin:0 0 6px;padding:9px 12px;border:1px solid #52604f;border-radius:6px;background:#17251d;color:#cfe8cf}
@@ -108,3 +108,7 @@ body.ed-open #c,body.ed-open #vig{visibility:hidden}
 .ed-version{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #333f44;border-radius:6px}.ed-version>div{flex:1;min-width:0}
 .ed-version b{display:block}.ed-version small{color:#9fadaa}.ed-version.ed-current{border-color:#8fbf8f;background:#16231b}
 .ed-badge{font-size:12px;color:#a8e0b0;border:1px solid #5d8f63;border-radius:10px;padding:2px 8px;white-space:nowrap}
+/* the back office tabs (admin-dash.css, same views as admin.html) in the manager's palette */
+#edManager #admDash{--panel:#18232a;--line:#333f44;--text:#f0ece1;--dim:#a9b5b2;--gold:#e9cb99;--ok:#a8e0b0;--bad:#ffb4a2;--blue:#9bdfd6;--field:#10191e;--field-line:#526067;--btn:#253139;--btn-hover:#2e3d46;--radius:6px;font-size:14px;gap:14px}
+#edManager #admDash>.half{grid-column:1/-1}#edManager #admDash .viz{--track:#26343c;--grid:#333f44}
+#edManagerOut{font-size:13px}
