@@ -10,8 +10,9 @@
 //  · (the 💨 dash button first moved beside the attack button here; later the same day it went left of the HP potion —
 //    arena-buttons.js places it now)
 const NPC_R=190;
-function npcNear(u,r){const N=WD&&WD.npcs;if(!u||!N)return null;let b=null,bd=r||NPC_R;for(const n of N){const d=Math.hypot(n.x-u.x,n.y-u.y);if(d<bd){bd=d;b=n}}return b}
-const npcGate=()=>!!(WD&&WD.npcs&&WD.npcs.length);
+// a merchant the World Editor took off the map (gone) is not there
+function npcNear(u,r){const N=WD&&WD.npcs;if(!u||!N)return null;let b=null,bd=r||NPC_R;for(const n of N){if(n.gone)continue;const d=Math.hypot(n.x-u.x,n.y-u.y);if(d<bd){bd=d;b=n}}return b}
+const npcGate=()=>!!(WD&&WD.npcs&&WD.npcs.some(n=>!n.gone));
 if(typeof shopBuy==='function'){const _sb=shopBuy;
   shopBuy=function(u,k){if(u&&u.hero&&!u.dead&&npcGate()&&!npcNear(u,NPC_R+40)){if(isHuman(u))fxTextFor(u.x,u.y-84,'🛒 ซื้อได้ที่พ่อค้าในหมู่บ้าน','#ffb0a0',1.6,[u.id]);return false}return _sb(u,k)}}
 // ---- HUD: merchant prompt, gated shop ----
@@ -73,7 +74,7 @@ if(typeof R3!=='undefined'&&typeof THREE!=='undefined'){const R=R3,T=THREE;
     this.npcRing=ringM};
   R.stepNpcs=function(dt){const N=WD&&WD.npcs;if(!N||!N.length){if(this.npcO)this.clearNpcs();return}
     if(this.npcO&&(this.npcWD!==WD||this.npcO.length&&this.npcO[0].root.parent!==this.scene))this.clearNpcs();
-    if(!this.npcO){if(!this.qn||this.qn.mobOnly||!window.AR_GLTF||!this.scene)return;this.npcWD=WD;this.buildNpcs(N)}
+    if(!this.npcO){if(!this.qn||this.qn.mobOnly||!window.AR_GLTF||!this.scene)return;this.npcWD=WD;this.buildNpcs(N.filter(n=>!n.gone))}
     const me=ME(),L=listener()||me,t=this.t||0;if(this.npcRing)this.npcRing.opacity=.38+.14*Math.sin(t*2.2);
     for(const o of this.npcO){const n=o.n,far=!L||Math.abs(n.x-L.x)>2600||Math.abs(n.y-L.y)>2000;o.root.visible=o.sign.visible=o.ring.visible=!far;if(far)continue;
       o.mixer.update(dt);let want=o.rot0;if(me&&!me.dead){const d=Math.hypot(me.x-n.x,me.y-n.y);if(d<NPC_R+220)want=Math.atan2(me.x-n.x,me.y-n.y)}

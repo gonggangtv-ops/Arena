@@ -66,7 +66,7 @@ function kitEye(R,ids){const parts=R.celestialAsset('chest-eye');if(!parts)retur
 const CELL=3000,kitMeshes=C=>{const out=[];for(const v of Object.values(C)){if(v&&v.isInstancedMesh)out.push(v);else if(Array.isArray(v))for(const x of v)if(x&&x.isInstancedMesh)out.push(x)}return out};
 R.buildBoxes=function(){const B=WD.boxes||[];this.boxLid=null;this.chest=null;this.chests=[];this.chestAt=new Map();if(!B.length)return;
   const eyeOn=loaded('chest-eye'),gild=new Map(),eye=new Map(),put=(M,i)=>{const b=B[i],k=Math.floor(b.x/CELL)+','+Math.floor(b.y/CELL);(M.get(k)||M.set(k,[]).get(k)).push(i)};
-  B.forEach((b,i)=>put(b.vault||!eyeOn?gild:eye,i));
+  B.forEach((b,i)=>{if(!b.gone)put(b.vault||!eyeOn?gild:eye,i)});   // gone: taken off the map in the World Editor
   for(const ids of eye.values()){const K=kitEye(this,ids);if(K)this.chests.push(K);else for(const i of ids)put(gild,i)}
   for(const ids of gild.values())this.chests.push(kitGild(this,ids));
   for(const C of this.chests)C.ids.forEach((id,j)=>this.chestAt.set(id,[C,j]));

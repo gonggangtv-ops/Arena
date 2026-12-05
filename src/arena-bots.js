@@ -49,7 +49,7 @@ function botxSteer(u,m,dt){const ai=u.ai;
     if(t&&!t.dead&&!ai.flee&&u.melee){const d=dist(u,t)||1,R=u.range+t.r;if(d<R-4){const nx=(t.x-u.x)/d,ny=(t.y-u.y)/d,dot=m.mx*nx+m.my*ny;if(dot>0)m={mx:m.mx-dot*nx,my:m.my-dot*ny};
       if(t.hero){const s=ai.strafe||1;m={mx:m.mx-ny*.32*s,my:m.my+nx*.32*s}}}}
     const G=ai.goal;
-    if(G&&G.npc!==undefined){const n=WD.npcs&&WD.npcs[G.npc];if(!n)ai.goal=null;else if(Math.hypot(n.x-u.x,n.y-u.y)<NPC_R-30){botxShop(u);ai.goal=null}}
+    if(G&&G.npc!==undefined){const n=WD.npcs&&WD.npcs[G.npc];if(!n||n.gone)ai.goal=null;else if(Math.hypot(n.x-u.x,n.y-u.y)<NPC_R-30){botxShop(u);ai.goal=null}}
     else if(G&&G.box!==undefined){const b=boxes[G.box];if(!b||b.open)ai.goal=null;else if(dist(u,b)<u.r+62)openBox(u,b.id)}}
   const l=Math.hypot(m.mx,m.my);if(l>1){m.mx/=l;m.my/=l}return m}
 }

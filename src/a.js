@@ -1185,7 +1185,7 @@ function teamKit(seed,items){let s=((seed|0)^0x2c1b3c6d)>>>0;const R=()=>{s=(s+0
 // ---- static collision grid (rocks, trees, solids, walls) ----
 function buildCollide(w){const C=200,n=Math.ceil(WORLD/C);const cells=Array.from({length:n*n},()=>[]);
   const add=(o,x0,y0,x1,y1)=>{for(let cy=Math.max(0,Math.floor(y0/C));cy<=Math.min(n-1,Math.floor(y1/C));cy++)for(let cx=Math.max(0,Math.floor(x0/C));cx<=Math.min(n-1,Math.floor(x1/C));cx++)cells[cy*n+cx].push(o)};
-  for(const r of w.rocks)add({c:1,x:r.x,y:r.y,r:r.r},r.x-r.r,r.y-r.r,r.x+r.r,r.y+r.r);
+  for(const r of w.rocks)if(!r.gone)add({c:1,x:r.x,y:r.y,r:r.r},r.x-r.r,r.y-r.r,r.x+r.r,r.y+r.r);
   for(const r of w.solids)add({c:1,x:r.x,y:r.y,r:r.r},r.x-r.r,r.y-r.r,r.x+r.r,r.y+r.r);
   for(const t of w.trees)add({c:1,x:t.x,y:t.y,r:t.r},t.x-t.r,t.y-t.r,t.x+t.r,t.y+t.r);
   for(const q of w.walls)add({c:0,x:q.x,y:q.y,w:q.w,h:q.h},q.x,q.y,q.x+q.w,q.y+q.h);

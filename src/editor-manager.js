@@ -51,6 +51,8 @@ function installEditorManager(api){
       if(n)out.push([name,'',tr(n+' รายการ',n+' changed')]);
     }
     if(JSON.stringify(a.chests||{})!==JSON.stringify(b.chests||{}))out.push([tr('จุดสุ่มกล่องสมบัติ','Chest scatter'),'',tr('เปลี่ยน','changed')]);
+    if(JSON.stringify(a.objects||null)!==JSON.stringify(b.objects||null)){const n=o=>[o?.add?.length||0,o?.remove?.length||0],[aa,ar]=n(a.objects),[ba,br]=n(b.objects);
+      out.push([tr('วัตถุที่เพิ่ม/ลบบนแผนที่','Objects added / taken off the map'),tr(`เพิ่ม ${aa} · ลบ ${ar}`,`${aa} added · ${ar} off`),tr(`เพิ่ม ${ba} · ลบ ${br}`,`${ba} added · ${br} off`)])}
     return out;
   }
   const when=t=>new Date(t).toLocaleString(en()?'en-GB':'th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});

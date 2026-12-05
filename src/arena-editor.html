@@ -91,6 +91,11 @@
     <label for="edMapRow">วัตถุบนแผนที่</label><select id="edMapRow"></select>
     <div class="ed-coords"><label>X<input id="edMapX" type="number" min="0" step="1" required></label><label>Y<input id="edMapY" type="number" min="0" step="1" required></label></div>
     <div class="ed-tools"><button type="button" id="edMapPick">เลือกตำแหน่งบนฉาก</button><button type="button" id="edMapApply">ใช้ตำแหน่ง</button><button type="button" id="edMapReset">คืนจุดเดิม</button></div>
+    <fieldset id="edMapObjects"><legend>เพิ่มหรือลบวัตถุบนแผนที่นี้</legend>
+      <label class="ed-check" id="edMapVaultRow"><input type="checkbox" id="edMapVault"> กล่องสมบัติทอง (มีของดีแน่นอน)</label>
+      <div class="ed-tools"><button type="button" id="edMapAdd">เพิ่มที่ตำแหน่ง X Y</button><button type="button" id="edMapRemove">ลบวัตถุนี้ออก</button></div>
+      <p id="edMapObjectsHint">วัตถุที่เพิ่มหรือลบผูกกับ seed นี้ ใช้ได้เมื่อเล่นแผนที่นี้ · ไอเทมบนพื้นลบได้แต่เพิ่มไม่ได้</p>
+    </fieldset>
     <fieldset id="edChestRules" hidden><legend>สุ่มตำแหน่งกล่องทุกแมตช์</legend>
       <div class="ed-spawn-fields">
         <label>ใช้กับ<select id="edChestScope"><option value="all">กล่องทุกใบ</option><option value="one">เฉพาะกล่องที่เลือก</option></select></label>

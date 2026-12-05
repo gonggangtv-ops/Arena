@@ -85,6 +85,44 @@ def exercise_spawns(page, click, fill, photo):
     return result
 
 
+def exercise_objects(page, click):
+    """Objects added to and taken off this seed's map (game manager part 5)."""
+    click('[data-tab="map"]')
+    page.locator('#edMapGroup').select_option('boxes')
+    page.locator('#edMapRow').select_option('2')
+    n=page.evaluate('WD.boxes.length')
+    click('#edMapRemove')
+    assert page.evaluate('WD.boxes[2].gone===1 && !blockedAt(WD.boxes[2],1)'), 'taken off, collider too'
+    assert 'ลบออกแล้ว' in page.locator('#edMapRow option').nth(2).inner_text()
+    assert page.locator('#edMapRemove').inner_text()=='คืนวัตถุนี้'
+    # a gilded chest where it stood (the X Y fields hold its spot)
+    page.locator('#edMapVault').check()
+    click('#edMapAdd')
+    assert page.evaluate(f'WD.boxes.length==={n+1} && WD.boxes[{n}].added===1 && WD.boxes[{n}].vault===1 && WD.boxes[{n}].x===WD.boxes[2].x && blockedAt(WD.boxes[{n}],1)')
+    assert page.locator('#edMapRow').input_value()==str(n)
+    assert page.locator('#edMapRemove').inner_text()=='เอาวัตถุที่เพิ่มออก'
+    # the old chest cannot come back onto the new one
+    page.locator('#edMapRow').select_option('2')
+    click('#edMapRemove')
+    assert page.locator('#edLibraryStatus').get_attribute('data-tone')=='error'
+    assert page.evaluate('WD.boxes[2].gone===1')
+    # a merchant cannot stand on another one
+    page.locator('#edMapGroup').select_option('npcs')
+    page.locator('#edMapRow').select_option('0')
+    m=page.evaluate('WD.npcs.length')
+    click('#edMapAdd')
+    assert page.locator('#edLibraryStatus').get_attribute('data-tone')=='error' and page.evaluate(f'WD.npcs.length==={m}')
+    # take the new chest away and put the old one back: nothing of the owner's own is left on the map
+    page.locator('#edMapGroup').select_option('boxes')
+    page.locator('#edMapRow').select_option(str(n))
+    click('#edMapRemove')
+    assert page.evaluate(f'WD.boxes.length==={n}')
+    page.locator('#edMapRow').select_option('2')
+    click('#edMapRemove')
+    assert page.evaluate('!WD.boxes.some(b=>b.gone||b.added) && blockedAt(WD.boxes[2],1)')
+    return {'chests':n,'gilded':1}
+
+
 def run(browser, url, pictures, password, gate):
     tab = browser.new_page(viewport={'width': 1120, 'height': 680}, device_scale_factor=1)
     page = tab
@@ -254,6 +292,7 @@ def run(browser, url, pictures, password, gate):
     assert page.locator('#edLibraryStatus').get_attribute('data-tone')=='error'
     assert page.evaluate('([x,y])=>WD.boxes[0].x===x&&WD.boxes[0].y===y',target['at'])
     spawn_result=exercise_spawns(page,click,fill,photo)
+    spawn_result['objects']=exercise_objects(page,click)
     click('[data-tab="files"]')
     file=page.locator('#edLocalSource')
     file.set_input_files({'name':'settings.json','mimeType':'application/json','buffer':b'{"gold":10}'})

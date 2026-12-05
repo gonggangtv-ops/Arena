@@ -112,3 +112,6 @@ body.ed-open #c,body.ed-open #vig{visibility:hidden}
 #edManager #admDash{--panel:#18232a;--line:#333f44;--text:#f0ece1;--dim:#a9b5b2;--gold:#e9cb99;--ok:#a8e0b0;--bad:#ffb4a2;--blue:#9bdfd6;--field:#10191e;--field-line:#526067;--btn:#253139;--btn-hover:#2e3d46;--radius:6px;font-size:14px;gap:14px}
 #edManager #admDash>.half{grid-column:1/-1}#edManager #admDash .viz{--track:#26343c;--grid:#333f44}
 #edManagerOut{font-size:13px}
+/* the map page's own objects (game manager part 5) */
+#edMapObjects{margin:12px 0 0;padding:10px 12px 2px;min-inline-size:0;border:1px solid #46545b;border-radius:4px}#edMapObjects .ed-check{display:flex;align-items:center;gap:8px}#edMapObjects .ed-check input{width:auto}
+#edMapObjectsHint{color:var(--ed-muted);font-size:12px;margin:6px 0 0}

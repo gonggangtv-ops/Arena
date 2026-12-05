@@ -22,6 +22,26 @@ const ArenaPopulation=(()=>{
     if(h)obj.house=w.houses.indexOf(h);else delete obj.house;
     if(c)obj.cave=w.caves.indexOf(c);else delete obj.cave;
   }
+  // the World Editor's own objects (game manager part 5): one more chest (vault: a gilded one, never empty), merchant or player spawn,
+  // at the end of its list; a removed object stays in its list marked gone, and its chest collider with it
+  const ADD_R={box:26,npc:18,spawn:26};
+  function addObject(w,a,placed=[]){
+    const r=ADD_R[a.k],x=a.x,y=a.y;
+    // chests have colliders (groundFree sees them); merchants and spawns do not, so they are checked here
+    const standing=[...w.npcs.filter(p=>!p.gone).map(p=>({x:p.x,y:p.y,r:20})),...w.spawns.filter(p=>!p.gone).map(p=>({x:p.x,y:p.y,r:26}))];
+    if(!groundFree(x,y,r)||placed.some(p=>overlap(x,y,r,p))||standing.some(p=>overlap(x,y,r,p)))throw Error('จุดวางต้องอยู่บนพื้นที่เดินได้และไม่ทับวัตถุอื่น');
+    if(a.k==='box'){const b={id:w.boxes.length,x,y,a:0,added:1},rock={x,y,r:26,prop:1};if(a.vault)b.vault=1;w.boxes.push(b);w.rocks.push(rock);moveObject(w,'boxes',b,x,y,rock)}
+    else if(a.k==='npc'){let V=null,vd=1e9;for(const v of w.villages||[]){const d=Math.hypot(v.x-x,v.y-y);if(d<vd){vd=d;V=v}}
+      w.npcs.push({id:w.npcs.length,x,y,a:V?Math.atan2(V.y-y,V.x-x):0,v:V?V.id:0,name:V?V.name:'',added:1})}
+    else w.spawns.push({x,y,added:1});
+    return {x,y,r};
+  }
+  // returns what it marked gone, so a failed placement can put it back
+  function removeObject(w,group,obj){
+    obj.gone=1;
+    if(group==='boxes'){const rock=w.rocks.find(o=>o.prop&&o.r===26&&o.x===obj.x&&o.y===obj.y&&!o.gone);if(rock){rock.gone=1;return [obj,rock]}}
+    return [obj];
+  }
   function hasScatter(policy){return !!policy&&(policy.radius>0||Object.values(policy.boxes).some(v=>v>0))}
   function approach(box,r,ignore,occupied=[]){
     const house=houseAt(box);
@@ -37,19 +57,20 @@ const ArenaPopulation=(()=>{
     if(!Number.isInteger(roll)||!hasScatter(policy))return;
     w.lootSeed=roll;
     const rocks=new Map(),positions=[];
-    for(const rock of w.rocks)if(rock.prop&&rock.r===26)rocks.set(pointKey(rock.x,rock.y),rock);
+    for(const rock of w.rocks)if(rock.prop&&rock.r===26&&!rock.gone)rocks.set(pointKey(rock.x,rock.y),rock);
     // Old locations stay reserved until every chest has a safe destination. This
     // also preserves a fallback for any chest surrounded by walls or water.
     const reserved=[...w.mobs.map(m=>({x:m.x,y:m.y,r:CREEPS[m.kind].r})),
-      ...w.npcs.map(p=>({x:p.x,y:p.y,r:20})),...w.spawns.map(p=>({x:p.x,y:p.y,r:26})),
-      ...w.items.map(p=>({x:p.x,y:p.y,r:8}))];
+      ...w.npcs.filter(p=>!p.gone).map(p=>({x:p.x,y:p.y,r:20})),...w.spawns.filter(p=>!p.gone).map(p=>({x:p.x,y:p.y,r:26})),
+      ...w.items.filter(p=>!p.gone).map(p=>({x:p.x,y:p.y,r:8}))];
     // Preserve an interaction spot at every fallback, including chests opted out of scattering.
     for(const b of w.boxes){
+      if(b.gone)continue;
       const spot=approach(b,26);if(spot)reserved.push({...spot,r:33,owner:b.id});
     }
     for(const b of w.boxes){
       const radius=(sameMap?policy.boxes[b.id]:undefined)??policy.radius;
-      if(!radius)continue;
+      if(!radius||b.gone)continue;
       const from=pointKey(b.x,b.y),rock=rocks.get(from);if(!rock)continue;
       const ignore=new Set([from]),rng=mulberry32(roll^w.seed^Math.imul(b.id+1,0x9e3779b1));
       const occupied=reserved.filter(q=>q.owner!==b.id);
@@ -103,5 +124,5 @@ const ArenaPopulation=(()=>{
       }
     }
   }
-  return {bases,stride,maxTypes,maxUnits,maxRadius,firstId,pointKey,groundFree,moveObject,approach,hasScatter,scatter,populate};
+  return {bases,stride,maxTypes,maxUnits,maxRadius,firstId,pointKey,groundFree,moveObject,addObject,removeObject,approach,hasScatter,scatter,populate};
 })();

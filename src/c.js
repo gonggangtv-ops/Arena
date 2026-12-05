@@ -529,7 +529,7 @@ function draw2D(){
     else if(a.dot){ctx.fillStyle=hexA(col,.18);ctx.strokeStyle=hexA(col,.55);ctx.lineWidth=2;shape();ctx.fill();ctx.stroke()}
     else{const k=clamp(a.fxT/a.vis,0,1);if(k<=0)continue;ctx.fillStyle=hexA(col,.4*k);ctx.strokeStyle=hexA(col,k);ctx.lineWidth=5;shape();ctx.fill();ctx.stroke()}}
   for(const it of items){if(!vis(it.x,it.y))continue;if(it.house!==undefined&&WD.houses[it.house].roofA>.6)continue;if(it.cave!==undefined&&WD.caves[it.cave].roofA>.6)continue;drawItem2D(it,T)}
-  for(const b of boxes){if(!vis(b.x,b.y))continue;ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.a+Math.PI/2);ctx.fillStyle='#8a5a2e';ctx.fillRect(-17,-11,34,22);ctx.fillStyle=b.open?'#3a2614':'#5a3a1e';ctx.fillRect(-15,-9,30,b.open?18:8);ctx.fillStyle='#e8c050';ctx.fillRect(-3,7,6,5);ctx.restore()}
+  for(const b of boxes){if(b.gone||!vis(b.x,b.y))continue;ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.a+Math.PI/2);ctx.fillStyle='#8a5a2e';ctx.fillRect(-17,-11,34,22);ctx.fillStyle=b.open?'#3a2614':'#5a3a1e';ctx.fillRect(-15,-9,30,b.open?18:8);ctx.fillStyle='#e8c050';ctx.fillRect(-3,7,6,5);ctx.restore()}
   for(const p of WD.props){if(!vis(p.x,p.y))continue;ctx.fillStyle=p.t==='barrel'?'#7a5232':'#9a7444';if(p.t==='barrel'){ctx.beginPath();ctx.arc(p.x,p.y,15,0,7);ctx.fill()}else ctx.fillRect(p.x-14,p.y-14,28,28)}
   for(const h of WD.hay){if(!vis(h.x,h.y))continue;ctx.fillStyle='#d8b050';ctx.beginPath();ctx.arc(h.x,h.y,h.r,0,7);ctx.fill()}
   for(const l of WD.logs){if(!vis(l.x,l.y))continue;ctx.fillStyle='#7a5232';ctx.save();ctx.translate(l.x,l.y);ctx.rotate(l.a);ctx.fillRect(-34,-18,68,36);ctx.restore()}

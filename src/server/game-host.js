@@ -76,6 +76,14 @@ return {
     if (cmd === 'shrink') { if (zone.st !== 'wait') return { err: zone.st === 'done' ? 'วงหดสุดแล้ว' : 'วงกำลังหดอยู่แล้ว' }; zone.t = Math.min(zone.t, 3); return { ok: 1, msg: 'วงจะเริ่มหดในอีก 3 วินาที' } }
     return { err: 'ไม่รู้จักคำสั่งนี้' };
   },
+  // what this match's map holds of the objects the World Editor adds or takes off, for the tests
+  map() {
+    if (!WD) return null;
+    const pick = L => L.map((o, i) => ({ i, x: Math.round(o.x), y: Math.round(o.y), gone: o.gone ? 1 : 0, added: o.added ? 1 : 0, vault: o.vault | 0 }));
+    return { seed: WD.seed, issue: WD.layoutIssue || '', boxes: pick(WD.boxes), npcs: pick(WD.npcs), spawns: pick(WD.spawns),
+      items: WD.items.length, itemIds: WD.items.map(i => i.id), live: items.length, liveIds: items.map(i => i.id), openBoxes: boxes.filter(b => b.open).map(b => b.id),
+      rocksGone: WD.rocks.filter(r => r.gone).length };
+  },
   // the day/night clock's shift, for the tests
   clock() { return { night: isNight(), off: DN_OFF, zone: zone.st, zt: zone.t } },
   // the numbers this match runs with that the World Editor sets (match events, loot, bots), for the tests

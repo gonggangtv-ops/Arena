@@ -18,7 +18,7 @@ const ArenaProject=(()=>{
     return result;
   }
   function validate(data){
-    record(data);check([1,2,3].includes(data.version));
+    record(data);check([1,2,3,4].includes(data.version));
     const seed=data.seed;
     check(seed===null||Number.isInteger(seed)&&seed>=0&&seed<=2147483647);
     const project={version:2,seed,kinds:{},spawns:{},meteor:{},tuning:ArenaCatalog.validate(data.tuning??{}),layout:{}};
@@ -42,6 +42,19 @@ const ArenaProject=(()=>{
     for(const [path,pos] of Object.entries(record(data.layout??{}))){
       check(seed!==null&&/^(npcs|boxes|items|spawns)\.(0|[1-9]\d{0,4})$/.test(path)&&Array.isArray(pos)&&pos.length===2);
       project.layout[path]=pos.map(v=>number(v,[0,WORLD]));
+    }
+    // objects added to or taken off this seed's map (World Editor → วางวัตถุ, game manager part 5): version 4, so a game that does
+    // not know them turns the data down instead of building a different map
+    const objects=record(data.objects??{}),adds=objects.add??[],removes=objects.remove??[];
+    check(Array.isArray(adds)&&adds.length<=64&&Array.isArray(removes)&&removes.length<=512);
+    if(adds.length||removes.length){
+      project.objects={add:[],remove:[]};
+      for(const a of adds){
+        record(a);check(seed!==null&&['box','npc','spawn'].includes(a.k));
+        const o={k:a.k,x:number(a.x,[0,WORLD]),y:number(a.y,[0,WORLD])};if(a.k==='box'&&a.vault)o.vault=1;project.objects.add.push(o);
+      }
+      for(const p of removes){check(seed!==null&&typeof p==='string'&&/^(npcs|boxes|items|spawns)\.(0|[1-9]\d{0,4})$/.test(p));if(!project.objects.remove.includes(p))project.objects.remove.push(p)}
+      project.version=4;
     }
     for(const [kind,stats] of Object.entries(record(data.kinds))){
       check(Object.hasOwn(CREEPS,kind));project.kinds[kind]=fields(stats,statRanges);
@@ -149,6 +162,24 @@ const ArenaProject=(()=>{
     }
     try{apply()}catch(error){if(strict)throw error;w.layoutIssue=error.message}
   }
-  return {storageKey:key,placeLayout,published,defaults,statRanges,skillRanges,cooldownRange,validate,read,forMatch,activate,definition,canPlace,place,placeSpawns,
+  // the owner's own objects on this seed's map: removed ones stay in their list marked gone (no id moves), added ones go at the
+  // end of theirs (arena-population.js). A spot that is not free stops the editor; a match keeps the map as generated (layoutIssue)
+  function placeObjects(w,strict){
+    const o=current.objects;if(w.seed!==current.seed||!o)return;
+    // all or nothing, like the layout: if one spot is not free, every change is undone and the map stays as generated
+    const lists=['boxes','rocks','npcs','spawns'],sizes=lists.map(k=>w[k].length),marked=[];
+    const chests=o.remove.some(p=>p.startsWith('boxes.'))||o.add.some(a=>a.k==='box');
+    try{
+      for(const path of o.remove){const [group,index]=path.split('.'),obj=w[group][index];if(!obj)throw Error('วัตถุไม่ตรงกับแผนที่');marked.push(...ArenaPopulation.removeObject(w,group,obj))}
+      if(chests)buildCollide(w);
+      const placed=[];for(const a of o.add)placed.push(ArenaPopulation.addObject(w,a,placed));
+      if(chests)buildCollide(w);
+    }catch(error){
+      lists.forEach((k,i)=>{w[k].length=sizes[i]});for(const obj of marked)delete obj.gone;
+      if(chests)buildCollide(w);
+      if(strict)throw error;w.layoutIssue=w.layoutIssue||error.message;
+    }
+  }
+  return {storageKey:key,placeLayout,placeObjects,published,defaults,statRanges,skillRanges,cooldownRange,validate,read,forMatch,activate,definition,canPlace,place,placeSpawns,
     addVersion,setLive,base,forVersion,liveVersion:()=>liveV,lastVersion:()=>lastV,hasDraft:()=>{try{return localStorage.getItem(key)!==null}catch{return false}}};
 })();

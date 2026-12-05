@@ -40,13 +40,15 @@ function setupWorld(seed,cfg,project,strictLayout=false,lootSeed){
   WD=genWorld(seed);buildCollide(WD);
   if(ARX){
     ArenaProject.placeLayout(WD,strictLayout);
+    ArenaProject.placeObjects(WD,strictLayout);
     ArenaPopulation.populate(WD,project.encounters,strictLayout);
     ArenaProject.placeSpawns(WD);
     ArenaPopulation.scatter(WD,project.chests,lootSeed,project.seed===seed);
   }
   buildMini();GROUND2D=null;
   units=[];UMAP=new Map();projs=[];aoes=[];parts=[];texts=[];swings=[];feedList=[];flies=[];fxq=[];deathOrder=[];
-  items=WD.items.map(i=>Object.assign({},i));boxes=(WD.boxes||[]).map(b=>Object.assign({},b,{open:false}));
+  // objects the World Editor took off this map (gone) are not there: no item, and a chest that is already empty and hidden
+  items=WD.items.filter(i=>!i.gone).map(i=>Object.assign({},i));boxes=(WD.boxes||[]).map(b=>Object.assign({},b,{open:!!b.gone}));
   for(const m of WD.mobs)addUnit(mkMob(m));
   genArena(seed,normCfg(cfg),items);buildHide();zid=100000;zWave=null;nightN=0;fuseWarn=0;
   gameT=0;shakeA=0;COMBO={n:0,t:0,pop:0,dmg:0};scrFl={a:0,c:'#ffffff'};TGT={id:-1,t:0};hitFl=[];gameOver=false;spectate=null;discovered=new Set();lastNight=false;campT=0;
@@ -57,7 +59,7 @@ function hostNewGame(players,seed,cfg,project){
   seed=seed??Math.floor(Math.random()*1e9);
   if(ARX)project=project||ArenaProject.forMatch();
   const lootSeed=ARX&&ArenaPopulation.hasScatter(project.chests)?Math.floor(Math.random()*4294967296):undefined;
-  setupWorld(seed,cfg,project,false,lootSeed);buildNav();const N=MC.n,ts=MC.ts,NT=Math.round(N/ts),SP=ASP||WD.spawns;
+  setupWorld(seed,cfg,project,false,lootSeed);buildNav();const N=MC.n,ts=MC.ts,NT=Math.round(N/ts),SP=ASP||WD.spawns.filter(s=>!s.gone);
   for(const c of WD.camps){c.deadAt=-1;c.respawns=0}
   const names=[...BOT_NAMES].sort(()=>Math.random()-.5);myId=0;const order=SP.map((s,i)=>i).sort(()=>Math.random()-.5);
   // team slots: players keep the team they picked in the lobby, bots fill the empty seats

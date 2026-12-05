@@ -111,12 +111,13 @@ function installEditorLibrary(api){
     const index=objects.selectedIndex;objects.replaceChildren();
     for(const [i,obj] of WD[group.value].entries()){
       const detail=group.value==='items'?(ITEM_BY[obj.it]?.name||WEAPONS[obj.wk]?.n||obj.k):obj.name;
-      option(objects,i,'#'+(obj.id??i)+(detail?' · '+ArenaLanguage.text(detail):''));
+      const mark=obj.gone?tr(' · ลบออกแล้ว',' · removed'):obj.added?tr(' · เพิ่มใหม่',' · added'):'';
+      option(objects,i,'#'+(obj.id??i)+(detail?' · '+ArenaLanguage.text(detail):'')+mark);
     }
     objects.selectedIndex=clamp(index,0,objects.length-1);coordinates();$('edMapSeed').value=WD.seed;
   }
   function coordinates(){
-    chestControls();
+    chestControls();objectControls();
     const obj=WD[group.value][objects.value];if(!obj)return;
     $('edMapX').value=Math.round(obj.x);$('edMapY').value=Math.round(obj.y);
   }
@@ -223,8 +224,35 @@ function installEditorLibrary(api){
   group.onchange=renderMap;objects.onchange=coordinates;
   for(const id of ['edMapX','edMapY'])$(id).max=WORLD;
   const path=()=>group.value+'.'+objects.value;
-  const pinnedRules=p=>[p.spawns,p.layout,p.chests.boxes].some(o=>Object.keys(o).length);
-  function clearPinned(p){p.spawns={};p.layout={};p.chests.boxes={}}
+  const pinnedRules=p=>[p.spawns,p.layout,p.chests.boxes].some(o=>Object.keys(o).length)||!!p.objects;
+  function clearPinned(p){p.spawns={};p.layout={};p.chests.boxes={};delete p.objects}
+  // objects added to or taken off this seed's map (game manager part 5): chests, merchants and player spawns can be added at
+  // the X Y above; anything listed can be taken off, and taken-off or added ones put back
+  const addKind={boxes:'box',npcs:'npc',spawns:'spawn'};
+  function objectControls(){
+    const g=group.value,obj=WD[g]?.[objects.value];
+    $('edMapAdd').disabled=!addKind[g];$('edMapVaultRow').hidden=g!=='boxes';
+    $('edMapAdd').textContent=g==='boxes'?tr('เพิ่มกล่องที่ตำแหน่ง X Y','Add a chest at X Y'):g==='npcs'?tr('เพิ่มพ่อค้าที่ตำแหน่ง X Y','Add a merchant at X Y')
+      :g==='spawns'?tr('เพิ่มจุดเกิดที่ตำแหน่ง X Y','Add a spawn at X Y'):tr('เพิ่มไม่ได้','Cannot add');
+    $('edMapRemove').disabled=!obj;
+    $('edMapRemove').textContent=obj?.added?tr('เอาวัตถุที่เพิ่มออก','Take the added one away'):obj?.gone?tr('คืนวัตถุนี้','Put it back'):tr('ลบวัตถุนี้ออก','Take it off the map');
+  }
+  $('edMapAdd').onclick=()=>{
+    const k=addKind[group.value];if(!k||![$('edMapX'),$('edMapY')].every(i=>i.reportValidity()))return;
+    const item={k,x:$('edMapX').valueAsNumber,y:$('edMapY').valueAsNumber};if(k==='box'&&$('edMapVault').checked)item.vault=1;
+    if(api.change(next=>{next.seed=WD.seed;(next.objects??={add:[],remove:[]}).add.push(item)})){renderMap();objects.selectedIndex=objects.length-1;coordinates()}
+  };
+  $('edMapRemove').onclick=()=>{
+    const g=group.value,i=Number(objects.value),obj=WD[g]?.[i];if(!obj)return;
+    api.change(next=>{
+      next.seed=WD.seed;const o=next.objects??={add:[],remove:[]};
+      if(obj.added){   // the n-th added object of this list is the n-th of its kind in the add list
+        const n=WD[g].slice(0,i).filter(q=>q.added).length;let seen=-1;
+        o.add=o.add.filter(a=>a.k!==addKind[g]||++seen!==n);
+      }else{const p=g+'.'+i;o.remove=o.remove.includes(p)?o.remove.filter(q=>q!==p):[...o.remove,p]}
+      if(!o.add.length&&!o.remove.length)delete next.objects;
+    });renderMap();
+  };
   $('edUseSeed').onclick=()=>{
     const input=$('edMapSeed');if(!input.reportValidity())return;
     const seed=input.valueAsNumber,old=api.draft();

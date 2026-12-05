@@ -1197,7 +1197,7 @@ function teamKit(seed,items){let s=((seed|0)^0x2c1b3c6d)>>>0;const R=()=>{s=(s+0
 // ---- static collision grid (rocks, trees, solids, walls) ----
 function buildCollide(w){const C=200,n=Math.ceil(WORLD/C);const cells=Array.from({length:n*n},()=>[]);
   const add=(o,x0,y0,x1,y1)=>{for(let cy=Math.max(0,Math.floor(y0/C));cy<=Math.min(n-1,Math.floor(y1/C));cy++)for(let cx=Math.max(0,Math.floor(x0/C));cx<=Math.min(n-1,Math.floor(x1/C));cx++)cells[cy*n+cx].push(o)};
-  for(const r of w.rocks)add({c:1,x:r.x,y:r.y,r:r.r},r.x-r.r,r.y-r.r,r.x+r.r,r.y+r.r);
+  for(const r of w.rocks)if(!r.gone)add({c:1,x:r.x,y:r.y,r:r.r},r.x-r.r,r.y-r.r,r.x+r.r,r.y+r.r);
   for(const r of w.solids)add({c:1,x:r.x,y:r.y,r:r.r},r.x-r.r,r.y-r.r,r.x+r.r,r.y+r.r);
   for(const t of w.trees)add({c:1,x:t.x,y:t.y,r:t.r},t.x-t.r,t.y-t.r,t.x+t.r,t.y+t.r);
   for(const q of w.walls)add({c:0,x:q.x,y:q.y,w:q.w,h:q.h},q.x,q.y,q.x+q.w,q.y+q.h);
@@ -1334,13 +1334,15 @@ function setupWorld(seed,cfg,project,strictLayout=false,lootSeed){
   WD=genWorld(seed);buildCollide(WD);
   if(ARX){
     ArenaProject.placeLayout(WD,strictLayout);
+    ArenaProject.placeObjects(WD,strictLayout);
     ArenaPopulation.populate(WD,project.encounters,strictLayout);
     ArenaProject.placeSpawns(WD);
     ArenaPopulation.scatter(WD,project.chests,lootSeed,project.seed===seed);
   }
   buildMini();GROUND2D=null;
   units=[];UMAP=new Map();projs=[];aoes=[];parts=[];texts=[];swings=[];feedList=[];flies=[];fxq=[];deathOrder=[];
-  items=WD.items.map(i=>Object.assign({},i));boxes=(WD.boxes||[]).map(b=>Object.assign({},b,{open:false}));
+  // objects the World Editor took off this map (gone) are not there: no item, and a chest that is already empty and hidden
+  items=WD.items.filter(i=>!i.gone).map(i=>Object.assign({},i));boxes=(WD.boxes||[]).map(b=>Object.assign({},b,{open:!!b.gone}));
   for(const m of WD.mobs)addUnit(mkMob(m));
   genArena(seed,normCfg(cfg),items);buildHide();zid=100000;zWave=null;nightN=0;fuseWarn=0;
   gameT=0;shakeA=0;COMBO={n:0,t:0,pop:0,dmg:0};scrFl={a:0,c:'#ffffff'};TGT={id:-1,t:0};hitFl=[];gameOver=false;spectate=null;discovered=new Set();lastNight=false;campT=0;
@@ -1351,7 +1353,7 @@ function hostNewGame(players,seed,cfg,project){
   seed=seed??Math.floor(Math.random()*1e9);
   if(ARX)project=project||ArenaProject.forMatch();
   const lootSeed=ARX&&ArenaPopulation.hasScatter(project.chests)?Math.floor(Math.random()*4294967296):undefined;
-  setupWorld(seed,cfg,project,false,lootSeed);buildNav();const N=MC.n,ts=MC.ts,NT=Math.round(N/ts),SP=ASP||WD.spawns;
+  setupWorld(seed,cfg,project,false,lootSeed);buildNav();const N=MC.n,ts=MC.ts,NT=Math.round(N/ts),SP=ASP||WD.spawns.filter(s=>!s.gone);
   for(const c of WD.camps){c.deadAt=-1;c.respawns=0}
   const names=[...BOT_NAMES].sort(()=>Math.random()-.5);myId=0;const order=SP.map((s,i)=>i).sort(()=>Math.random()-.5);
   // team slots: players keep the team they picked in the lobby, bots fill the empty seats
@@ -2901,7 +2903,7 @@ function draw2D(){
     else if(a.dot){ctx.fillStyle=hexA(col,.18);ctx.strokeStyle=hexA(col,.55);ctx.lineWidth=2;shape();ctx.fill();ctx.stroke()}
     else{const k=clamp(a.fxT/a.vis,0,1);if(k<=0)continue;ctx.fillStyle=hexA(col,.4*k);ctx.strokeStyle=hexA(col,k);ctx.lineWidth=5;shape();ctx.fill();ctx.stroke()}}
   for(const it of items){if(!vis(it.x,it.y))continue;if(it.house!==undefined&&WD.houses[it.house].roofA>.6)continue;if(it.cave!==undefined&&WD.caves[it.cave].roofA>.6)continue;drawItem2D(it,T)}
-  for(const b of boxes){if(!vis(b.x,b.y))continue;ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.a+Math.PI/2);ctx.fillStyle='#8a5a2e';ctx.fillRect(-17,-11,34,22);ctx.fillStyle=b.open?'#3a2614':'#5a3a1e';ctx.fillRect(-15,-9,30,b.open?18:8);ctx.fillStyle='#e8c050';ctx.fillRect(-3,7,6,5);ctx.restore()}
+  for(const b of boxes){if(b.gone||!vis(b.x,b.y))continue;ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.a+Math.PI/2);ctx.fillStyle='#8a5a2e';ctx.fillRect(-17,-11,34,22);ctx.fillStyle=b.open?'#3a2614':'#5a3a1e';ctx.fillRect(-15,-9,30,b.open?18:8);ctx.fillStyle='#e8c050';ctx.fillRect(-3,7,6,5);ctx.restore()}
   for(const p of WD.props){if(!vis(p.x,p.y))continue;ctx.fillStyle=p.t==='barrel'?'#7a5232':'#9a7444';if(p.t==='barrel'){ctx.beginPath();ctx.arc(p.x,p.y,15,0,7);ctx.fill()}else ctx.fillRect(p.x-14,p.y-14,28,28)}
   for(const h of WD.hay){if(!vis(h.x,h.y))continue;ctx.fillStyle='#d8b050';ctx.beginPath();ctx.arc(h.x,h.y,h.r,0,7);ctx.fill()}
   for(const l of WD.logs){if(!vis(l.x,l.y))continue;ctx.fillStyle='#7a5232';ctx.save();ctx.translate(l.x,l.y);ctx.rotate(l.a);ctx.fillRect(-34,-18,68,36);ctx.restore()}
@@ -11355,7 +11357,7 @@ function kitEye(R,ids){const parts=R.celestialAsset('chest-eye');if(!parts)retur
 const CELL=3000,kitMeshes=C=>{const out=[];for(const v of Object.values(C)){if(v&&v.isInstancedMesh)out.push(v);else if(Array.isArray(v))for(const x of v)if(x&&x.isInstancedMesh)out.push(x)}return out};
 R.buildBoxes=function(){const B=WD.boxes||[];this.boxLid=null;this.chest=null;this.chests=[];this.chestAt=new Map();if(!B.length)return;
   const eyeOn=loaded('chest-eye'),gild=new Map(),eye=new Map(),put=(M,i)=>{const b=B[i],k=Math.floor(b.x/CELL)+','+Math.floor(b.y/CELL);(M.get(k)||M.set(k,[]).get(k)).push(i)};
-  B.forEach((b,i)=>put(b.vault||!eyeOn?gild:eye,i));
+  B.forEach((b,i)=>{if(!b.gone)put(b.vault||!eyeOn?gild:eye,i)});   // gone: taken off the map in the World Editor
   for(const ids of eye.values()){const K=kitEye(this,ids);if(K)this.chests.push(K);else for(const i of ids)put(gild,i)}
   for(const ids of gild.values())this.chests.push(kitGild(this,ids));
   for(const C of this.chests)C.ids.forEach((id,j)=>this.chestAt.set(id,[C,j]));
@@ -11420,8 +11422,9 @@ const potKind=it=>it.k==='p'?(it.b===0||it.b===undefined?'hp':it.b===1?'mp':null
 //  · (the 💨 dash button first moved beside the attack button here; later the same day it went left of the HP potion —
 //    arena-buttons.js places it now)
 const NPC_R=190;
-function npcNear(u,r){const N=WD&&WD.npcs;if(!u||!N)return null;let b=null,bd=r||NPC_R;for(const n of N){const d=Math.hypot(n.x-u.x,n.y-u.y);if(d<bd){bd=d;b=n}}return b}
-const npcGate=()=>!!(WD&&WD.npcs&&WD.npcs.length);
+// a merchant the World Editor took off the map (gone) is not there
+function npcNear(u,r){const N=WD&&WD.npcs;if(!u||!N)return null;let b=null,bd=r||NPC_R;for(const n of N){if(n.gone)continue;const d=Math.hypot(n.x-u.x,n.y-u.y);if(d<bd){bd=d;b=n}}return b}
+const npcGate=()=>!!(WD&&WD.npcs&&WD.npcs.some(n=>!n.gone));
 if(typeof shopBuy==='function'){const _sb=shopBuy;
   shopBuy=function(u,k){if(u&&u.hero&&!u.dead&&npcGate()&&!npcNear(u,NPC_R+40)){if(isHuman(u))fxTextFor(u.x,u.y-84,'🛒 ซื้อได้ที่พ่อค้าในหมู่บ้าน','#ffb0a0',1.6,[u.id]);return false}return _sb(u,k)}}
 // ---- HUD: merchant prompt, gated shop ----
@@ -11483,7 +11486,7 @@ if(typeof R3!=='undefined'&&typeof THREE!=='undefined'){const R=R3,T=THREE;
     this.npcRing=ringM};
   R.stepNpcs=function(dt){const N=WD&&WD.npcs;if(!N||!N.length){if(this.npcO)this.clearNpcs();return}
     if(this.npcO&&(this.npcWD!==WD||this.npcO.length&&this.npcO[0].root.parent!==this.scene))this.clearNpcs();
-    if(!this.npcO){if(!this.qn||this.qn.mobOnly||!window.AR_GLTF||!this.scene)return;this.npcWD=WD;this.buildNpcs(N)}
+    if(!this.npcO){if(!this.qn||this.qn.mobOnly||!window.AR_GLTF||!this.scene)return;this.npcWD=WD;this.buildNpcs(N.filter(n=>!n.gone))}
     const me=ME(),L=listener()||me,t=this.t||0;if(this.npcRing)this.npcRing.opacity=.38+.14*Math.sin(t*2.2);
     for(const o of this.npcO){const n=o.n,far=!L||Math.abs(n.x-L.x)>2600||Math.abs(n.y-L.y)>2000;o.root.visible=o.sign.visible=o.ring.visible=!far;if(far)continue;
       o.mixer.update(dt);let want=o.rot0;if(me&&!me.dead){const d=Math.hypot(me.x-n.x,me.y-n.y);if(d<NPC_R+220)want=Math.atan2(me.x-n.x,me.y-n.y)}
@@ -11541,7 +11544,7 @@ function botxSteer(u,m,dt){const ai=u.ai;
     if(t&&!t.dead&&!ai.flee&&u.melee){const d=dist(u,t)||1,R=u.range+t.r;if(d<R-4){const nx=(t.x-u.x)/d,ny=(t.y-u.y)/d,dot=m.mx*nx+m.my*ny;if(dot>0)m={mx:m.mx-dot*nx,my:m.my-dot*ny};
       if(t.hero){const s=ai.strafe||1;m={mx:m.mx-ny*.32*s,my:m.my+nx*.32*s}}}}
     const G=ai.goal;
-    if(G&&G.npc!==undefined){const n=WD.npcs&&WD.npcs[G.npc];if(!n)ai.goal=null;else if(Math.hypot(n.x-u.x,n.y-u.y)<NPC_R-30){botxShop(u);ai.goal=null}}
+    if(G&&G.npc!==undefined){const n=WD.npcs&&WD.npcs[G.npc];if(!n||n.gone)ai.goal=null;else if(Math.hypot(n.x-u.x,n.y-u.y)<NPC_R-30){botxShop(u);ai.goal=null}}
     else if(G&&G.box!==undefined){const b=boxes[G.box];if(!b||b.open)ai.goal=null;else if(dist(u,b)<u.r+62)openBox(u,b.id)}}
   const l=Math.hypot(m.mx,m.my);if(l>1){m.mx/=l;m.my/=l}return m}
 }
@@ -12172,6 +12175,26 @@ const ArenaPopulation=(()=>{
     if(h)obj.house=w.houses.indexOf(h);else delete obj.house;
     if(c)obj.cave=w.caves.indexOf(c);else delete obj.cave;
   }
+  // the World Editor's own objects (game manager part 5): one more chest (vault: a gilded one, never empty), merchant or player spawn,
+  // at the end of its list; a removed object stays in its list marked gone, and its chest collider with it
+  const ADD_R={box:26,npc:18,spawn:26};
+  function addObject(w,a,placed=[]){
+    const r=ADD_R[a.k],x=a.x,y=a.y;
+    // chests have colliders (groundFree sees them); merchants and spawns do not, so they are checked here
+    const standing=[...w.npcs.filter(p=>!p.gone).map(p=>({x:p.x,y:p.y,r:20})),...w.spawns.filter(p=>!p.gone).map(p=>({x:p.x,y:p.y,r:26}))];
+    if(!groundFree(x,y,r)||placed.some(p=>overlap(x,y,r,p))||standing.some(p=>overlap(x,y,r,p)))throw Error('จุดวางต้องอยู่บนพื้นที่เดินได้และไม่ทับวัตถุอื่น');
+    if(a.k==='box'){const b={id:w.boxes.length,x,y,a:0,added:1},rock={x,y,r:26,prop:1};if(a.vault)b.vault=1;w.boxes.push(b);w.rocks.push(rock);moveObject(w,'boxes',b,x,y,rock)}
+    else if(a.k==='npc'){let V=null,vd=1e9;for(const v of w.villages||[]){const d=Math.hypot(v.x-x,v.y-y);if(d<vd){vd=d;V=v}}
+      w.npcs.push({id:w.npcs.length,x,y,a:V?Math.atan2(V.y-y,V.x-x):0,v:V?V.id:0,name:V?V.name:'',added:1})}
+    else w.spawns.push({x,y,added:1});
+    return {x,y,r};
+  }
+  // returns what it marked gone, so a failed placement can put it back
+  function removeObject(w,group,obj){
+    obj.gone=1;
+    if(group==='boxes'){const rock=w.rocks.find(o=>o.prop&&o.r===26&&o.x===obj.x&&o.y===obj.y&&!o.gone);if(rock){rock.gone=1;return [obj,rock]}}
+    return [obj];
+  }
   function hasScatter(policy){return !!policy&&(policy.radius>0||Object.values(policy.boxes).some(v=>v>0))}
   function approach(box,r,ignore,occupied=[]){
     const house=houseAt(box);
@@ -12187,19 +12210,20 @@ const ArenaPopulation=(()=>{
     if(!Number.isInteger(roll)||!hasScatter(policy))return;
     w.lootSeed=roll;
     const rocks=new Map(),positions=[];
-    for(const rock of w.rocks)if(rock.prop&&rock.r===26)rocks.set(pointKey(rock.x,rock.y),rock);
+    for(const rock of w.rocks)if(rock.prop&&rock.r===26&&!rock.gone)rocks.set(pointKey(rock.x,rock.y),rock);
     // Old locations stay reserved until every chest has a safe destination. This
     // also preserves a fallback for any chest surrounded by walls or water.
     const reserved=[...w.mobs.map(m=>({x:m.x,y:m.y,r:CREEPS[m.kind].r})),
-      ...w.npcs.map(p=>({x:p.x,y:p.y,r:20})),...w.spawns.map(p=>({x:p.x,y:p.y,r:26})),
-      ...w.items.map(p=>({x:p.x,y:p.y,r:8}))];
+      ...w.npcs.filter(p=>!p.gone).map(p=>({x:p.x,y:p.y,r:20})),...w.spawns.filter(p=>!p.gone).map(p=>({x:p.x,y:p.y,r:26})),
+      ...w.items.filter(p=>!p.gone).map(p=>({x:p.x,y:p.y,r:8}))];
     // Preserve an interaction spot at every fallback, including chests opted out of scattering.
     for(const b of w.boxes){
+      if(b.gone)continue;
       const spot=approach(b,26);if(spot)reserved.push({...spot,r:33,owner:b.id});
     }
     for(const b of w.boxes){
       const radius=(sameMap?policy.boxes[b.id]:undefined)??policy.radius;
-      if(!radius)continue;
+      if(!radius||b.gone)continue;
       const from=pointKey(b.x,b.y),rock=rocks.get(from);if(!rock)continue;
       const ignore=new Set([from]),rng=mulberry32(roll^w.seed^Math.imul(b.id+1,0x9e3779b1));
       const occupied=reserved.filter(q=>q.owner!==b.id);
@@ -12253,7 +12277,7 @@ const ArenaPopulation=(()=>{
       }
     }
   }
-  return {bases,stride,maxTypes,maxUnits,maxRadius,firstId,pointKey,groundFree,moveObject,approach,hasScatter,scatter,populate};
+  return {bases,stride,maxTypes,maxUnits,maxRadius,firstId,pointKey,groundFree,moveObject,addObject,removeObject,approach,hasScatter,scatter,populate};
 })();
 
 // Authoring data shared by the editor, world setup, monster factory and skill tables.
@@ -12276,7 +12300,7 @@ const ArenaProject=(()=>{
     return result;
   }
   function validate(data){
-    record(data);check([1,2,3].includes(data.version));
+    record(data);check([1,2,3,4].includes(data.version));
     const seed=data.seed;
     check(seed===null||Number.isInteger(seed)&&seed>=0&&seed<=2147483647);
     const project={version:2,seed,kinds:{},spawns:{},meteor:{},tuning:ArenaCatalog.validate(data.tuning??{}),layout:{}};
@@ -12300,6 +12324,19 @@ const ArenaProject=(()=>{
     for(const [path,pos] of Object.entries(record(data.layout??{}))){
       check(seed!==null&&/^(npcs|boxes|items|spawns)\.(0|[1-9]\d{0,4})$/.test(path)&&Array.isArray(pos)&&pos.length===2);
       project.layout[path]=pos.map(v=>number(v,[0,WORLD]));
+    }
+    // objects added to or taken off this seed's map (World Editor → วางวัตถุ, game manager part 5): version 4, so a game that does
+    // not know them turns the data down instead of building a different map
+    const objects=record(data.objects??{}),adds=objects.add??[],removes=objects.remove??[];
+    check(Array.isArray(adds)&&adds.length<=64&&Array.isArray(removes)&&removes.length<=512);
+    if(adds.length||removes.length){
+      project.objects={add:[],remove:[]};
+      for(const a of adds){
+        record(a);check(seed!==null&&['box','npc','spawn'].includes(a.k));
+        const o={k:a.k,x:number(a.x,[0,WORLD]),y:number(a.y,[0,WORLD])};if(a.k==='box'&&a.vault)o.vault=1;project.objects.add.push(o);
+      }
+      for(const p of removes){check(seed!==null&&typeof p==='string'&&/^(npcs|boxes|items|spawns)\.(0|[1-9]\d{0,4})$/.test(p));if(!project.objects.remove.includes(p))project.objects.remove.push(p)}
+      project.version=4;
     }
     for(const [kind,stats] of Object.entries(record(data.kinds))){
       check(Object.hasOwn(CREEPS,kind));project.kinds[kind]=fields(stats,statRanges);
@@ -12407,7 +12444,25 @@ const ArenaProject=(()=>{
     }
     try{apply()}catch(error){if(strict)throw error;w.layoutIssue=error.message}
   }
-  return {storageKey:key,placeLayout,published,defaults,statRanges,skillRanges,cooldownRange,validate,read,forMatch,activate,definition,canPlace,place,placeSpawns,
+  // the owner's own objects on this seed's map: removed ones stay in their list marked gone (no id moves), added ones go at the
+  // end of theirs (arena-population.js). A spot that is not free stops the editor; a match keeps the map as generated (layoutIssue)
+  function placeObjects(w,strict){
+    const o=current.objects;if(w.seed!==current.seed||!o)return;
+    // all or nothing, like the layout: if one spot is not free, every change is undone and the map stays as generated
+    const lists=['boxes','rocks','npcs','spawns'],sizes=lists.map(k=>w[k].length),marked=[];
+    const chests=o.remove.some(p=>p.startsWith('boxes.'))||o.add.some(a=>a.k==='box');
+    try{
+      for(const path of o.remove){const [group,index]=path.split('.'),obj=w[group][index];if(!obj)throw Error('วัตถุไม่ตรงกับแผนที่');marked.push(...ArenaPopulation.removeObject(w,group,obj))}
+      if(chests)buildCollide(w);
+      const placed=[];for(const a of o.add)placed.push(ArenaPopulation.addObject(w,a,placed));
+      if(chests)buildCollide(w);
+    }catch(error){
+      lists.forEach((k,i)=>{w[k].length=sizes[i]});for(const obj of marked)delete obj.gone;
+      if(chests)buildCollide(w);
+      if(strict)throw error;w.layoutIssue=w.layoutIssue||error.message;
+    }
+  }
+  return {storageKey:key,placeLayout,placeObjects,published,defaults,statRanges,skillRanges,cooldownRange,validate,read,forMatch,activate,definition,canPlace,place,placeSpawns,
     addVersion,setLive,base,forVersion,liveVersion:()=>liveV,lastVersion:()=>lastV,hasDraft:()=>{try{return localStorage.getItem(key)!==null}catch{return false}}};
 })();
 
@@ -14908,6 +14963,14 @@ return {
     if (cmd === 'day') { if (!isNight()) return { err: 'ตอนนี้เป็นกลางวันอยู่แล้ว' }; DN_OFF = ((C - 14 - gameT) % C + C) % C; return { ok: 1, msg: 'จะเช้าในอีก 14 วินาที' } }
     if (cmd === 'shrink') { if (zone.st !== 'wait') return { err: zone.st === 'done' ? 'วงหดสุดแล้ว' : 'วงกำลังหดอยู่แล้ว' }; zone.t = Math.min(zone.t, 3); return { ok: 1, msg: 'วงจะเริ่มหดในอีก 3 วินาที' } }
     return { err: 'ไม่รู้จักคำสั่งนี้' };
+  },
+  // what this match's map holds of the objects the World Editor adds or takes off, for the tests
+  map() {
+    if (!WD) return null;
+    const pick = L => L.map((o, i) => ({ i, x: Math.round(o.x), y: Math.round(o.y), gone: o.gone ? 1 : 0, added: o.added ? 1 : 0, vault: o.vault | 0 }));
+    return { seed: WD.seed, issue: WD.layoutIssue || '', boxes: pick(WD.boxes), npcs: pick(WD.npcs), spawns: pick(WD.spawns),
+      items: WD.items.length, itemIds: WD.items.map(i => i.id), live: items.length, liveIds: items.map(i => i.id), openBoxes: boxes.filter(b => b.open).map(b => b.id),
+      rocksGone: WD.rocks.filter(r => r.gone).length };
   },
   // the day/night clock's shift, for the tests
   clock() { return { night: isNight(), off: DN_OFF, zone: zone.st, zt: zone.t } },
