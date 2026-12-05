@@ -3376,14 +3376,15 @@ function hostStartMatch2(){
   if(net.mode==='host'&&net.qm)cfg={n:Math.max(QM_TOTAL,players.length),size:'A'};
   else if(net.mode==='host'){if(!(net.cfg.fill|0)&&players.length<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 คน — รอเพื่อนหรือเปิดบอท');return}
     fixTeams();if((net.cfg.ts|0)>1&&!(net.cfg.fill|0)&&new Set(players.map(p=>p.team|0)).size<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 ทีม');return}cfg=cfgGame(net.cfg,players.length)}
-  const project=ARX?ArenaProject.forMatch():null;
+  const project=ARX?ArenaProject.forMatch():null;net.pv=ARX?ArenaProject.lastVersion():0;   // the game data version: players load the same
   const seed=hostNewGame(players,project?.seed??ms,cfg,project);if(view3D&&has3D()&&R3.ok)R3.sync();
   // building the world can freeze a slow device for many seconds: nobody is dropped for silence while the match loads
-  for(const cid in net.cl){const c=net.cl[cid];c.q=[];c.seq=0;c.ea=0;if(c.seen)c.seen=Math.max(c.seen,performance.now()+30000);const u=units.find(u=>u.ctrl===cid);net.tr.send(cid,{t:'start',seed,...(WD.lootSeed===undefined?{}:{lootSeed:WD.lootSeed}),cfg:MC,you:u?u.id:0,heroes:units.filter(u=>u.hero).map(u=>[u.id,u.name,u.look,u.ctrl?1:0,u.team])})}
+  for(const cid in net.cl){const c=net.cl[cid];c.q=[];c.seq=0;c.ea=0;if(c.seen)c.seen=Math.max(c.seen,performance.now()+30000);const u=units.find(u=>u.ctrl===cid);net.tr.send(cid,{t:'start',seed,...(WD.lootSeed===undefined?{}:{lootSeed:WD.lootSeed}),...(net.pv?{pv:net.pv}:{}),cfg:MC,you:u?u.id:0,heroes:units.filter(u=>u.hero).map(u=>[u.id,u.name,u.look,u.ctrl?1:0,u.team])})}
   enterPlay();if(net.tr)net.tr.setState('play');
 }
-function clientStart(d){net.pendS=[];withLoading(()=>clientStart2(d))}
-function clientStart2(d){setupWorld(d.seed,d.cfg,undefined,false,d.lootSeed);if(view3D&&has3D()&&R3.ok)R3.sync();for(const h of d.heroes)addUnit(mkHero(h[0],h[1],h[3]?'remote':null,h[2],h[4]|0||h[0]));myId=d.you;alive=d.heroes.length;net.lastN=0;net.lastEv=0;enterPlay();const P=net.pendS||[];net.pendS=null;for(const q of P)applySnap(q)}
+// a match on published game data this page does not have yet: load that version first (arena-live.js), so the world is the host's
+function clientStart(d){net.pendS=[];const go=()=>withLoading(()=>clientStart2(d));if(ARX&&d.pv&&!ArenaProject.forVersion(d.pv)&&window.ArenaLive)ArenaLive.load(d.pv).then(go,go);else go()}
+function clientStart2(d){setupWorld(d.seed,d.cfg,ARX?ArenaProject.forVersion(d.pv)||ArenaProject.published:undefined,false,d.lootSeed);if(view3D&&has3D()&&R3.ok)R3.sync();for(const h of d.heroes)addUnit(mkHero(h[0],h[1],h[3]?'remote':null,h[2],h[4]|0||h[0]));myId=d.you;alive=d.heroes.length;net.lastN=0;net.lastEv=0;enterPlay();const P=net.pendS||[];net.pendS=null;for(const q of P)applySnap(q)}
 function setFlags(u,fl){u.dead=!!(fl&1);u.stunT=fl&2?1:0;u.slowT=fl&4?1:0;u.buffT=fl&8?1:0;u.hurtT=fl&16?.1:0;u.hidden=!!(fl&32);u.inBush=!!(fl&64);u.dash=fl&128?{}:null;
   u.rootT=fl&256?1:0;u.reviveT=fl&512?1:0;if(fl&1024)u.atkAnim=Math.max(u.atkAnim,.2);if(fl&2048)u.castAnim=Math.max(u.castAnim,.3);u.wet=!!(fl&4096);
   u.shieldHp=fl&8192?Math.max(1,u.shieldHp):0;u.spinT=fl&16384?1:0;u.lotusT=fl&32768?1:0;u.leap=fl&65536?(u.leap||{c:1}):null;u.invisT=fl&131072?1:0;u.burnT=fl&262144?1:0;u.aegis=!!(fl&524288);u.kb=fl&1048576?{}:null;u.rise=fl&2097152?1:0;u.spdPT=fl&4194304?1:0;u.fuseT=fl&8388608?1:0;u.ign=fl&16777216?3:0;u.ignT=u.ign?1:0;u.stat=fl&33554432?2:0;u.statT=u.stat?1:0;u.rotT=fl&67108864?1:0}
@@ -12768,7 +12769,8 @@ const ArenaPopulation=(()=>{
 })();
 
 // Authoring data shared by the editor, world setup, monster factory and skill tables.
-// Instance IDs belong to one generated world. Room clients use the build's project.
+// Instance IDs belong to one generated world. A match uses the version its host started it with: the build's own (0) or one
+// the World Editor published to the server (arena-live.js loads it; the start message names it, so every player builds the same).
 const ArenaProject=(()=>{
   const key='muzcruor.editor.project.v1';
   const statRanges={hp:[1,1000000],dmg:[0,10000],leash:[1,5000],armor:[0,1000],spd:[0,2000],atkT:[.05,60],range:[1,6000],xp:[0,1000000]};
@@ -12834,14 +12836,26 @@ const ArenaProject=(()=>{
   }
   const published=validate(ARENA_PUBLISHED_PROJECT);
   let current=published;
+  // published versions this page has checked (v -> project); liveV is the one in use now (0 = the build's own); lastV the one
+  // the latest match was set up with (0 also for the editor's own draft in Solo)
+  const versions=new Map();let liveV=0,lastV=0;
+  function addVersion(v,data){
+    v=Number(v);check(Number.isInteger(v)&&v>=1);
+    if(!versions.has(v)){versions.set(v,validate(data));if(versions.size>6)for(const k of versions.keys())if(k!==liveV&&k!==v){versions.delete(k);break}}
+    return versions.get(v);
+  }
+  function setLive(v){v=Number(v)||0;check(!v||versions.has(v));liveV=v}
+  const base=()=>liveV?versions.get(liveV):published;
   function read(){
     const raw=localStorage.getItem(key);
-    return raw===null?published:validate(JSON.parse(raw));
+    return raw===null?base():validate(JSON.parse(raw));
   }
   function forMatch(){
-    if(net.mode==='solo'){try{return read()}catch{}}
-    return published;
+    if(net.mode==='solo'){try{const raw=localStorage.getItem(key);if(raw!==null){const p=validate(JSON.parse(raw));lastV=0;return p}}catch{}}
+    lastV=liveV;return base();
   }
+  // the project a match names in its start: null when this page has not loaded that version
+  function forVersion(v){v=Number(v)||0;return v?versions.get(v)||null:published}
   function activate(project){
     current=project;
     ArenaCatalog.activate(project.tuning);
@@ -12903,7 +12917,8 @@ const ArenaProject=(()=>{
     }
     try{apply()}catch(error){if(strict)throw error;w.layoutIssue=error.message}
   }
-  return {storageKey:key,placeLayout,published,defaults,statRanges,skillRanges,cooldownRange,validate,read,forMatch,activate,definition,canPlace,place,placeSpawns};
+  return {storageKey:key,placeLayout,published,defaults,statRanges,skillRanges,cooldownRange,validate,read,forMatch,activate,definition,canPlace,place,placeSpawns,
+    addVersion,setLive,base,forVersion,liveVersion:()=>liveV,lastVersion:()=>lastV,hasDraft:()=>{try{return localStorage.getItem(key)!==null}catch{return false}}};
 })();
 
 // meshoptimizer 1.3.0 simplifier (MIT, (C) 2016-2026 Arseny Kapoulkine) — vendored for Arena Royale's mobile LOD (arena-perf.js).
@@ -14070,7 +14085,7 @@ window.installArenaMenuUX=function(){
     net.cl[cid] = { q: [], seq: 0, ea: 0, seen: performance.now() + 30000 };
     delete net.inputs[cid]; delete net.spec[cid];
     if (!net.lobby.some(p => p.ctrl === cid)) net.lobby.push({ ctrl: cid, name: u.name, look: u.look, team: 0 });
-    tr.send(cid, { t: 'start', seed: net.rjSeed, ...(WD.lootSeed === undefined ? {} : { lootSeed: WD.lootSeed }), cfg: MC, you: u.id,
+    tr.send(cid, { t: 'start', seed: net.rjSeed, ...(WD.lootSeed === undefined ? {} : { lootSeed: WD.lootSeed }), ...(net.pv ? { pv: net.pv } : {}), cfg: MC, you: u.id,
       heroes: units.filter(q => q.hero).map(q => [q.id, q.name, q.look, q.ctrl ? 1 : 0, q.team]), rj: rjState() });
   }
   RJ.state = rjState;
@@ -14510,6 +14525,75 @@ const BTY = { id: 0, k: 0, MIN: 3, t: 0, gold: k => 60 + 30 * k, xp: k => 60 * k
       } catch (e) {}
       return r } }, 0);
 })();
+
+// Game data published live from the World Editor (owner 2026-12-05: "ตัวจัดการเกม" · publish = every new match uses it).
+// The server keeps every published version (ArenaAdmin); /mp/ping names the one in use (pv). This page loads it once the
+// game has loaded (the tuning catalog reads the weapon and boss tables, so not earlier), keeps a copy for the next visit and
+// for Solo offline, and loads any other version a match start names (an older one a host started with). A version that
+// fails the game's own checks is ignored: the build's own data stays.
+const ArenaLive = (() => {
+  const KEY = 'ar_live', loading = new Map(), raw = new Map();
+  // settled: the server has said which version is in use and this page has it (or the server cannot be reached)
+  let settled = false, settle = null;
+  const settledP = new Promise(r => { settle = () => { settled = true; r() } });
+  const ready = () => (typeof window !== 'undefined' && window.MoonfallLoading && MoonfallLoading.whenReady) || Promise.resolve();
+  const base = () => (typeof CfT !== 'undefined' && CfT.base) || '';
+  // the menu shows names and numbers from the data in use: refresh them when it changes
+  const refresh = () => { try { if (state === 'menu') ArenaProject.activate(ArenaProject.forMatch()) } catch (e) {} };
+  function keep(v) { try { if (v && raw.has(v)) lsSet(KEY, JSON.stringify({ v, data: raw.get(v) })); else if (!v) localStorage.removeItem(KEY) } catch (e) {} }
+  function add(v, data) { ArenaProject.addVersion(v, data); raw.set(v, data); if (raw.size > 4) raw.delete(raw.keys().next().value) }
+  // one version, checked by the game (true once this page has it)
+  function load(v) {
+    v = Number(v) || 0;
+    if (!v || ArenaProject.forVersion(v)) return Promise.resolve(true);
+    if (loading.has(v)) return loading.get(v);
+    const b = base();
+    if (!b) return Promise.resolve(false);
+    // a match start waits for this: a stalled network gives up after 15 s (the host holds a loading player 30 s)
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    let timer = 0;
+    const p = ready().then(() => { if (ctl) timer = setTimeout(() => ctl.abort(), 15000); return fetch(b + '/mp/project/' + v, ctl ? { signal: ctl.signal } : {}) })
+      .then(r => r.ok ? r.json() : Promise.reject(Error('http ' + r.status)))
+      .then(data => { add(v, data); return true })
+      .catch(e => { console.warn('game data ' + v, e && e.message || e); return false })
+      .finally(() => { clearTimeout(timer); loading.delete(v) });
+    loading.set(v, p);
+    return p;
+  }
+  // the version every new match uses from now on (0: the build's own)
+  async function use(v) {
+    v = Number(v) || 0;
+    if (v && !(await load(v))) return false;
+    await ready();
+    ArenaProject.setLive(v); keep(v); refresh();
+    return true;
+  }
+  // the copy from the last visit: in use at once (and in Solo offline)
+  ready().then(() => {
+    let c = null;
+    try { c = JSON.parse(lsGet(KEY, 'null')) } catch (e) {}
+    if (!c || !(c.v > 0) || !c.data || ArenaProject.liveVersion()) return;
+    try { add(c.v, c.data); ArenaProject.setLive(c.v); refresh() } catch (e) { keep(0) }
+  });
+  // the server's answer to the game's first check names the version in use
+  if (typeof CfT !== 'undefined') {
+    const st = CfT.settle;
+    CfT.settle = function (b) {
+      const r = st.apply(this, arguments);
+      const v = b ? Number(this.info && this.info.pv) || 0 : -1;
+      if (v >= 0) ready().then(() => v !== ArenaProject.liveVersion() ? use(v) : 0).finally(settle);
+      else if (!b) settle();
+      return r;
+    };
+  }
+  // the game's check finished before this file loaded (no server to ask: ?mp=off, an app without one)
+  if (typeof CfT !== 'undefined' && CfT.base === '') settle();
+  // the editor has just published (or switched to) a version it holds itself
+  function published(v, data) { if (data) add(v, data); return use(v) }
+  const whenSettled = ms => Promise.race([settledP, new Promise(r => setTimeout(r, ms || 8000))]);
+  return { load, use, published, whenSettled, get settled() { return settled } };
+})();
+if (typeof window !== 'undefined') window.ArenaLive = ArenaLive;
 
 // Arena skill cards use the same level tables and hit formulas as the host.
 const arenaSkillTime=n=>Number(n.toFixed(2))+' วิ';

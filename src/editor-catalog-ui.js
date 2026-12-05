@@ -227,5 +227,12 @@ function installEditorLibrary(api){
     return true;
   }
   const files=installEditorProjectFiles(api.notice);
-  return {open,picked,get picking(){return !!pickPath},confirmFileExit:files.confirmExit};
+  // a setting's name and the scale its value is shown at, as in this page (the game manager's list of changes)
+  let described=null;
+  function describe(path){
+    if(!described){described=new Map();for(const e of ArenaCatalog.entries)for(const f of e.fields)described.set(f.path,{e,f})}
+    const d=described.get(path);if(!d)return null;
+    const {e,f}=d;return {name:entryName(e)+' · '+fieldName(e,f)+(f.rank?' '+f.rank:''),mult:f.kind==='number'?scale(e,f):1};
+  }
+  return {open,picked,describe,get picking(){return !!pickPath},confirmFileExit:files.confirmExit};
 }

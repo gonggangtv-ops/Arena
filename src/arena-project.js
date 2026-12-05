@@ -1,5 +1,6 @@
 // Authoring data shared by the editor, world setup, monster factory and skill tables.
-// Instance IDs belong to one generated world. Room clients use the build's project.
+// Instance IDs belong to one generated world. A match uses the version its host started it with: the build's own (0) or one
+// the World Editor published to the server (arena-live.js loads it; the start message names it, so every player builds the same).
 const ArenaProject=(()=>{
   const key='muzcruor.editor.project.v1';
   const statRanges={hp:[1,1000000],dmg:[0,10000],leash:[1,5000],armor:[0,1000],spd:[0,2000],atkT:[.05,60],range:[1,6000],xp:[0,1000000]};
@@ -65,14 +66,26 @@ const ArenaProject=(()=>{
   }
   const published=validate(ARENA_PUBLISHED_PROJECT);
   let current=published;
+  // published versions this page has checked (v -> project); liveV is the one in use now (0 = the build's own); lastV the one
+  // the latest match was set up with (0 also for the editor's own draft in Solo)
+  const versions=new Map();let liveV=0,lastV=0;
+  function addVersion(v,data){
+    v=Number(v);check(Number.isInteger(v)&&v>=1);
+    if(!versions.has(v)){versions.set(v,validate(data));if(versions.size>6)for(const k of versions.keys())if(k!==liveV&&k!==v){versions.delete(k);break}}
+    return versions.get(v);
+  }
+  function setLive(v){v=Number(v)||0;check(!v||versions.has(v));liveV=v}
+  const base=()=>liveV?versions.get(liveV):published;
   function read(){
     const raw=localStorage.getItem(key);
-    return raw===null?published:validate(JSON.parse(raw));
+    return raw===null?base():validate(JSON.parse(raw));
   }
   function forMatch(){
-    if(net.mode==='solo'){try{return read()}catch{}}
-    return published;
+    if(net.mode==='solo'){try{const raw=localStorage.getItem(key);if(raw!==null){const p=validate(JSON.parse(raw));lastV=0;return p}}catch{}}
+    lastV=liveV;return base();
   }
+  // the project a match names in its start: null when this page has not loaded that version
+  function forVersion(v){v=Number(v)||0;return v?versions.get(v)||null:published}
   function activate(project){
     current=project;
     ArenaCatalog.activate(project.tuning);
@@ -134,5 +147,6 @@ const ArenaProject=(()=>{
     }
     try{apply()}catch(error){if(strict)throw error;w.layoutIssue=error.message}
   }
-  return {storageKey:key,placeLayout,published,defaults,statRanges,skillRanges,cooldownRange,validate,read,forMatch,activate,definition,canPlace,place,placeSpawns};
+  return {storageKey:key,placeLayout,published,defaults,statRanges,skillRanges,cooldownRange,validate,read,forMatch,activate,definition,canPlace,place,placeSpawns,
+    addVersion,setLive,base,forVersion,liveVersion:()=>liveV,lastVersion:()=>lastV,hasDraft:()=>{try{return localStorage.getItem(key)!==null}catch{return false}}};
 })();

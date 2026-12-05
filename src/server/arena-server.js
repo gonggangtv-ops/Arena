@@ -5,7 +5,9 @@
 //   GET /mp/qm?ns=&v=&s=            {join:code[,srv:1]} | {host:code}   quick match: the lobby to enter (srv: run by the server), or a new one to host
 //   GET /mp/ws?ns=&c=&r=h|c&…       WebSocket into one room     (ArenaRoom)
 //   GET /mp/rank                    leaderboard (+ your own numbers with Authorization: Bearer <account>.<token>) (ArenaStats)
+//   GET /mp/project/<v>             game data version v published from the World Editor (ArenaAdmin); /mp/ping names the one in use (pv)
 //   /mp/admin/state|login|settings|announce|close   the back office (admin.html), with the ADMIN_PASSWORD secret (ArenaAdmin)
+//   /mp/admin/project[/use]         list, publish, switch the game data version (World Editor)
 //
 // Quick match runs on the server: when the player's game version is the one built into src/server/gen/arena-game.js, the
 // ArenaRoom runs the match itself (the same host code as a browser, driven 30 times a second) and every player is a client.
@@ -66,6 +68,16 @@ function card(d, code) {
 
 // settings from ArenaAdmin, kept a short while in this isolate so quick match does not ask on every press
 let cfgCache = { v: null, t: 0 };
+// published game data never changes once stored: each isolate keeps the few it served
+const projCache = new Map();
+const PROJECT_MAX = 1000000;
+async function projectText(env, v) {
+  if (projCache.has(v)) return projCache.get(v);
+  const t = await env.ADMIN.get(env.ADMIN.idFromName('admin')).projectGet(v);
+  if (t) { projCache.set(v, t); if (projCache.size > 4) projCache.delete(projCache.keys().next().value) }
+  return t;
+}
+
 async function settings(env) {
   if (cfgCache.v && Date.now() - cfgCache.t < 15000) return cfgCache.v;
   cfgCache = { v: await env.ADMIN.get(env.ADMIN.idFromName('admin')).cfg(), t: Date.now() };
@@ -89,12 +101,16 @@ async function adminApi(req, env, p) {
   if (req.method === 'POST') { try { body = await req.json() } catch (e) { return nojson({ err: 'bad body' }, 400) } }
   else if (req.method !== 'GET') return nojson({ err: 'method' }, 405);
   if (p === '/mp/admin/state') return nojson(await A.state());
+  if (p === '/mp/admin/project' && req.method === 'GET') return nojson(await A.projectList());
   if (p === '/mp/admin/weapons') {   // weapon numbers of the server-run matches (ArenaStats)
     const days = int(new URL(req.url).searchParams.get('days') || 7, 1, 90);
     return nojson(await env.STATS.get(env.STATS.idFromName('stats')).weaponReport(days));
   }
   if (req.method !== 'POST') return nojson({ err: 'method' }, 405);
   if (p === '/mp/admin/login') return nojson({ ok: 1 });
+  // the World Editor publishes the game data: every new match uses it (the room's game checks it, and keeps the build's own if it fails)
+  if (p === '/mp/admin/project') { const r = await A.projectPublish(body.data, body.note); cfgCache = { v: null, t: 0 }; return nojson(r, r.err ? 400 : 200) }
+  if (p === '/mp/admin/project/use') { const r = await A.projectUse(body.v); cfgCache = { v: null, t: 0 }; return nojson(r, r.err ? 400 : 200) }
   if (p === '/mp/admin/settings') { const r = await A.setCfg(body); cfgCache = { v: null, t: 0 }; return nojson(r) }
   if (p === '/mp/admin/announce') return nojson(await A.announce(str(body.text, 200).trim()));
   if (p === '/mp/admin/close') {
@@ -118,6 +134,14 @@ export default {
       const me = ACCT_RE.test(id || '') && TOK_RE.test(tok || '') ? [id, tok] : null;
       return json(await env.STATS.get(env.STATS.idFromName('stats')).board(me));
     }
+    const pm = /^\/mp\/project\/([1-9]\d{0,8})$/.exec(p);
+    if (pm) {
+      // one version of the game data (immutable: browsers keep it); the game asks for the one /mp/ping or a match start names
+      let t = null;
+      try { t = await projectText(env, +pm[1]) } catch (e) {}
+      if (!t) return json({ err: 'none' }, 404);
+      return new Response(t, { headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=31536000, immutable' } });
+    }
     const q = url.searchParams, ns = q.get('ns') || '';
     if (p === '/mp/ping') {
       // the rooms need Durable Objects; when they cannot run (the daily free quota is used up) the game falls back to PeerJS.
@@ -125,7 +149,7 @@ export default {
       let cfg = null;
       try { cfg = await settings(env) } catch (e) {}
       if (!cfg) return json({ arena: 1, proto: PROTO, down: 1 });
-      return json(Object.assign({ arena: 1, proto: PROTO }, cfg.motd ? { motd: cfg.motd } : {}, cfg.qm ? {} : { qmOff: 1 }));
+      return json(Object.assign({ arena: 1, proto: PROTO }, cfg.motd ? { motd: cfg.motd } : {}, cfg.qm ? {} : { qmOff: 1 }, cfg.pv ? { pv: cfg.pv } : {}));
     }
     if (!NS_RE.test(ns)) return json({ err: 'ns' }, 400);
     if (p === '/mp/ws') {
@@ -243,9 +267,11 @@ export class ArenaRoom extends DurableObject {
       // a quick-match room the server runs: the first player opens it; a reconnect to a room that is gone is turned away
       if (q.get('s') === '1' && !this.host && !this.game) {
         if (q.get('re') === '1' || this.ended || !quick) return this.refuse(4004, 'none');
-        let cfg = null;
+        let cfg = null, pj = null;
         try { cfg = await this.admin().cfg() } catch (e) {}
-        if (!this.game && !this.host) this.startGame(cfg && cfg.wait);
+        // the game data the World Editor published (the room's game checks it; the build's own if anything is wrong)
+        if (cfg && cfg.pv) try { pj = await this.admin().liveProject() } catch (e) {}
+        if (!this.game && !this.host) this.startGame(cfg && cfg.wait, pj);
       }
       if (!this.host && !this.game && ((!wait && !this.idleT) || this.ended)) return this.refuse(4004, 'none');
       if (this.host && quick && !this.meta.qm) return this.refuse(4004, 'none');
@@ -396,7 +422,7 @@ export class ArenaRoom extends DurableObject {
   }
 
   // ---- a quick-match room the server itself runs (src/server/gen/arena-game.js is the same game as index.html) ----
-  startGame(wait) {
+  startGame(wait, project) {
     const tr = { kind: 'cf', budget: 1e9, rate: 15, up: true,
       send: (cid, m) => this.toClient(cid, JSON.stringify(m)),
       snap: (cid, s) => this.toClient(cid, JSON.stringify(s)),
@@ -408,7 +434,7 @@ export class ArenaRoom extends DurableObject {
       setState: () => this.gameCard(), card: () => this.gameCard(), close() {} };
     this.meta.qm = 1; this.ended = false; this.errs = 0; this.cardK = ''; this.cardT = 0; this.emptyAt = 0; this.overAt = 0;
     this.game = createGame();
-    this.game.open(this.meta.code, tr, { wait: int(wait || 30, 10, 120) });
+    this.game.open(this.meta.code, tr, { wait: int(wait || 30, 10, 120), project });
     this.last = this.useAt = Date.now();
     this.loop = setInterval(() => this.step(), 33);
   }
@@ -528,6 +554,8 @@ export class ArenaRoom extends DurableObject {
       const names = g ? (this.run(() => g.names()) || []) : (this.host ? [this.hostName || 'โฮสต์'] : []).concat(attached.map(i => this.names.get(i) || '?'));
       const c = { ns: this.meta.ns, c: this.meta.code, kind: g ? 'srv' : 'relay', qm: this.meta.qm ? 1 : 0, pub: this.pub, st: this.st,
         n: g ? attached.length : (this.host ? 1 : 0) + attached.length, names: names.slice(0, 32), joins: this.joins, u: this.takeUse() };
+      // the game data version this server-run match plays (and why the published one was not used, if it was not)
+      if (g) { const pj = this.run(() => g.project()); if (pj) { c.pv = pj.v; if (pj.err) c.perr = str(pj.err, 160) } }
       // the room and each match it starts are counted once, by the room itself (the back office may have restarted)
       if (!this.sentRoom) { c.nr = 1; this.sentRoom = 1 }
       if (this.st === 'play') { if (!this.sentPlay) { c.np = 1; this.sentPlay = 1 } } else if (this.st === 'lobby') this.sentPlay = 0;
@@ -656,7 +684,7 @@ function meter(o, env) {
   const n = o.useN; o.useN = 0; o.useAt = now;
   env.ADMIN.get(env.ADMIN.idFromName('admin')).usage({ rq: n }).catch(() => {});
 }
-const DEFAULT_CFG = { qm: 1, srv: 1, wait: 30, motd: '', qmMsg: '' };
+const DEFAULT_CFG = { qm: 1, srv: 1, wait: 30, motd: '', qmMsg: '', pv: 0 };
 const dayKey = t => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);   // Thai calendar day
 const hourKey = t => new Date(t).toISOString().slice(0, 13);                // UTC hour: the quota resets at 00:00 UTC (07:00 Thai)
 // the Workers Free plan's daily Durable Objects allowance (https://developers.cloudflare.com/durable-objects/platform/pricing/)
@@ -676,7 +704,38 @@ export class ArenaAdmin extends DurableObject {
       this.conf = Object.assign({}, DEFAULT_CFG, (await ctx.storage.get('cfg')) || {});
       for (const [k, v] of await ctx.storage.list({ prefix: 'day:' })) this.days.set(k.slice(4), v);
       for (const [k, v] of await ctx.storage.list({ prefix: 'hr:' })) this.hours.set(k.slice(3), v);
+      // the game data versions the World Editor published (conf.pv is the one every new match uses; 0 = the build's own)
+      ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS projects(v INTEGER PRIMARY KEY, at INTEGER, note TEXT, size INTEGER, data TEXT)');
     });
+  }
+
+  projectList() {
+    this.hit();
+    const list = this.ctx.storage.sql.exec('SELECT v, at, note, size FROM projects ORDER BY v DESC LIMIT 100').toArray().map(r => ({ ...r }));
+    return { current: this.conf.pv | 0, list };
+  }
+  projectRow(v) { const r = this.ctx.storage.sql.exec('SELECT data FROM projects WHERE v = ?', int(v, 1, 1e9)).toArray()[0]; return r ? r.data : null }
+  projectGet(v) { this.hit(); return this.projectRow(v) }
+  // what a server-run room's game starts with (null: the build's own)
+  liveProject() { this.hit(); const v = this.conf.pv | 0, d = v ? this.projectRow(v) : null; return d ? { v, data: d } : null }
+  async projectPublish(data, note) {
+    this.hit();
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return { err: 'ข้อมูลเกมไม่ถูกต้อง' };
+    const text = JSON.stringify(data);
+    if (text.length > PROJECT_MAX) return { err: 'ข้อมูลเกมใหญ่เกิน 1 MB' };
+    const v = (this.ctx.storage.sql.exec('SELECT MAX(v) AS m FROM projects').toArray()[0].m | 0) + 1;
+    this.ctx.storage.sql.exec('INSERT INTO projects(v, at, note, size, data) VALUES (?, ?, ?, ?, ?)', v, Date.now(), str(note, 120).trim(), text.length, text);
+    // the newest hundred are kept (and the one in use)
+    this.ctx.storage.sql.exec('DELETE FROM projects WHERE v <= ? AND v != ?', v - 100, this.conf.pv | 0);
+    return Object.assign(await this.projectUse(v), { v });
+  }
+  async projectUse(v) {
+    this.hit();
+    v = int(v, 0, 1e9);
+    if (v && !this.projectRow(v)) return { err: 'ไม่พบเวอร์ชันนี้' };
+    this.conf = Object.assign({}, this.conf, { pv: v });
+    await this.ctx.storage.put('cfg', this.conf);
+    return { ok: 1, pv: v };
   }
 
   // every call into this object is one request on the quota

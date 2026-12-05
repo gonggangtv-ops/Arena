@@ -25,6 +25,7 @@ kill = (orig => function (t, src) {
   return r;
 })(kill);
 const human = u => typeof u.ctrl === 'string' && u.ctrl !== 'host' || !!u.rjCid;
+let projErr = '';
 return {
   ver: VER,
   // a new quick-match lobby with nobody in it yet; the first join starts the usual 30 s countdown
@@ -33,7 +34,14 @@ return {
     net.lobby = []; net.cl = {}; net.inputs = {}; net.spec = {}; net.chat = []; net.chatT = {}; net.starting = false; net.snapT = 0;
     done.clear(); wkills.clear();
     net.qmEnd = performance.now() + (opt.wait || QM_WAIT) * 1000; state = 'lobby'; gameOver = false;   // the back office sets the countdown
+    // the game data published from the World Editor: checked here like any player's game would; the build's own if it fails
+    projErr = '';
+    const pj = opt.project;
+    if (pj && pj.v) try { ArenaProject.addVersion(pj.v, typeof pj.data === 'string' ? JSON.parse(pj.data) : pj.data); ArenaProject.setLive(pj.v) }
+      catch (e) { projErr = String(e && e.message || e); ArenaProject.setLive(0) }
   },
+  // the version the match plays (0 = the build's own) and why a published one was turned down
+  project() { return { v: ArenaProject.liveVersion(), err: projErr } },
   join(cid, hello) { hostJoin(cid, hello) },
   msg(cid, d) { hostOnData(cid, d) },
   knows(cid) { return !!net.cl[cid] },
