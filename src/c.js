@@ -835,9 +835,9 @@ function drawBtnAtk(B,me){const ring=me.wk&&me.wt>0?TIERS[me.wt].c:'#b4bcc6';con
   btnBase(B.x,B.y,B.r,pr,ring,me.wk&&FUSED[me.wk]?WEAPONS[me.wk].glow:'#59626e');ctx.fillStyle='#fff';
   const wi=wpIco(me);ctx.textAlign='center';ctx.textBaseline='middle';if(wi){const ir=B.r*(pr?.82:.87);ctx.save();ctx.beginPath();ctx.arc(B.x,B.y,ir,0,7);ctx.clip();ctx.drawImage(wi,B.x-ir,B.y-ir,ir*2,ir*2);ctx.restore()}else{ctx.font=`${B.r*.8}px sans-serif`;icoMono(1);ctx.fillText(me.wk?WEAPONS[me.wk].ic:'✊',B.x,B.y+2);icoMono(0)}ctx.textBaseline='alphabetic'}
 function drawSkillBtn(B,i,me){
-  const sk=me.wk?SK[me.wk][i]:null,L=me.skl[i],cd=Math.max(0,me.cd[i]),li=Math.max(0,L-1),cost=sk?sk.mp[li]:0,max=sk?sk.cd[li]*cdMul(me):1,noMana=sk&&L>0&&me.mp<cost;const pr=press[i+1]>0;
+  const sk=me.wk?skillOf(me.wk,i):null,L=me.skl[i],cd=Math.max(0,me.cd[i]),li=sk?slotLi(sk,L):0,cost=sk?sk.mp[li]:0,max=sk?sk.cd[li]*cdMul(me):1,noMana=sk&&L>0&&me.mp<cost;const pr=press[i+1]>0;
   {const off=L===0||!sk;btnBase(B.x,B.y,B.r,pr,off?'#4e5258':cd>0?'#5e636a':i===2?'#d9c48a':'#a9b1bb',off?'#2a2c30':i===2?'#c8641a':me.wk&&WEAPONS[me.wk].col||'#5a6068',off||cd>0);ctx.fillStyle='#fff'}
-  const icn=sk&&skIco(me.wk,i);ctx.textAlign='center';ctx.textBaseline='middle';
+  const icn=sk&&skIco(...slotOf(me.wk,i));ctx.textAlign='center';ctx.textBaseline='middle';
   if(icn){const ir=B.r*(pr?.82:.87);ctx.save();if(L===0&&ICO_F)ctx.filter='grayscale(.85) brightness(.8)';ctx.globalAlpha=L===0?.75:cd>0?.7:1;ctx.beginPath();ctx.arc(B.x,B.y,ir,0,7);ctx.clip();ctx.drawImage(icn,B.x-ir,B.y-ir,ir*2,ir*2);ctx.restore();ctx.fillStyle='#fff'}
   else{ctx.globalAlpha=L===0||!sk?.3:cd>0?.45:1;ctx.font=`${B.r*.85}px sans-serif`;icoMono(1);ctx.fillText(sk?sk.ic:['Q','W','R'][i],B.x,B.y+2);icoMono(0);ctx.globalAlpha=1}
   if(noMana&&cd<=0){ctx.fillStyle='rgba(30,60,200,.45)';ctx.beginPath();ctx.arc(B.x,B.y,B.r-2,0,7);ctx.fill()}
@@ -917,6 +917,16 @@ function recipeTxt(F){const M='🗡️🪓🔪⚔️',R='🏹🎯',S=k=>WEAPONS[
   return F.arch==='MM'?`${M} ประชิด 2 ชนิด`:F.arch==='MR'?`${M} ประชิด + ${R} ยิงไกล`:F.arch==='RR'?'🏹 ธนูยาว + 🎯 หน้าไม้':F.arch==='MS'?`${M} ประชิด + ${S(F.el)}`:F.arch==='RS'?`${R} ยิงไกล + ${S(F.el)}`:`${WEAPONS[F.el].ic} + ${WEAPONS[F.el2].ic} คทา 2 ธาตุ`}
 {const G=$('fuseGrid');for(const k of FK){const F=WEAPONS[k],el=document.createElement('div');el.className='fcard';if(ARX)el.dataset.weapon=k;el.style.borderColor=hexA(F.glow,.55);
   el.innerHTML=`<div class="fh2"><span class="ic">${F.ic}</span><div><b>${F.n}</b><div class="rc">${recipeTxt(F)}</div></div></div><small>${F.desc}</small><div class="sks">${SK[k].map((s,i)=>`<span>${s.ic} ${['Q','E','R'][i]} · ${s.n}</span>`).join('')}</div>`;G.appendChild(el)}}
+// a slot may run another weapon's skill (World Editor, a.js slotOf): the cards show what each slot does with the game data in use,
+// again whenever it changes (arena-project.js 'arenadata'), then the menu and fusion screens put their artwork back on
+function codexSkills(){
+  for(const sks of document.querySelectorAll('#codex .wcard[data-weapon] .sks')){const k=sks.parentNode.dataset.weapon;if(!SK[k])continue;
+    sks.innerHTML=[0,1,2].map(i=>{const s=skillOf(k,i);return `<span title="${s.n}">${s.ic}</span>`}).join(' ')}
+  for(const sks of document.querySelectorAll('#fuseGrid .fcard[data-weapon] .sks')){const k=sks.parentNode.dataset.weapon;if(!SK[k])continue;
+    sks.innerHTML=[0,1,2].map(i=>{const s=skillOf(k,i);return `<span>${s.ic} ${['Q','E','R'][i]} · ${s.n}</span>`}).join('')}
+  try{window.MoonfallMenuArt&&MoonfallMenuArt();window.MoonfallFuseArt&&MoonfallFuseArt()}catch(e){}
+}
+if(ARX)addEventListener('arenadata',codexSkills);
 $('fuseBtn').onclick=()=>{AU.init();AU.play('click');$('fuseOv').classList.remove('hidden')};
 // sound credits (CC BY works must be credited; CC0 listed as thanks)
 const CREDITS=[['ไอคอนสกิลและอาวุธ',[['Game-icons.net','Lorc, Delapouite และผู้ร่วมสร้าง','CC BY 3.0','https://game-icons.net']]],['เพลง',[

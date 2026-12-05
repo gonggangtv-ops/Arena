@@ -40,12 +40,13 @@ window.installMoonfallMenuUX=function(){
     const refreshArt=()=>{
       const status=window.MoonfallUI?.snapshot();if(status?.state!=='loaded')return;const atlas=status.atlas;
       for(const [j,card] of [...codex.children].entries())for(const [i,icon] of [...card.querySelectorAll('.sks span')].entries()){
-        const key=WK[j],cell=atlas.skills[key]?.[i];if(cell===undefined)continue;
-        icon.className='moonfall-menu-skill';icon.textContent='';icon.setAttribute('role','img');icon.setAttribute('aria-label',SK[key][i].n);
+        // the slot's skill (a.js slotOf: the World Editor may give a slot another weapon's skill)
+        const [key,n]=typeof slotOf==='function'?slotOf(card.dataset.weapon||WK[j],i):[WK[j],i],cell=atlas.skills[key]?.[n];if(cell===undefined)continue;
+        icon.className='moonfall-menu-skill';icon.textContent='';icon.setAttribute('role','img');icon.setAttribute('aria-label',SK[key][n].n);
         icon.style.backgroundPosition=(cell%6/5*100)+'% '+(Math.floor(cell/6)/4*100)+'%';
       }
     };
-    window.addEventListener('moonfallui:ready',refreshArt);refreshArt();
+    window.addEventListener('moonfallui:ready',refreshArt);refreshArt();window.MoonfallMenuArt=refreshArt;
     // Keep the primary lobby action reachable above long player/config lists.
     const lobbyActions=document.getElementById('lobbyStart').closest('.row');
     lobbyActions.classList.add('moonfall-lobby-actions');lobbyActions.parentElement.prepend(lobbyActions);

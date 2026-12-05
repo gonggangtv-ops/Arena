@@ -106,16 +106,16 @@ function arenaSkillDetails(me,i){
     return {name:S.n,level:level+1,state:me.xcd>0?'ฟื้นฟู '+arenaSkillTime(Math.ceil(me.xcd)):'พร้อมใช้',
       cooldown:S.cd[level],damage:hit==null?null:'เวท '+arenaSkillNumber(hit),note:notes[S.k]};
   }
-  const W=me.wk,skill=W&&SK[W]?.[i];
+  const [W,j]=me.wk&&SK[me.wk]?slotOf(me.wk,i):[null,i],skill=W&&SK[W]?.[j];   // the slot's skill (a.js slotOf)
   if(!skill)return {name:'ช่องสกิล',state:'เก็บอาวุธเพื่อปลดล็อกสกิล'};
-  const rank=me.skl[i]||0,level=Math.max(0,rank-1),V=SKV[W][i];
+  const rank=me.skl[i]||0,level=slotLi(skill,rank),V=SKV[W][j];
   const rune=wvR(me.wv,i),power=skillRunePower(rune),attack=me.atkDmg*power;
   const amp=(1+spellAmp(me))*power,spell=amp*SKILL_K,arch=WEAPONS[W].arch||W;
-  const spirit=SUMMONER.SO(W),key=spirit&&W==='fOR'&&i===2?'fOR2':(spirit?'SO':arch)+i;
+  const spirit=SUMMONER.SO(W),key=spirit&&W==='fOR'&&j===2?'fOR2':(spirit?'SO':arch)+j;
   const hit=skillHitDamage(key,V,level,attack,spell);
   const magic=['fire','frost','storm','SS'].includes(arch)||spirit||key==='MS1'||key==='RS1';
   const suffix=key==='SS2'?' ต่อธาตุต่อจังหวะ':arenaTickSkills.has(key)?' ต่อจังหวะ':key==='RR0'?' ต่อนัด':key==='SS0'?' ต่อลูก':'';
-  const note=spirit?arenaSpiritSkillNote(me,i,V,level,attack,amp):arenaSkillNotes[arch][i](V,level,attack,me.maxHp,spell);
+  const note=spirit?arenaSpiritSkillNote(me,j,V,level,attack,amp):arenaSkillNotes[arch][j](V,level,attack,me.maxHp,spell);
   const cost=skill.mp[level];
   const state=!rank?'ยังไม่ปลดล็อก · ค่าของเลเวล 1':me.cd[i]>0?'ฟื้นฟู '+arenaSkillTime(Math.ceil(me.cd[i])):
     me.mp<cost?'มานาไม่พอ':me.stunT>0?'ติดสถานะมึน':'พร้อมใช้';

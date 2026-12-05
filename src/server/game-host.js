@@ -69,7 +69,8 @@ return {
     return { sup: { AT: SUP.AT.slice(), WARN: SUP.WARN, ALIVE: SUP.ALIVE, SSR: SUP.SSR, GOLD: SUP.GOLD, TOME: SUP.TOME },
       bty: { MIN: BTY.MIN, G0: BTY.G0, GK: BTY.GK, XK: BTY.XK }, drop: { PICK: DROP.PICK, PICKN: DROP.PICKN, F: DROP.F },
       score: Object.assign({}, RANK_POINTS), odds: Object.assign({}, LOOT_ODDS), loot: JSON.parse(JSON.stringify(LOOT)),
-      bots: Object.assign({}, BOTX, { err: undefined }), think: units.filter(u => u.hero && u.ai && !u.dead).map(u => u.ai.t) };
+      bots: Object.assign({}, BOTX, { err: undefined }), think: units.filter(u => u.hero && u.ai && !u.dead).map(u => u.ai.t),
+      borrowed: typeof SKILL_SLOT_USE !== 'undefined' ? SKILL_SLOT_USE.casts : 0 };
   },
   // what a player coming back would get with the start (arena-rejoin.js), for the tests
   catchup() { return typeof ArenaRejoin !== 'undefined' && ArenaRejoin.state ? ArenaRejoin.state() : null },

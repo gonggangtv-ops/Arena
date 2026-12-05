@@ -5,8 +5,8 @@ export const GAME_VER = 9;
 export function createGame() {
   const G = makeBrowser();
   var window = G.window, self = G.window, document = G.document, localStorage = G.localStorage, sessionStorage = G.sessionStorage, location = G.location, navigator = G.navigator, innerWidth = G.innerWidth, innerHeight = G.innerHeight, devicePixelRatio = G.devicePixelRatio, screen = G.screen, matchMedia = G.matchMedia, getComputedStyle = G.getComputedStyle, requestAnimationFrame = G.requestAnimationFrame, cancelAnimationFrame = G.cancelAnimationFrame, addEventListener = G.addEventListener, removeEventListener = G.removeEventListener, dispatchEvent = G.dispatchEvent, Image = G.Image, Audio = G.Audio, Path2D = G.Path2D, MutationObserver = G.MutationObserver, ResizeObserver = G.ResizeObserver, CanvasRenderingContext2D = G.CanvasRenderingContext2D, ArenaLanguage = G.ArenaLanguage, alert = G.alert, confirm = G.confirm, prompt = G.prompt, open = G.open, scrollTo = G.scrollTo, speechSynthesis = G.speechSynthesis, THREE = G.THREE, setTimeout = G.setTimeout, clearTimeout = G.clearTimeout, setInterval = G.setInterval, clearInterval = G.clearInterval;
-  var ARENA_SHADING, AR_BOSS, AR_GLTF, AR_ICE, AR_KK, AR_MP_SERVER, AR_QN, ArenaAAA, ArenaBossTrial, ArenaEditor, ArenaIce, ArenaLoadMusic, ArenaPFX, ArenaRegions, ArenaRejoin, ArenaVFX, ArenaVFX3D, ArenaVFXPost, ArenaVFXTex, ArenaVitals, AudioContext, CelestialAssets, GOLEM_MODELS, MoonfallLoading, MoonfallUI, P5_CLASS, PK, Peer, RTCPeerConnection, SFX_PACK, SUMMONER, TITAN, TREES, VFXN_GLSL, __game, __noMenu, __pause, __sfxReady, claude, installArenaCombatControls, installArenaMenuUX, installArenaVitals, installCelestialRender = () => {}, installMoonfallBiome = () => {}, installMoonfallEnvironment = () => {}, installMoonfallInventory = () => {}, installMoonfallLoading = () => {}, installMoonfallMenuUX = () => {}, installMoonfallUI = () => {}, installMoonfallVillage = () => {}, webkitAudioContext;
-  G.link({ get document() { return document }, set document(v) { document = v }, get localStorage() { return localStorage }, set localStorage(v) { localStorage = v }, get sessionStorage() { return sessionStorage }, set sessionStorage(v) { sessionStorage = v }, get location() { return location }, set location(v) { location = v }, get navigator() { return navigator }, set navigator(v) { navigator = v }, get innerWidth() { return innerWidth }, set innerWidth(v) { innerWidth = v }, get innerHeight() { return innerHeight }, set innerHeight(v) { innerHeight = v }, get devicePixelRatio() { return devicePixelRatio }, set devicePixelRatio(v) { devicePixelRatio = v }, get screen() { return screen }, set screen(v) { screen = v }, get matchMedia() { return matchMedia }, set matchMedia(v) { matchMedia = v }, get getComputedStyle() { return getComputedStyle }, set getComputedStyle(v) { getComputedStyle = v }, get requestAnimationFrame() { return requestAnimationFrame }, set requestAnimationFrame(v) { requestAnimationFrame = v }, get cancelAnimationFrame() { return cancelAnimationFrame }, set cancelAnimationFrame(v) { cancelAnimationFrame = v }, get addEventListener() { return addEventListener }, set addEventListener(v) { addEventListener = v }, get removeEventListener() { return removeEventListener }, set removeEventListener(v) { removeEventListener = v }, get dispatchEvent() { return dispatchEvent }, set dispatchEvent(v) { dispatchEvent = v }, get Image() { return Image }, set Image(v) { Image = v }, get Audio() { return Audio }, set Audio(v) { Audio = v }, get Path2D() { return Path2D }, set Path2D(v) { Path2D = v }, get MutationObserver() { return MutationObserver }, set MutationObserver(v) { MutationObserver = v }, get ResizeObserver() { return ResizeObserver }, set ResizeObserver(v) { ResizeObserver = v }, get CanvasRenderingContext2D() { return CanvasRenderingContext2D }, set CanvasRenderingContext2D(v) { CanvasRenderingContext2D = v }, get ArenaLanguage() { return ArenaLanguage }, set ArenaLanguage(v) { ArenaLanguage = v }, get alert() { return alert }, set alert(v) { alert = v }, get confirm() { return confirm }, set confirm(v) { confirm = v }, get prompt() { return prompt }, set prompt(v) { prompt = v }, get open() { return open }, set open(v) { open = v }, get scrollTo() { return scrollTo }, set scrollTo(v) { scrollTo = v }, get speechSynthesis() { return speechSynthesis }, set speechSynthesis(v) { speechSynthesis = v }, get THREE() { return THREE }, set THREE(v) { THREE = v }, get setTimeout() { return setTimeout }, set setTimeout(v) { setTimeout = v }, get clearTimeout() { return clearTimeout }, set clearTimeout(v) { clearTimeout = v }, get setInterval() { return setInterval }, set setInterval(v) { setInterval = v }, get clearInterval() { return clearInterval }, set clearInterval(v) { clearInterval = v }, get ARENA_SHADING() { return ARENA_SHADING }, set ARENA_SHADING(v) { ARENA_SHADING = v }, get AR_BOSS() { return AR_BOSS }, set AR_BOSS(v) { AR_BOSS = v }, get AR_GLTF() { return AR_GLTF }, set AR_GLTF(v) { AR_GLTF = v }, get AR_ICE() { return AR_ICE }, set AR_ICE(v) { AR_ICE = v }, get AR_KK() { return AR_KK }, set AR_KK(v) { AR_KK = v }, get AR_MP_SERVER() { return AR_MP_SERVER }, set AR_MP_SERVER(v) { AR_MP_SERVER = v }, get AR_QN() { return AR_QN }, set AR_QN(v) { AR_QN = v }, get ArenaAAA() { return ArenaAAA }, set ArenaAAA(v) { ArenaAAA = v }, get ArenaBossTrial() { return ArenaBossTrial }, set ArenaBossTrial(v) { ArenaBossTrial = v }, get ArenaEditor() { return ArenaEditor }, set ArenaEditor(v) { ArenaEditor = v }, get ArenaIce() { return ArenaIce }, set ArenaIce(v) { ArenaIce = v }, get ArenaLoadMusic() { return ArenaLoadMusic }, set ArenaLoadMusic(v) { ArenaLoadMusic = v }, get ArenaPFX() { return ArenaPFX }, set ArenaPFX(v) { ArenaPFX = v }, get ArenaRegions() { return ArenaRegions }, set ArenaRegions(v) { ArenaRegions = v }, get ArenaRejoin() { return ArenaRejoin }, set ArenaRejoin(v) { ArenaRejoin = v }, get ArenaVFX() { return ArenaVFX }, set ArenaVFX(v) { ArenaVFX = v }, get ArenaVFX3D() { return ArenaVFX3D }, set ArenaVFX3D(v) { ArenaVFX3D = v }, get ArenaVFXPost() { return ArenaVFXPost }, set ArenaVFXPost(v) { ArenaVFXPost = v }, get ArenaVFXTex() { return ArenaVFXTex }, set ArenaVFXTex(v) { ArenaVFXTex = v }, get ArenaVitals() { return ArenaVitals }, set ArenaVitals(v) { ArenaVitals = v }, get AudioContext() { return AudioContext }, set AudioContext(v) { AudioContext = v }, get CelestialAssets() { return CelestialAssets }, set CelestialAssets(v) { CelestialAssets = v }, get GOLEM_MODELS() { return GOLEM_MODELS }, set GOLEM_MODELS(v) { GOLEM_MODELS = v }, get MoonfallLoading() { return MoonfallLoading }, set MoonfallLoading(v) { MoonfallLoading = v }, get MoonfallUI() { return MoonfallUI }, set MoonfallUI(v) { MoonfallUI = v }, get P5_CLASS() { return P5_CLASS }, set P5_CLASS(v) { P5_CLASS = v }, get PK() { return PK }, set PK(v) { PK = v }, get Peer() { return Peer }, set Peer(v) { Peer = v }, get RTCPeerConnection() { return RTCPeerConnection }, set RTCPeerConnection(v) { RTCPeerConnection = v }, get SFX_PACK() { return SFX_PACK }, set SFX_PACK(v) { SFX_PACK = v }, get SUMMONER() { return SUMMONER }, set SUMMONER(v) { SUMMONER = v }, get TITAN() { return TITAN }, set TITAN(v) { TITAN = v }, get TREES() { return TREES }, set TREES(v) { TREES = v }, get VFXN_GLSL() { return VFXN_GLSL }, set VFXN_GLSL(v) { VFXN_GLSL = v }, get __game() { return __game }, set __game(v) { __game = v }, get __noMenu() { return __noMenu }, set __noMenu(v) { __noMenu = v }, get __pause() { return __pause }, set __pause(v) { __pause = v }, get __sfxReady() { return __sfxReady }, set __sfxReady(v) { __sfxReady = v }, get claude() { return claude }, set claude(v) { claude = v }, get installArenaCombatControls() { return installArenaCombatControls }, set installArenaCombatControls(v) { installArenaCombatControls = v }, get installArenaMenuUX() { return installArenaMenuUX }, set installArenaMenuUX(v) { installArenaMenuUX = v }, get installArenaVitals() { return installArenaVitals }, set installArenaVitals(v) { installArenaVitals = v }, get installCelestialRender() { return installCelestialRender }, set installCelestialRender(v) { installCelestialRender = v }, get installMoonfallBiome() { return installMoonfallBiome }, set installMoonfallBiome(v) { installMoonfallBiome = v }, get installMoonfallEnvironment() { return installMoonfallEnvironment }, set installMoonfallEnvironment(v) { installMoonfallEnvironment = v }, get installMoonfallInventory() { return installMoonfallInventory }, set installMoonfallInventory(v) { installMoonfallInventory = v }, get installMoonfallLoading() { return installMoonfallLoading }, set installMoonfallLoading(v) { installMoonfallLoading = v }, get installMoonfallMenuUX() { return installMoonfallMenuUX }, set installMoonfallMenuUX(v) { installMoonfallMenuUX = v }, get installMoonfallUI() { return installMoonfallUI }, set installMoonfallUI(v) { installMoonfallUI = v }, get installMoonfallVillage() { return installMoonfallVillage }, set installMoonfallVillage(v) { installMoonfallVillage = v }, get webkitAudioContext() { return webkitAudioContext }, set webkitAudioContext(v) { webkitAudioContext = v } });
+  var ARENA_SHADING, AR_BOSS, AR_GLTF, AR_ICE, AR_KK, AR_MP_SERVER, AR_QN, ArenaAAA, ArenaBossTrial, ArenaEditor, ArenaIce, ArenaLoadMusic, ArenaPFX, ArenaRegions, ArenaRejoin, ArenaVFX, ArenaVFX3D, ArenaVFXPost, ArenaVFXTex, ArenaVitals, AudioContext, CelestialAssets, GOLEM_MODELS, MoonfallFuseArt, MoonfallLoading, MoonfallMenuArt, MoonfallUI, P5_CLASS, PK, Peer, RTCPeerConnection, SFX_PACK, SUMMONER, TITAN, TREES, VFXN_GLSL, __game, __noMenu, __pause, __sfxReady, claude, installArenaCombatControls, installArenaMenuUX, installArenaVitals, installCelestialRender = () => {}, installMoonfallBiome = () => {}, installMoonfallEnvironment = () => {}, installMoonfallInventory = () => {}, installMoonfallLoading = () => {}, installMoonfallMenuUX = () => {}, installMoonfallUI = () => {}, installMoonfallVillage = () => {}, webkitAudioContext;
+  G.link({ get document() { return document }, set document(v) { document = v }, get localStorage() { return localStorage }, set localStorage(v) { localStorage = v }, get sessionStorage() { return sessionStorage }, set sessionStorage(v) { sessionStorage = v }, get location() { return location }, set location(v) { location = v }, get navigator() { return navigator }, set navigator(v) { navigator = v }, get innerWidth() { return innerWidth }, set innerWidth(v) { innerWidth = v }, get innerHeight() { return innerHeight }, set innerHeight(v) { innerHeight = v }, get devicePixelRatio() { return devicePixelRatio }, set devicePixelRatio(v) { devicePixelRatio = v }, get screen() { return screen }, set screen(v) { screen = v }, get matchMedia() { return matchMedia }, set matchMedia(v) { matchMedia = v }, get getComputedStyle() { return getComputedStyle }, set getComputedStyle(v) { getComputedStyle = v }, get requestAnimationFrame() { return requestAnimationFrame }, set requestAnimationFrame(v) { requestAnimationFrame = v }, get cancelAnimationFrame() { return cancelAnimationFrame }, set cancelAnimationFrame(v) { cancelAnimationFrame = v }, get addEventListener() { return addEventListener }, set addEventListener(v) { addEventListener = v }, get removeEventListener() { return removeEventListener }, set removeEventListener(v) { removeEventListener = v }, get dispatchEvent() { return dispatchEvent }, set dispatchEvent(v) { dispatchEvent = v }, get Image() { return Image }, set Image(v) { Image = v }, get Audio() { return Audio }, set Audio(v) { Audio = v }, get Path2D() { return Path2D }, set Path2D(v) { Path2D = v }, get MutationObserver() { return MutationObserver }, set MutationObserver(v) { MutationObserver = v }, get ResizeObserver() { return ResizeObserver }, set ResizeObserver(v) { ResizeObserver = v }, get CanvasRenderingContext2D() { return CanvasRenderingContext2D }, set CanvasRenderingContext2D(v) { CanvasRenderingContext2D = v }, get ArenaLanguage() { return ArenaLanguage }, set ArenaLanguage(v) { ArenaLanguage = v }, get alert() { return alert }, set alert(v) { alert = v }, get confirm() { return confirm }, set confirm(v) { confirm = v }, get prompt() { return prompt }, set prompt(v) { prompt = v }, get open() { return open }, set open(v) { open = v }, get scrollTo() { return scrollTo }, set scrollTo(v) { scrollTo = v }, get speechSynthesis() { return speechSynthesis }, set speechSynthesis(v) { speechSynthesis = v }, get THREE() { return THREE }, set THREE(v) { THREE = v }, get setTimeout() { return setTimeout }, set setTimeout(v) { setTimeout = v }, get clearTimeout() { return clearTimeout }, set clearTimeout(v) { clearTimeout = v }, get setInterval() { return setInterval }, set setInterval(v) { setInterval = v }, get clearInterval() { return clearInterval }, set clearInterval(v) { clearInterval = v }, get ARENA_SHADING() { return ARENA_SHADING }, set ARENA_SHADING(v) { ARENA_SHADING = v }, get AR_BOSS() { return AR_BOSS }, set AR_BOSS(v) { AR_BOSS = v }, get AR_GLTF() { return AR_GLTF }, set AR_GLTF(v) { AR_GLTF = v }, get AR_ICE() { return AR_ICE }, set AR_ICE(v) { AR_ICE = v }, get AR_KK() { return AR_KK }, set AR_KK(v) { AR_KK = v }, get AR_MP_SERVER() { return AR_MP_SERVER }, set AR_MP_SERVER(v) { AR_MP_SERVER = v }, get AR_QN() { return AR_QN }, set AR_QN(v) { AR_QN = v }, get ArenaAAA() { return ArenaAAA }, set ArenaAAA(v) { ArenaAAA = v }, get ArenaBossTrial() { return ArenaBossTrial }, set ArenaBossTrial(v) { ArenaBossTrial = v }, get ArenaEditor() { return ArenaEditor }, set ArenaEditor(v) { ArenaEditor = v }, get ArenaIce() { return ArenaIce }, set ArenaIce(v) { ArenaIce = v }, get ArenaLoadMusic() { return ArenaLoadMusic }, set ArenaLoadMusic(v) { ArenaLoadMusic = v }, get ArenaPFX() { return ArenaPFX }, set ArenaPFX(v) { ArenaPFX = v }, get ArenaRegions() { return ArenaRegions }, set ArenaRegions(v) { ArenaRegions = v }, get ArenaRejoin() { return ArenaRejoin }, set ArenaRejoin(v) { ArenaRejoin = v }, get ArenaVFX() { return ArenaVFX }, set ArenaVFX(v) { ArenaVFX = v }, get ArenaVFX3D() { return ArenaVFX3D }, set ArenaVFX3D(v) { ArenaVFX3D = v }, get ArenaVFXPost() { return ArenaVFXPost }, set ArenaVFXPost(v) { ArenaVFXPost = v }, get ArenaVFXTex() { return ArenaVFXTex }, set ArenaVFXTex(v) { ArenaVFXTex = v }, get ArenaVitals() { return ArenaVitals }, set ArenaVitals(v) { ArenaVitals = v }, get AudioContext() { return AudioContext }, set AudioContext(v) { AudioContext = v }, get CelestialAssets() { return CelestialAssets }, set CelestialAssets(v) { CelestialAssets = v }, get GOLEM_MODELS() { return GOLEM_MODELS }, set GOLEM_MODELS(v) { GOLEM_MODELS = v }, get MoonfallFuseArt() { return MoonfallFuseArt }, set MoonfallFuseArt(v) { MoonfallFuseArt = v }, get MoonfallLoading() { return MoonfallLoading }, set MoonfallLoading(v) { MoonfallLoading = v }, get MoonfallMenuArt() { return MoonfallMenuArt }, set MoonfallMenuArt(v) { MoonfallMenuArt = v }, get MoonfallUI() { return MoonfallUI }, set MoonfallUI(v) { MoonfallUI = v }, get P5_CLASS() { return P5_CLASS }, set P5_CLASS(v) { P5_CLASS = v }, get PK() { return PK }, set PK(v) { PK = v }, get Peer() { return Peer }, set Peer(v) { Peer = v }, get RTCPeerConnection() { return RTCPeerConnection }, set RTCPeerConnection(v) { RTCPeerConnection = v }, get SFX_PACK() { return SFX_PACK }, set SFX_PACK(v) { SFX_PACK = v }, get SUMMONER() { return SUMMONER }, set SUMMONER(v) { SUMMONER = v }, get TITAN() { return TITAN }, set TITAN(v) { TITAN = v }, get TREES() { return TREES }, set TREES(v) { TREES = v }, get VFXN_GLSL() { return VFXN_GLSL }, set VFXN_GLSL(v) { VFXN_GLSL = v }, get __game() { return __game }, set __game(v) { __game = v }, get __noMenu() { return __noMenu }, set __noMenu(v) { __noMenu = v }, get __pause() { return __pause }, set __pause(v) { __pause = v }, get __sfxReady() { return __sfxReady }, set __sfxReady(v) { __sfxReady = v }, get claude() { return claude }, set claude(v) { claude = v }, get installArenaCombatControls() { return installArenaCombatControls }, set installArenaCombatControls(v) { installArenaCombatControls = v }, get installArenaMenuUX() { return installArenaMenuUX }, set installArenaMenuUX(v) { installArenaMenuUX = v }, get installArenaVitals() { return installArenaVitals }, set installArenaVitals(v) { installArenaVitals = v }, get installCelestialRender() { return installCelestialRender }, set installCelestialRender(v) { installCelestialRender = v }, get installMoonfallBiome() { return installMoonfallBiome }, set installMoonfallBiome(v) { installMoonfallBiome = v }, get installMoonfallEnvironment() { return installMoonfallEnvironment }, set installMoonfallEnvironment(v) { installMoonfallEnvironment = v }, get installMoonfallInventory() { return installMoonfallInventory }, set installMoonfallInventory(v) { installMoonfallInventory = v }, get installMoonfallLoading() { return installMoonfallLoading }, set installMoonfallLoading(v) { installMoonfallLoading = v }, get installMoonfallMenuUX() { return installMoonfallMenuUX }, set installMoonfallMenuUX(v) { installMoonfallMenuUX = v }, get installMoonfallUI() { return installMoonfallUI }, set installMoonfallUI(v) { installMoonfallUI = v }, get installMoonfallVillage() { return installMoonfallVillage }, set installMoonfallVillage(v) { installMoonfallVillage = v }, get webkitAudioContext() { return webkitAudioContext }, set webkitAudioContext(v) { webkitAudioContext = v } });
   const room = (function () {
 const ARENA_PUBLISHED_PROJECT={"version": 2, "seed": null, "kinds": {}, "spawns": {}, "meteor": {}, "tuning": {}, "layout": {}};
 const CURSED=true;const MOON=false;
@@ -74,13 +74,26 @@ const SKV={
   sword:[{dmg:[60,105,150,195],stun:[.7,.85,1,1.15]},{sh:[90,150,210,270]},{dmg:[200,300,400],stun:[1.2,1.4,1.6],r:[250,270,290]}],
   axe:[{dmg:[22,34,46,58],n:7},{slow:[.3,.35,.4,.45],as:[.3,.4,.5,.6]},{dmg:[220,330,440],stun:[1,1.2,1.4],w:170}],
   dagger:[{dmg:[70,115,160,205]},{t:[3,3.5,4,4.5],spd:[.15,.2,.25,.3],bs:[70,115,160,205]},{dmg:[52,78,104],n:6}],
-  bow:[{dmg:[60,95,130,165]},{dmg:[50,80,110,140],root:[1,1.25,1.5,1.75]},{dmg:[30,46,62]}],
+  bow:[{dmg:[60,95,130,165]},{dmg:[50,80,110,140],root:[1,1.25,1.5,1.75]},{dmg:[30,46,62],r:260}],
   fire:[{dmg:[95,150,205,260]},{dmg:[65,100,135,170],burn:[9,13,17,21]},{dmg:[240,350,460],r:[220,240,260],burn:[26,38,50]}],
-  frost:[{dmg:[85,140,195,250]},{dmg:[65,105,145,185],root:[.8,1,1.2,1.4]},{dmg:[27,40,53],stun:[.8,1,1.2]}],
+  frost:[{dmg:[85,140,195,250]},{dmg:[65,105,145,185],root:[.8,1,1.2,1.4],r:240},{dmg:[27,40,53],stun:[.8,1,1.2],r:330}],
   gsword:[{dmg:[85,135,185,235],slow:[.3,.35,.4,.45]},{dmg:[60,95,130,165],kb:900},{dmg:[260,380,500]}],
-  xbow:[{dmg:[65,100,135,170]},{dmg:[25,40,55,70],root:[1,1.15,1.3,1.45]},{dmg:[36,54,72],stun:[.5,.65,.8]}],
-  storm:[{dmg:[74,118,162,206],n:[3,3,4,4]},{dmg:[18,27,36,45]},{dmg:[46,70,94],stun:[.6,.8,1]}]
+  xbow:[{dmg:[65,100,135,170],boom:130},{dmg:[25,40,55,70],root:[1,1.15,1.3,1.45],boom:150},{dmg:[36,54,72],stun:[.5,.65,.8],r:250}],
+  storm:[{dmg:[74,118,162,206],n:[3,3,4,4],bounce:330},{dmg:[18,27,36,45]},{dmg:[46,70,94],stun:[.6,.8,1],r:310}]
 };
+// area sizes the base skills had as fixed numbers in b.js (owner 2026-12-05 "ปรับระยะสกิว"): r = the area's radius, boom = the blast
+// radius of a bolt, bounce = how far a lightning chain jumps; World Editor → สกิลอาวุธ
+SKV.fire[0].boom=110;SKV.fire[1].r=230;
+// Skill slots (World Editor → ข้อมูลเกม → สกิลอาวุธ → ใช้สกิลของ, owner 2026-12-05 "ปรับระยะสกิว เปลี่ยนสกิว"): a weapon's Q, E or R
+// may run another weapon's skill. SKILL_SLOT['sword.0']='dagger.0' gives the sword's Q the dagger's Q; unset or itself = its own.
+// The slot keeps its level, cooldown and rune; the skill brings its mana cost, cooldown, range and power, and arena-skill-slots.js
+// casts it. Whatever shows, aims or weighs a slot asks slotOf / skillOf / powerOf instead of SK[weapon][slot].
+const SKILL_SLOT={};
+function slotOf(w,i){const v=SKILL_SLOT[w+'.'+i];if(v&&v!==w+'.'+i){const d=v.lastIndexOf('.'),k=v.slice(0,d),j=+v.slice(d+1);if(SK[k]&&SK[k][j])return [k,j]}return [w,i]}
+const skillOf=(w,i)=>{const [k,j]=slotOf(w,i);return SK[k]&&SK[k][j]};
+const powerOf=(w,i)=>{const [k,j]=slotOf(w,i);return SKV[k]&&SKV[k][j]};
+// a slot's level as an index into its skill's tables: an R skill (3 levels) in a Q slot (4) stays at its last level
+const slotLi=(s,L)=>Math.max(0,Math.min(L,s.cd.length)-1);
 // ===================== WEAPON FUSION =====================
 // Carry two different weapons; once the match clock passes 10:00 they fuse into one of these (new skills, better stats).
 // Recipe = the two weapons' families: M melee · R ranged · S spell (the spell's element flavours the result).
@@ -1623,31 +1636,31 @@ function cast0(u,i,ap){
     case 'bow0':{face();const hs=new Set();for(let k=-2;k<=2;k++){const a=Math.atan2(ny,nx)+k*.13;proj(u,Math.cos(a),Math.sin(a),{spd:1150,r:9,dmg:hit,type:'p',kind:0,life:rngS/1150,hit:hs})}sndAt('shoot',u.x,u.y);break}
     case 'bow1':{face();proj(u,nx,ny,{spd:1300,r:12,dmg:hit,type:'p',kind:5,root:V.root[li],life:rngS/1300});
       let mx=-nx,my=-ny;u.dash={vx:mx*1100,vy:my*1100,t:.26,hit:null};sndAt('dash',u.x,u.y);fxE('dash',{id:u.id,x:u.x|0,y:u.y|0,a:+Math.atan2(my,mx).toFixed(2)});break}
-    case 'bow2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:260,dmg:hit,type:'p',owner:u,kind:'rain',dot:3,tick:.3,slow:.6,slowAmt:.3});sndAt('rain',p.x,p.y);break}
-    case 'fire0':face();proj(u,nx,ny,{spd:820,r:18,dmg:hit,type:'m',kind:2,boom:110,bkind:'boom',el:'fire',elP:1,life:rngS/820});sndAt('orb',u.x,u.y);break;
-    case 'fire1':{u.castAnim=.4;for(const o of units){if(o.dead||!isEnemy(u,o))continue;const dd=dist(u,o);if(dd>230+o.r*.6)continue;dealDamage(o,hit,'m',u);if(o.dead)continue;
+    case 'bow2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:V.r,dmg:hit,type:'p',owner:u,kind:'rain',dot:3,tick:.3,slow:.6,slowAmt:.3});sndAt('rain',p.x,p.y);break}
+    case 'fire0':face();proj(u,nx,ny,{spd:820,r:18,dmg:hit,type:'m',kind:2,boom:V.boom,bkind:'boom',el:'fire',elP:1,life:rngS/820});sndAt('orb',u.x,u.y);break;
+    case 'fire1':{u.castAnim=.4;for(const o of units){if(o.dead||!isEnemy(u,o))continue;const dd=dist(u,o);if(dd>V.r+o.r*.6)continue;dealDamage(o,hit,'m',u);if(o.dead)continue;
         o.burnT=3;o.burnDps=V.burn[li]*SA;o.burnSrc=u;stAdd(u,o,'fire',2);if(!o.boss&&!o.golem){const kx=(o.x-u.x)/(dd||1),ky=(o.y-u.y)/(dd||1);o.kb={vx:kx*900,vy:ky*900,t:.28};o.dash=null}}
-      aoe({x:u.x,y:u.y,r:230,dmg:0,owner:u,kind:'nova',fxOnly:true,vis:.45});sndAt('nova',u.x,u.y);emit({t:'k',a:5,x:u.x|0,y:u.y|0});break}
+      aoe({x:u.x,y:u.y,r:V.r,dmg:0,owner:u,kind:'nova',fxOnly:true,vis:.45});sndAt('nova',u.x,u.y);emit({t:'k',a:5,x:u.x|0,y:u.y|0});break}
     case 'fire2':{face();const tu=ft||tg.t;const lead=tu?{x:tg.x+(tu.mvx||0)*speedOf(tu)*.6,y:tg.y+(tu.mvy||0)*speedOf(tu)*.6}:tg;const p=clampTo(u,lead,rngS);aoe({x:p.x,y:p.y,r:V.r[li],dmg:hit,type:'m',owner:u,delay:.85,kind:'meteor',big:true,burn:V.burn[li]*SA,el:'fire',elP:1});sndAt('meteor',p.x,p.y);break}
     case 'frost0':face();proj(u,nx,ny,{spd:1250,r:16,dmg:hit,type:'m',kind:4,pierce:1,slow:2,slowAmt:.4,el:'frost',elP:1,life:rngS/1250});sndAt('lance',u.x,u.y);break;
-    case 'frost1':u.castAnim=.4;aoe({x:u.x,y:u.y,r:240,dmg:hit,type:'m',owner:u,kind:'frost',root:V.root[li],slow:V.root[li]+2,slowAmt:.4,el:'frost',elP:1});sndAt('frost',u.x,u.y);break;
-    case 'frost2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:330,dmg:hit,type:'m',owner:u,kind:'blizz',dot:4,tick:.4,slow:.6,slowAmt:.5,endStun:V.stun[li],st:'frost'});sndAt('freeze',p.x,p.y);break}
+    case 'frost1':u.castAnim=.4;aoe({x:u.x,y:u.y,r:V.r,dmg:hit,type:'m',owner:u,kind:'frost',root:V.root[li],slow:V.root[li]+2,slowAmt:.4,el:'frost',elP:1});sndAt('frost',u.x,u.y);break;
+    case 'frost2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:V.r,dmg:hit,type:'m',owner:u,kind:'blizz',dot:4,tick:.4,slow:.6,slowAmt:.5,endStun:V.stun[li],st:'frost'});sndAt('freeze',p.x,p.y);break}
     // ---- greatsword ----
     case 'gsword0':{face();u.atkAnim=.3;const ang=Math.atan2(ny,nx);aoe({x:u.x,y:u.y,r:rngS,len:rngS,ang,arc:.95,shape:'cone',dmg:hit,type:'p',owner:u,kind:'crescent',slow:1.6,slowAmt:V.slow[li],vis:.4});sndAt('heavy',u.x,u.y);emit({t:'k',a:6,x:u.x|0,y:u.y|0});break}
     case 'gsword1':{u.castAnim=.4;u.spinT=Math.max(u.spinT,.35);u.spinTick=99;aoe({x:u.x,y:u.y,r:rngS,dmg:hit,type:'p',owner:u,kind:'whirl',kb:V.kb,stun:.5,vis:.45});sndAt('spin',u.x,u.y);break}
     case 'gsword2':{face();proj(u,nx,ny,{spd:1050,r:62,wr:20,dmg:hit,type:'p',kind:6,pierce:1,slow:2,slowAmt:.45,life:rngS/1050});sndAt('heavy',u.x,u.y);sndAt('lance',u.x,u.y);emit({t:'k',a:8,x:u.x|0,y:u.y|0});break}
     // ---- crossbow ----
-    case 'xbow0':face();proj(u,nx,ny,{spd:1300,r:12,dmg:hit,type:'p',kind:8,boom:130,btype:'p',life:rngS/1300});sndAt('shoot',u.x,u.y);break;
-    case 'xbow1':face();proj(u,nx,ny,{spd:1000,r:16,dmg:hit,type:'p',kind:9,boom:150,btype:'p',bkind:'net',broot:V.root[li],life:rngS/1000});sndAt('shoot',u.x,u.y);break;
-    case 'xbow2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:250,dmg:hit,type:'p',owner:u,kind:'volley',delay:.35,dot:1.8,tick:.3,slow:.5,slowAmt:.35,endStun:V.stun[li]});sndAt('rain',p.x,p.y);break}
+    case 'xbow0':face();proj(u,nx,ny,{spd:1300,r:12,dmg:hit,type:'p',kind:8,boom:V.boom,btype:'p',life:rngS/1300});sndAt('shoot',u.x,u.y);break;
+    case 'xbow1':face();proj(u,nx,ny,{spd:1000,r:16,dmg:hit,type:'p',kind:9,boom:V.boom,btype:'p',bkind:'net',broot:V.root[li],life:rngS/1000});sndAt('shoot',u.x,u.y);break;
+    case 'xbow2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:V.r,dmg:hit,type:'p',owner:u,kind:'volley',delay:.35,dot:1.8,tick:.3,slow:.5,slowAmt:.35,endStun:V.stun[li]});sndAt('rain',p.x,p.y);break}
     // ---- lightning staff ----
     case 'storm0':{const t=ft&&dist(u,ft)<=rngS+40?ft:ap?tg.t:nearestEnemy(u,rngS,true);if(!t)return false;const d0=dist(u,t)||1;u.fx=(t.x-u.x)/d0;u.fy=(t.y-u.y)/d0;u.revealT=1.2;u.castAnim=.4;
       const struck=new Set(),pts=[[u.x|0,u.y|0]];let cur=t,dm=hit;
       for(let k=0;k<V.n[li]&&cur;k++){struck.add(cur);pts.push([cur.x|0,cur.y|0]);dealDamage(cur,dm,'m',u);if(!cur.dead){cur.stunT=Math.max(cur.stunT,.18);stAdd(u,cur,'storm',2)}dm*=.8;
-        let nb=null,bd=330;for(const o of units){if(o.dead||struck.has(o)||!isEnemy(u,o))continue;const dd=dist(cur,o);if(dd<bd){bd=dd;nb=o}}cur=nb}
+        let nb=null,bd=V.bounce;for(const o of units){if(o.dead||struck.has(o)||!isEnemy(u,o))continue;const dd=dist(cur,o);if(dd<bd){bd=dd;nb=o}}cur=nb}
       fxE('chain',{x:u.x|0,y:u.y|0,p:pts});sndAt('lance',t.x,t.y);break}
     case 'storm1':u.castAnim=.4;aoe({x:u.x,y:u.y,r:rngS,dmg:hit,type:'m',owner:u,kind:'static',follow:u,followAll:true,dot:3,tick:.5,slow:.6,slowAmt:.35,st:'storm',stP:.5});sndAt('nova',u.x,u.y);break;
-    case 'storm2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:310,dmg:hit,type:'m',owner:u,kind:'thunder',delay:.3,dot:1.6,tick:.32,endStun:V.stun[li],st:'storm',stP:.6});sndAt('thunder',p.x,p.y);break}
+    case 'storm2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:V.r,dmg:hit,type:'m',owner:u,kind:'thunder',delay:.3,dot:1.6,tick:.32,endStun:V.stun[li],st:'storm',stP:.6});sndAt('thunder',p.x,p.y);break}
     default:if(!FUSED[u.wk]||castF(u,i,li,V,A,SA,rngS,tg,nx,ny,d,ft,ap,face)===false)return false;
   }
   u.mp-=cost;u.cd[i]=s.cd[li]*cdMul(u);return true;
@@ -1872,10 +1885,10 @@ const SKA={sword:['dir','self','area'],axe:['self','self','dir'],dagger:['unit',
 // fused weapons by archetype: aim kind, circle radius (V = the skill's own r) and line width per skill slot
 const SKA_F={MM:{t:['dir','self','area'],r:[0,0,'V'],w:[80,0,0]},MR:{t:['dir','dir','self'],r:[0,0,0],w:[48,50,0]},MS:{t:['dir','self','area'],r:[0,0,'V'],w:[112,0,0]},
   RS:{t:['cone','area','area'],r:[0,220,280],w:[0,0,0]},RR:{t:['dir','area','dir'],r:[0,170,0],w:[40,0,92]},SS:{t:['dir','self','area'],r:[0,0,320],w:[44,0,0]}};
-function skAim(u,i){if(!u||!u.wk||!u.skl[i])return null;const li=u.skl[i]-1,s=SK[u.wk][i],V=SKV[u.wk][i],k=u.wk+i;const range=s.range[li]||0;
-  if(FUSED[u.wk]){const A=SKA_F[WEAPONS[u.wk].arch],t=A.t[i];let r=A.r[i]==='V'?V.r[li]:A.r[i];if(!r&&t==='self')r=range;return{t,range,r,w:A.w[i]||40,arc:t==='cone'?.32:0}}
-  const t=SKA[u.wk][i];
-  const r={sword2:V.r&&V.r[li],bow2:260,fire2:V.r&&V.r[li],frost2:330,xbow2:250,storm2:310}[k]||(t==='self'?range:0);
+function skAim(u,i){if(!u||!u.wk||!u.skl[i])return null;const [W,j]=slotOf(u.wk,i),s=SK[W][j],li=slotLi(s,u.skl[i]),V=SKV[W][j],k=W+j;const range=s.range[li]||0;   // the slot's skill (a.js slotOf)
+  if(FUSED[W]){const A=SKA_F[WEAPONS[W].arch],t=A.t[j];let r=A.r[j]==='V'?V.r[li]:A.r[j];if(!r&&t==='self')r=range;return{t,range,r,w:A.w[j]||40,arc:t==='cone'?.32:0}}
+  const t=SKA[W][j];
+  const r={sword2:V.r&&V.r[li],bow2:V.r,fire2:V.r&&V.r[li],frost2:V.r,xbow2:V.r,storm2:V.r}[k]||(t==='self'?range:0);
   const w={sword0:70,axe2:V.w,bow1:30,fire0:40,frost0:34,gsword2:124,xbow0:30,xbow1:36}[k]||40;
   return{t,range,r,w,arc:k==='gsword0'?.95:k==='bow0'?.3:0}}
 let aimSt=null,arenaHeldSkill=null;
@@ -1987,7 +2000,7 @@ function bestCreep(u,range){let best=null,bs=1e9;const hpR=u.hp/u.maxHp;if(hpR<.
   return best}
 function nearestShrine(u,range){let best=null,bd=range;for(const s of WD.shrines){const d=dist(u,s);if(d<bd&&Math.hypot(s.x-zone.x,s.y-zone.y)<zone.r-100){bd=d;best=s}}return best}
 function aiSkills(u,t,d,hpR){const k=u.wk;if(!k)return;
-  const can=i=>u.skl[i]>0&&u.cd[i]<=0&&u.mp>=SK[k][i].mp[u.skl[i]-1];const rg=i=>SK[k][i].range[u.skl[i]-1];
+  const can=i=>{const s=skillOf(k,i);return u.skl[i]>0&&u.cd[i]<=0&&u.mp>=s.mp[slotLi(s,u.skl[i])]};const rg=i=>{const s=skillOf(k,i);return s.range[slotLi(s,u.skl[i])]};
   const big=t.hero||t.golem||t.boss;const thr=t.hp/t.maxHp;
   if(FUSED[k]){const a=WEAPONS[k].arch;
     if(can(2)&&(big||Math.random()<.08)&&!(t.hero&&thr<.12)){
@@ -3189,9 +3202,9 @@ function drawBtnAtk(B,me){const ring=me.wk&&me.wt>0?TIERS[me.wt].c:'#b4bcc6';con
   btnBase(B.x,B.y,B.r,pr,ring,me.wk&&FUSED[me.wk]?WEAPONS[me.wk].glow:'#59626e');ctx.fillStyle='#fff';
   const wi=wpIco(me);ctx.textAlign='center';ctx.textBaseline='middle';if(wi){const ir=B.r*(pr?.82:.87);ctx.save();ctx.beginPath();ctx.arc(B.x,B.y,ir,0,7);ctx.clip();ctx.drawImage(wi,B.x-ir,B.y-ir,ir*2,ir*2);ctx.restore()}else{ctx.font=`${B.r*.8}px sans-serif`;icoMono(1);ctx.fillText(me.wk?WEAPONS[me.wk].ic:'✊',B.x,B.y+2);icoMono(0)}ctx.textBaseline='alphabetic'}
 function drawSkillBtn(B,i,me){
-  const sk=me.wk?SK[me.wk][i]:null,L=me.skl[i],cd=Math.max(0,me.cd[i]),li=Math.max(0,L-1),cost=sk?sk.mp[li]:0,max=sk?sk.cd[li]*cdMul(me):1,noMana=sk&&L>0&&me.mp<cost;const pr=press[i+1]>0;
+  const sk=me.wk?skillOf(me.wk,i):null,L=me.skl[i],cd=Math.max(0,me.cd[i]),li=sk?slotLi(sk,L):0,cost=sk?sk.mp[li]:0,max=sk?sk.cd[li]*cdMul(me):1,noMana=sk&&L>0&&me.mp<cost;const pr=press[i+1]>0;
   {const off=L===0||!sk;btnBase(B.x,B.y,B.r,pr,off?'#4e5258':cd>0?'#5e636a':i===2?'#d9c48a':'#a9b1bb',off?'#2a2c30':i===2?'#c8641a':me.wk&&WEAPONS[me.wk].col||'#5a6068',off||cd>0);ctx.fillStyle='#fff'}
-  const icn=sk&&skIco(me.wk,i);ctx.textAlign='center';ctx.textBaseline='middle';
+  const icn=sk&&skIco(...slotOf(me.wk,i));ctx.textAlign='center';ctx.textBaseline='middle';
   if(icn){const ir=B.r*(pr?.82:.87);ctx.save();if(L===0&&ICO_F)ctx.filter='grayscale(.85) brightness(.8)';ctx.globalAlpha=L===0?.75:cd>0?.7:1;ctx.beginPath();ctx.arc(B.x,B.y,ir,0,7);ctx.clip();ctx.drawImage(icn,B.x-ir,B.y-ir,ir*2,ir*2);ctx.restore();ctx.fillStyle='#fff'}
   else{ctx.globalAlpha=L===0||!sk?.3:cd>0?.45:1;ctx.font=`${B.r*.85}px sans-serif`;icoMono(1);ctx.fillText(sk?sk.ic:['Q','W','R'][i],B.x,B.y+2);icoMono(0);ctx.globalAlpha=1}
   if(noMana&&cd<=0){ctx.fillStyle='rgba(30,60,200,.45)';ctx.beginPath();ctx.arc(B.x,B.y,B.r-2,0,7);ctx.fill()}
@@ -3271,6 +3284,16 @@ function recipeTxt(F){const M='🗡️🪓🔪⚔️',R='🏹🎯',S=k=>WEAPONS[
   return F.arch==='MM'?`${M} ประชิด 2 ชนิด`:F.arch==='MR'?`${M} ประชิด + ${R} ยิงไกล`:F.arch==='RR'?'🏹 ธนูยาว + 🎯 หน้าไม้':F.arch==='MS'?`${M} ประชิด + ${S(F.el)}`:F.arch==='RS'?`${R} ยิงไกล + ${S(F.el)}`:`${WEAPONS[F.el].ic} + ${WEAPONS[F.el2].ic} คทา 2 ธาตุ`}
 {const G=$('fuseGrid');for(const k of FK){const F=WEAPONS[k],el=document.createElement('div');el.className='fcard';if(ARX)el.dataset.weapon=k;el.style.borderColor=hexA(F.glow,.55);
   el.innerHTML=`<div class="fh2"><span class="ic">${F.ic}</span><div><b>${F.n}</b><div class="rc">${recipeTxt(F)}</div></div></div><small>${F.desc}</small><div class="sks">${SK[k].map((s,i)=>`<span>${s.ic} ${['Q','E','R'][i]} · ${s.n}</span>`).join('')}</div>`;G.appendChild(el)}}
+// a slot may run another weapon's skill (World Editor, a.js slotOf): the cards show what each slot does with the game data in use,
+// again whenever it changes (arena-project.js 'arenadata'), then the menu and fusion screens put their artwork back on
+function codexSkills(){
+  for(const sks of document.querySelectorAll('#codex .wcard[data-weapon] .sks')){const k=sks.parentNode.dataset.weapon;if(!SK[k])continue;
+    sks.innerHTML=[0,1,2].map(i=>{const s=skillOf(k,i);return `<span title="${s.n}">${s.ic}</span>`}).join(' ')}
+  for(const sks of document.querySelectorAll('#fuseGrid .fcard[data-weapon] .sks')){const k=sks.parentNode.dataset.weapon;if(!SK[k])continue;
+    sks.innerHTML=[0,1,2].map(i=>{const s=skillOf(k,i);return `<span>${s.ic} ${['Q','E','R'][i]} · ${s.n}</span>`}).join('')}
+  try{window.MoonfallMenuArt&&MoonfallMenuArt();window.MoonfallFuseArt&&MoonfallFuseArt()}catch(e){}
+}
+if(ARX)addEventListener('arenadata',codexSkills);
 $('fuseBtn').onclick=()=>{AU.init();AU.play('click');$('fuseOv').classList.remove('hidden')};
 // sound credits (CC BY works must be credited; CC0 listed as thanks)
 const CREDITS=[['ไอคอนสกิลและอาวุธ',[['Game-icons.net','Lorc, Delapouite และผู้ร่วมสร้าง','CC BY 3.0','https://game-icons.net']]],['เพลง',[
@@ -7114,12 +7137,12 @@ const _bc=bestCreep;bestCreep=function(u,range){const P=units.filter(o=>o.pet&&!
 const _ct=curTick;curTick=function(dt){_ct(dt);purgeT-=dt;if(purgeT<=0){purgeT=1;purge()}};
 // bots: spirits early, command when a spirit is up, the big one on anything big
 const _ai=aiSkills;aiSkills=function(u,t,d,hpR){if(!SO(u.wk))return _ai(u,t,d,hpR);const W=u.wk;
-  const can=i=>u.skl[i]>0&&u.cd[i]<=0&&u.mp>=SK[W][i].mp[u.skl[i]-1],rg=i=>SK[W][i].range[u.skl[i]-1],big=t.hero||t.golem||t.boss;
+  const can=i=>{const s=skillOf(W,i);return u.skl[i]>0&&u.cd[i]<=0&&u.mp>=s.mp[slotLi(s,u.skl[i])]},rg=i=>{const s=skillOf(W,i);return s.range[slotLi(s,u.skl[i])]},big=t.hero||t.golem||t.boss;
   if(can(2)&&(big||Math.random()<.08)&&d<rg(2)*.9&&!(t.hero&&t.hp/t.maxHp<.12))return cast(u,2);
   if(can(0)&&d<720&&petsOf(u).filter(p=>p.kind!=='sguard'&&p.kind!=='swarlord').length<2)return cast(u,0);
   if(can(1)&&d<rg(1)*.95&&(petsOf(u).length||t.hero))return cast(u,1)};
 const _ae=aiEscape;aiEscape=function(u,t,d){if(SO(u.wk)){if(u.skl[0]&&u.cd[0]<=0&&d<300)cast(u,0);return}return _ae(u,t,d)};
-const _sa=skAim;skAim=function(u,i){const a=_sa(u,i);if(a&&SO(u.wk)&&i===2)a.r=SKV[u.wk][2].r[u.skl[i]-1];return a};
+const _sa=skAim;skAim=function(u,i){const a=_sa(u,i);if(!a||!u.wk)return a;const [W,j]=slotOf(u.wk,i);if(SO(W)&&j===2)a.r=SKV[W][2].r[slotLi(SK[W][2],u.skl[i])];return a};
 // ---- network: [..., -2, PK index, owner id, element (0 none, 1 fire, 2 frost, 3 storm)] ----
 const _mr=mobRow;mobRow=function(o){if(o.pet)return[o.id,o.x|0,o.y|0,o.hp|0,uflags(o),Math.round(o.fx*99),Math.round(o.fy*99),o.maxHp,-2,PK.indexOf(o.kind),o.owner?o.owner.id:-1,o.pel?EL.indexOf(o.pel)+1:0];return _mr(o)};
 const _as=applySnap;applySnap=function(d){if(d&&d.m)for(const r of d.m){if(r.length>10&&r[8]===-2&&PK[r[9]]&&!UMAP.get(r[0])){const o=UMAP.get(r[10]);const p=mkPet(r[0],PK[r[9]],r[1],r[2],o||null);p.pel=EL[(r[11]|0)-1]||null;addUnit(p)}}return _as(d)};
@@ -11962,7 +11985,7 @@ function createArenaCatalog(){
     r:[1,2000],radius:[1,2000],n:[1,32,1],wolf:[0,8,1],max:[1,99,1],every:[1,100,1],
     mr:[0,.95],slowAmt:unit,slow:[0,60],heal:unit,shield:unit,haste:[0,5],crit:unit,ls:unit,
     chill:unit,mark:unit,dr:[0,.95],root:[0,120],stun:[0,120],t:positive,
-    xp:integer,p:integer,perLevel:amount,dmg:amount,hp:[1,1000000],leash:[1,5000],spd:[0,2000]
+    xp:integer,p:integer,perLevel:amount,dmg:amount,hp:[1,1000000],leash:[1,5000],spd:[0,2000],boom:[1,2000],bounce:[1,2000]
   };
   function add(group,id,label){
     const entry={group,id:group+'.'+id,label,fields:[]};entries.push(entry);return entry;
@@ -11990,8 +12013,13 @@ function createArenaCatalog(){
   for(const [id,w] of Object.entries({unarmed:FISTS,...WEAPONS})){
     bindKeys(add('weapons',id,w.n),w,weaponKeys,{hp:amount,dmg:[0,50],spd:[-.9,5]});
   }
+  // which skill each slot runs (a.js SKILL_SLOT, arena-skill-slots.js): any weapon's skill, by default the slot's own
+  const skillIds=Object.entries(SK).flatMap(([w,s])=>s.map((_,i)=>w+'.'+i));
   for(const [weapon,slots] of Object.entries(SK))slots.forEach((skill,i)=>{
     const entry=add('skills',weapon+'.'+i,WEAPONS[weapon].n+' · '+'QER'[i]+' · '+skill.n);
+    if(typeof SKILL_SLOT!=='undefined'){const id=weapon+'.'+i,path=entry.id+'.use';SKILL_SLOT[id]??=id;
+      const field={path,caption:'use',rank:0,initial:id,kind:'choice',options:skillIds,limits:[0,0],write(v){SKILL_SLOT[id]=v}};
+      fields.set(path,field);entry.fields.push(field)}
     bindKeys(entry,skill,['n','ic','cd','mp','range']);
     const power=SKV[weapon][i];
     for(const k of Object.keys(power))bind(entry,power,k,'power.'+k,bounds[k],k==='n'?'count':k);
@@ -12076,7 +12104,7 @@ function createArenaCatalog(){
       const f=fields.get(path);
       if(!f)throw Error('ไม่พบคุณสมบัติในเกม · '+path);
       const [min,max,step]=f.limits;
-      const valid=f.kind==='number'?Number.isFinite(v)&&v>=min&&v<=max&&(step!==1||Number.isInteger(v)):
+      const valid=f.kind==='choice'?typeof v==='string'&&f.options.includes(v):f.kind==='number'?Number.isFinite(v)&&v>=min&&v<=max&&(step!==1||Number.isInteger(v)):
         typeof v==='string'&&(f.kind==='color'?/^#[a-f0-9]{6}$/i.test(v):v.trim().length>0&&v.length<=512&&!/[<>&"'\x00-\x1f]/.test(v));
       if(!valid)throw Error('ค่าไม่ถูกต้อง · '+path);
       if(v!==f.initial)result[path]=v;
@@ -12314,6 +12342,8 @@ const ArenaProject=(()=>{
   function activate(project){
     current=project;
     ArenaCatalog.activate(project.tuning);
+    // the page's screens that show game data (c.js codexSkills) follow the data in use
+    try{if(typeof window!=='undefined'&&window.dispatchEvent&&typeof Event==='function')window.dispatchEvent(new Event('arenadata'))}catch{}
     Object.assign(METEOR,defaults,project.meteor);
   }
   function instance(m){
@@ -14063,6 +14093,29 @@ const ArenaLive = (() => {
 })();
 if (typeof window !== 'undefined') window.ArenaLive = ArenaLive;
 
+// Skill slots (owner 2026-12-05: "ปรับระยะสกิว เปลี่ยนสกิว"): a weapon's Q / E / R running another weapon's skill, as the World
+// Editor sets it (SKILL_SLOT in a.js · ข้อมูลเกม → สกิลอาวุธ → ใช้สกิลของ). For the moment of the cast the hero holds that skill's
+// weapon in that skill's slot, at this slot's level (no higher than the skill goes) and with this slot's cooldown; then
+// everything goes back, and the cooldown the skill set lands on this slot. The skill's own code, mana cost, range and power
+// apply as they are; the slot's rune too (t1.js castX wraps this). Loaded after every pack that wraps cast0 (summoner.js), so
+// any slot may borrow from any weapon, fused and summoner ones included.
+// casts of a borrowed skill that went through, this page / room (the server's tests read it)
+const SKILL_SLOT_USE = { casts: 0 };
+(function () {
+  if (typeof cast0 !== 'function' || typeof slotOf !== 'function') return;
+  const c0 = cast0;
+  cast0 = function (u, i, ap) {
+    if (!u || !u.wk || !SK[u.wk]) return c0.apply(this, arguments);
+    const [w, j] = slotOf(u.wk, i);
+    if (w === u.wk && j === i) return c0.apply(this, arguments);
+    const wk = u.wk, L = u.skl[j], C = u.cd[j], lv = u.skl[i] | 0;
+    u.wk = w; u.skl[j] = lv ? Math.min(lv, SK[w][j].cd.length) : 0; u.cd[j] = u.cd[i];
+    let cd = 0;
+    try { const ok = c0.call(this, u, j, ap); if (ok) SKILL_SLOT_USE.casts++; return ok }
+    finally { cd = u.cd[j]; u.wk = wk; u.skl[j] = L; u.cd[j] = C; u.cd[i] = cd }
+  };
+})();
+
 // Arena skill cards use the same level tables and hit formulas as the host.
 const arenaSkillTime=n=>Number(n.toFixed(2))+' วิ';
 const arenaSkillPercent=n=>Math.round(n*100)+'%';
@@ -14171,16 +14224,16 @@ function arenaSkillDetails(me,i){
     return {name:S.n,level:level+1,state:me.xcd>0?'ฟื้นฟู '+arenaSkillTime(Math.ceil(me.xcd)):'พร้อมใช้',
       cooldown:S.cd[level],damage:hit==null?null:'เวท '+arenaSkillNumber(hit),note:notes[S.k]};
   }
-  const W=me.wk,skill=W&&SK[W]?.[i];
+  const [W,j]=me.wk&&SK[me.wk]?slotOf(me.wk,i):[null,i],skill=W&&SK[W]?.[j];   // the slot's skill (a.js slotOf)
   if(!skill)return {name:'ช่องสกิล',state:'เก็บอาวุธเพื่อปลดล็อกสกิล'};
-  const rank=me.skl[i]||0,level=Math.max(0,rank-1),V=SKV[W][i];
+  const rank=me.skl[i]||0,level=slotLi(skill,rank),V=SKV[W][j];
   const rune=wvR(me.wv,i),power=skillRunePower(rune),attack=me.atkDmg*power;
   const amp=(1+spellAmp(me))*power,spell=amp*SKILL_K,arch=WEAPONS[W].arch||W;
-  const spirit=SUMMONER.SO(W),key=spirit&&W==='fOR'&&i===2?'fOR2':(spirit?'SO':arch)+i;
+  const spirit=SUMMONER.SO(W),key=spirit&&W==='fOR'&&j===2?'fOR2':(spirit?'SO':arch)+j;
   const hit=skillHitDamage(key,V,level,attack,spell);
   const magic=['fire','frost','storm','SS'].includes(arch)||spirit||key==='MS1'||key==='RS1';
   const suffix=key==='SS2'?' ต่อธาตุต่อจังหวะ':arenaTickSkills.has(key)?' ต่อจังหวะ':key==='RR0'?' ต่อนัด':key==='SS0'?' ต่อลูก':'';
-  const note=spirit?arenaSpiritSkillNote(me,i,V,level,attack,amp):arenaSkillNotes[arch][i](V,level,attack,me.maxHp,spell);
+  const note=spirit?arenaSpiritSkillNote(me,j,V,level,attack,amp):arenaSkillNotes[arch][j](V,level,attack,me.maxHp,spell);
   const cost=skill.mp[level];
   const state=!rank?'ยังไม่ปลดล็อก · ค่าของเลเวล 1':me.cd[i]>0?'ฟื้นฟู '+arenaSkillTime(Math.ceil(me.cd[i])):
     me.mp<cost?'มานาไม่พอ':me.stunT>0?'ติดสถานะมึน':'พร้อมใช้';
@@ -14842,7 +14895,8 @@ return {
     return { sup: { AT: SUP.AT.slice(), WARN: SUP.WARN, ALIVE: SUP.ALIVE, SSR: SUP.SSR, GOLD: SUP.GOLD, TOME: SUP.TOME },
       bty: { MIN: BTY.MIN, G0: BTY.G0, GK: BTY.GK, XK: BTY.XK }, drop: { PICK: DROP.PICK, PICKN: DROP.PICKN, F: DROP.F },
       score: Object.assign({}, RANK_POINTS), odds: Object.assign({}, LOOT_ODDS), loot: JSON.parse(JSON.stringify(LOOT)),
-      bots: Object.assign({}, BOTX, { err: undefined }), think: units.filter(u => u.hero && u.ai && !u.dead).map(u => u.ai.t) };
+      bots: Object.assign({}, BOTX, { err: undefined }), think: units.filter(u => u.hero && u.ai && !u.dead).map(u => u.ai.t),
+      borrowed: typeof SKILL_SLOT_USE !== 'undefined' ? SKILL_SLOT_USE.casts : 0 };
   },
   // what a player coming back would get with the start (arena-rejoin.js), for the tests
   catchup() { return typeof ArenaRejoin !== 'undefined' && ArenaRejoin.state ? ArenaRejoin.state() : null },

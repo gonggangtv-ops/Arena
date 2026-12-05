@@ -89,6 +89,8 @@ const ArenaProject=(()=>{
   function activate(project){
     current=project;
     ArenaCatalog.activate(project.tuning);
+    // the page's screens that show game data (c.js codexSkills) follow the data in use
+    try{if(typeof window!=='undefined'&&window.dispatchEvent&&typeof Event==='function')window.dispatchEvent(new Event('arenadata'))}catch{}
     Object.assign(METEOR,defaults,project.meteor);
   }
   function instance(m){
