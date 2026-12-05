@@ -176,6 +176,19 @@ const lerp=(a,b,k)=>a+(b-a)*k;
 const smooth01=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 function pickW(list,r){r=r||Math.random;let t=0;for(const i of list)t+=i.w;let x=r()*t;for(const i of list){if((x-=i.w)<0)return i}return list[0]}
 function pickTier(ws,r){r=r||Math.random;let t=ws.reduce((a,b)=>a+b,0),x=r()*t;for(let i=0;i<ws.length;i++){if((x-=ws[i])<0)return i}return 0}
+// Loot tiers (World Editor → ข้อมูลเกม → ของในแผนที่, owner 2026-12-05 "ตัวจัดการเกม"): weights for ธรรมดา · หายาก · มหากาพย์ ·
+// ตำนาน · SSR. A weight only changes what an item rolls, never how many items a map has, so the world's item ids (and the
+// editor's placements) stay the same. Each list has all five tiers: a trailing 0 rolls exactly as the shorter list did.
+const LOOT={
+  house:[42,36,19,3,0],houseExtra:[30,40,24,6,0],houseArmor:[34,34,22,10,0],field:[64,28,8,0,0],fieldArmor:[50,32,14,4,0],
+  castle:[0,35,45,20,0],castleArmor:[0,25,45,27,3],dungeon:[0,30,50,20,0],dungeonArmor:[0,25,45,27,3],
+  chest:[6,36,38,18,2],chestArmor:[0,22,40,30,8],chestBonus:[20,40,30,10,0],
+  monster:[30,40,24,6,0],monsterArmor:[30,36,24,10,0],elite:[8,34,40,16,2],eliteArmor:[0,24,42,28,6],
+  camp:[0,45,40,14,0],campDeep:[0,45,40,14,1],campArmor:[0,30,45,22,3],
+  zombie:[0,0,70,30,0],zombieArmor:[0,0,55,40,5],zombieKing:[0,0,55,45,0]};
+// chances beside the weights: a house chest holds something, a vault chest's weapon / armour is SSR, the dungeon warden's weapon
+// is SSR, a zombie drops an SSR weapon
+const LOOT_ODDS={chest:.68,vaultWeaponSsr:.25,vaultArmorSsr:.3,wardenSsr:.18,zombieSsr:.01};
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 let SR=Math.random;const sr=(a,b)=>a+SR()*(b-a);
 // numbers on screen are shown x10 (damage, health) for punchier totals; the simulation keeps its own scale
@@ -739,10 +752,10 @@ function genWorld(seed){
     h.out={x:h.door.x+nx*55,y:h.door.y+ny*55};h.inn={x:h.door.x-nx*55,y:h.door.y-ny*55};
     w.lanterns.push({x:h.out.x+(ny?52:0),y:h.out.y+(nx?52:0),dire:V.dire,small:1});
     const ip=()=>({x:sr(h.x+45,h.x+h.w-45),y:sr(h.y+45,h.y+h.h-45)});
-    const p1=ip();w.items.push({id:iid++,k:'w',x:p1.x,y:p1.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier([42,36,19,3],SR),house:h.id});
+    const p1=ip();w.items.push({id:iid++,k:'w',x:p1.x,y:p1.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier(LOOT.house,SR),house:h.id});
     if(SR()<.5){const p2=ip();w.items.push({id:iid++,k:'c',x:p2.x,y:p2.y,n:1+(SR()<.3?1:0),house:h.id})}
-    if(SR()<.35){const p5=ip();w.items.push({id:iid++,k:'w',x:p5.x,y:p5.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier([30,40,24,6],SR),house:h.id})}   // owner 2026-11-23: loot lives in houses
-    if(SR()<.65){const p3=ip();w.items.push({id:iid++,k:'r',x:p3.x,y:p3.y,tier:pickTier([34,34,22,10,0],SR),house:h.id})}
+    if(SR()<.35){const p5=ip();w.items.push({id:iid++,k:'w',x:p5.x,y:p5.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier(LOOT.houseExtra,SR),house:h.id})}   // owner 2026-11-23: loot lives in houses
+    if(SR()<.65){const p3=ip();w.items.push({id:iid++,k:'r',x:p3.x,y:p3.y,tier:pickTier(LOOT.houseArmor,SR),house:h.id})}
     if(SR()<.3){const p4=ip();w.items.push({id:iid++,k:'i',x:p4.x,y:p4.y,it:pickW(ITEMS,SR).id,house:h.id})}
     {const back=side==='t'?'b':side==='b'?'t':side==='l'?'r':'l',nb=h.w*h.h>62000&&SR()<.5?2:1;
       for(let q=0;q<nb;q++){const f=nb===1?sr(.3,.7):q?sr(.68,.85):sr(.15,.32);let bx,by;
@@ -1046,8 +1059,8 @@ function genWorld(seed){
     for(let k=0;k<80&&!pos;k++){const a=sr(0,6.283),d=sr(130,340);const p={x:V.x+Math.cos(a)*d,y:V.y+Math.sin(a)*d};if(ok(p))pos=p}
     if(pos)w.npcs.push({id:w.npcs.length,x:Math.round(pos.x),y:Math.round(pos.y),a:Math.atan2(V.y-pos.y,V.x-pos.x),v:V.id,name:V.name})}
   // owner 2026-11-23: weapons and armour rarely lie on the open ground (was 104 + 120) — search the houses, kill monsters, open chests
-  for(let k=0;k<28;k++){const p=outSpot(300);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier([64,28,8,0],SR)})}
-  for(let k=0;k<30;k++){const p=outSpot(300);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier([50,32,14,4,0],SR)})}
+  for(let k=0;k<28;k++){const p=outSpot(300);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier(LOOT.field,SR)})}
+  for(let k=0;k<30;k++){const p=outSpot(300);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier(LOOT.fieldArmor,SR)})}
   for(let k=0;k<136;k++){const p=outSpot(300);w.items.push({id:iid++,k:'i',x:p.x,y:p.y,it:pickW(ITEMS,SR).id})}
   for(const V of w.villages)for(const it of['potion','potion','mana']){const a=sr(0,6.3),rr=V.plaza?120:82;w.items.push({id:iid++,k:'i',x:V.x+Math.cos(a)*rr,y:V.y+Math.sin(a)*rr,it})}
   // ---- neutral creep camps ----
@@ -1074,8 +1087,8 @@ function genWorld(seed){
     const camp=(p,tier,sc)=>{const c={id:w.camps.length,x:p.x,y:p.y,tier,mem:[],maxRespawn:99,sc,rich:1};CAMP_KINDS[tier].forEach((kd,i)=>{const a=i/3*6.28;const m={id:mid++,x:p.x+Math.cos(a)*60,y:p.y+Math.sin(a)*60,kind:kd,camp:c.id,sc,rich:1};w.mobs.push(m);c.mem.push(m.id)});w.camps.push(c)};
     for(const g of C.wings){const lo=g.a0,hi=g.a1;camp(spot(lo,hi,C.DP*.18,C.DP*.4),'castle',1.25);camp(spot(lo,hi,C.DP*.6,C.DP*.85),'keep',1.3);
       for(let k=0;k<4;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'c',x:p.x,y:p.y,n:1+(SR()<.5?1:0),gold:SR()<.3})}
-      for(let k=0;k<3;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier([0,35,45,20],SR)})}
-      for(let k=0;k<2;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier([0,25,45,27,3],SR)})}
+      for(let k=0;k<3;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier(LOOT.castle,SR)})}
+      for(let k=0;k<2;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier(LOOT.castleArmor,SR)})}
       for(let k=0;k<2;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'i',x:p.x,y:p.y,it:pickW(ITEMS,SR).id})}
       for(let k=0;k<3;k++){const p=spot(lo,hi,g.b0,g.b1);w.boxes.push({id:w.boxes.length,x:p.x,y:p.y,a:sr(0,6.3)});w.rocks.push({x:p.x,y:p.y,r:26,prop:1})}}
     camp(spot(-C.LH*.3,C.LH*.3,C.DP*.12,C.DP*.24),'castle',1.2);
@@ -1093,8 +1106,8 @@ function genWorld(seed){
         continue}
       camp(R,R.role,1.35);
       for(let k=0;k<2;k++){const p=spot(R,110);w.items.push({id:iid++,k:'c',x:p.x,y:p.y,n:1+(SR()<.5?1:0)})}
-      {const p=spot(R,110);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier([0,30,50,20],SR)})}
-      {const p=spot(R,110);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier([0,25,45,27,3],SR)})}
+      {const p=spot(R,110);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier(LOOT.dungeon,SR)})}
+      {const p=spot(R,110);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier(LOOT.dungeonArmor,SR)})}
       {const p=spot(R,110);w.items.push({id:iid++,k:'i',x:p.x,y:p.y,it:pickW(ITEMS,SR).id})}
       for(let k=0;k<2;k++){const p=spot(R,90);w.boxes.push({id:w.boxes.length,x:p.x,y:p.y,a:sr(0,6.3)});w.rocks.push({x:p.x,y:p.y,r:26,prop:1})}}
     // two stairways down, far apart in the valley; each has a way back in the entry hall

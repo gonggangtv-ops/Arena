@@ -207,6 +207,15 @@ def run(browser, url, pictures, password, gate):
     setting('circle','circle.0','w',150)
     setting('regions','regions.2','bloom',.45)
     assert page.evaluate("shopPrice(ME(),'hp')===12 && CREEPS.snowqueen.phaseCooldowns[0].lance===2.5 && DASH_CD===8 && PHASES[0].w===150 && ArenaRegions.atmosphere[2].bloom===.45")
+    # match events, map loot and bots (the game manager's settings, part 3a)
+    assert page.locator('#edCategory option[value=events]').inner_text()=='เหตุการณ์ในแมตช์'
+    setting('events','events.supply','AT.3',600)
+    setting('events','events.bounty','G0',90)
+    setting('bots','bots.behavior','think',1.5)
+    setting('loot','loot.chest','w.4',40)
+    tiers=page.evaluate("[...document.querySelectorAll('#edDataFields label')].map(l=>l.textContent.trim())")
+    assert tiers[:5]==['ธรรมดา','หายาก','มหากาพย์','ตำนาน','SSR'], tiers
+    assert page.evaluate("SUP.AT[3]===600 && BTY.G0===90 && BOTX.think===1.5 && LOOT.chest[4]===40 && BTY.gold(2)===150")
     page.locator('#edCategory').select_option('skills')
     page.locator('#edDataList').select_option('skills.axe.0')
     photo('MuzCruor-studio-skills.png')
@@ -321,7 +330,8 @@ def run(browser, url, pictures, password, gate):
     assert page.evaluate('Number.isInteger(WD.lootSeed) && UMAP.get(50000).def.hp===810 && UMAP.get(50001).def.hp===720')
     room_defaults=page.evaluate("""() => {net.mode='host';return ArenaProject.forMatch()}""")
     assert room_defaults == page.evaluate('ArenaProject.published')
-    assert page.evaluate('() => {ArenaProject.activate(ArenaProject.forMatch());return HB.hp===700 && SK.axe[0].cd[0]===12 && DASH_CD===45 && ArenaRegions.atmosphere[2].bloom===.7}')
+    assert page.evaluate('() => {ArenaProject.activate(ArenaProject.forMatch());return HB.hp===700 && SK.axe[0].cd[0]===12 && DASH_CD===45 && ArenaRegions.atmosphere[2].bloom===.7'
+                         ' && SUP.AT[3]===0 && BTY.G0===60 && BOTX.think===1 && LOOT.chest[4]===2}')
     assert not errors, errors
     page.close()
     return {'catalog':catalog,'positions':pos,'meteor':skill,'solo':actual,'chest':target,'combat':combat,'spawns':spawn_result}

@@ -4,7 +4,10 @@
 // Host-authoritative like the chests: {t:'sup',i,x,y,l} a crate is on its way (l = gameT it lands) · {t:'supl',i} it landed ·
 // {t:'supo',i,by} someone opened it (the loot is ordinary items on the ground around it). The open button, the F key and
 // bots reach it through boxNear / openBox with ids from SUP.BASE up. A rejoin brings the crates back (arena-rejoin.js parts).
-const SUP = { list: [], next: 0, AT: [150, 300, 450], WARN: 25, FALL: 8, BASE: 90000, H: 900 };
+// AT: up to six drop times (gameT seconds, 0 = none) · WARN: told this long before it lands · FALL: the last seconds of its fall ·
+// ALIVE: heroes still standing for a drop · SSR: chance its weapon / armour is SSR (else legendary) · GOLD: gold coins in it ·
+// TOME: chance of a tome. All of them are set in the World Editor (ข้อมูลเกม → เหตุการณ์ในแมตช์); the host's values count.
+const SUP = { list: [], next: 0, AT: [150, 300, 450, 0, 0, 0], WARN: 25, FALL: 8, ALIVE: 3, SSR: .35, GOLD: 3, TOME: .45, BASE: 90000, H: 900 };
 (function () {
   const landed = c => gameT >= c.l;
   const host = () => typeof net === 'undefined' || net.mode !== 'client';
@@ -42,9 +45,10 @@ const SUP = { list: [], next: 0, AT: [150, 300, 450], WARN: 25, FALL: 8, BASE: 9
   }
   function tick() {
     if (state !== 'play' || gameOver || sim() || !WD || !zone) return;
-    if (SUP.next < SUP.AT.length && gameT >= SUP.AT[SUP.next] - SUP.WARN) {
+    const at = SUP.AT.filter(t => t > 0).sort((a, b) => a - b);
+    if (SUP.next < at.length && gameT >= at[SUP.next] - SUP.WARN) {
       SUP.next++;
-      if (units.filter(u => u.hero && !u.dead).length >= 3) drop();
+      if (units.filter(u => u.hero && !u.dead).length >= SUP.ALIVE) drop();
     }
     for (const c of SUP.list) if (!c.down && landed(c)) {
       c.down = 1;
@@ -62,11 +66,11 @@ const SUP = { list: [], next: 0, AT: [150, 300, 450], WARN: 25, FALL: 8, BASE: 9
     burstE(c.x, c.y, '#ffd35a', 44); sndAt('chest', c.x, c.y);
     // the loot fans out in front of the crate: a legendary or SSR weapon and armour, gold, a big potion, sometimes a tome
     const at = k => ({ x: c.x + Math.cos(k * 1.26) * 62, y: c.y + Math.sin(k * 1.26) * 62 });
-    dropItem(Object.assign({ k: 'w', wk: WK[Math.floor(Math.random() * WK.length)], tier: Math.random() < .35 ? 4 : 3 }, at(0)));
-    dropItem(Object.assign({ k: 'r', tier: Math.random() < .35 ? 4 : 3 }, at(1)));
-    dropItem(Object.assign({ k: 'c', n: 3, gold: true }, at(2)));
+    dropItem(Object.assign({ k: 'w', wk: WK[Math.floor(Math.random() * WK.length)], tier: Math.random() < SUP.SSR ? 4 : 3 }, at(0)));
+    dropItem(Object.assign({ k: 'r', tier: Math.random() < SUP.SSR ? 4 : 3 }, at(1)));
+    if (SUP.GOLD > 0) dropItem(Object.assign({ k: 'c', n: SUP.GOLD, gold: true }, at(2)));
     dropItem(Object.assign({ k: 'p', b: 2 }, at(3)));
-    if (Math.random() < .45) dropItem(Object.assign({ k: 'i', it: 'tome' }, at(4)));
+    if (Math.random() < SUP.TOME) dropItem(Object.assign({ k: 'i', it: 'tome' }, at(4)));
     emit({ t: 'f', s: `📦 ${u.name} เปิดกล่องเสบียง!` });
     if (isHuman(u)) fxTextFor(c.x, c.y - 70, '💎 กล่องเสบียง!', '#ffd35a', 1.8, [u.id], 1);
   }

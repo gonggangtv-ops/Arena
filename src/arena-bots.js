@@ -11,9 +11,13 @@
 //    steers it out for a moment
 //  · unarmed with nothing to pick up: it goes to open the nearest closed chest
 //  · shopping: with coins to spend and no fight on, it walks to the nearest village merchant (arena-npc.js) and buys there
-const BOTX={grace:20,near:560,engage:.9,far:.4,huntMax:28,shopGold:130,shopEvery:70,chestR:2600};
+// Every number here is set in the World Editor (ข้อมูลเกม → บอท): grace s before bots hunt heroes · near: what counts as close ·
+// engage / far: the chance to go for a hero close by / further off · huntMax s a hunt lasts · shopGold / shopEvery: shopping ·
+// chestR: how far an unarmed bot walks to a chest · think: × the time between decisions (more = slower to react) ·
+// skill: × how often a bot in a fight uses a skill (b.js)
+const BOTX={grace:20,near:560,engage:.9,far:.4,huntMax:28,shopGold:130,shopEvery:70,chestR:2600,think:1,skill:1};
 if(typeof botThink==='function'){
-{const _bt=botThink;botThink=function(u,dt){const ai=u.ai,dec=ai.t-dt<=0;let m=_bt(u,dt);
+{const _bt=botThink;botThink=function(u,dt){const ai=u.ai,dec=ai.t-dt<=0;let m=_bt(u,dt);if(dec&&BOTX.think!==1)ai.t*=BOTX.think;
   try{if(dec)botxDecide(u);m=botxSteer(u,m,dt)}catch(e){if(!BOTX.err){BOTX.err=1;console.warn('bots',e)}}return m}}
 const inZone=p=>Math.hypot(p.x-zone.x,p.y-zone.y)<zone.r-60;
 function botxHuntOk(u,h,sight){return h&&h.hero&&!h.dead&&isEnemy(u,h)&&(!h.hidden||dist(u,h)<170)&&dist(u,h)<sight*1.35&&inZone(h)}

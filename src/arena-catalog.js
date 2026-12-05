@@ -82,6 +82,35 @@ function createArenaCatalog(){
     if(light)bindKeys(entry,light,Object.keys(light).filter(k=>light[k]!==null&&(i!==0||k!=='fogD')),
       {lift:[-1,1],gain:[0,4],fogD:[0,.02],hl:unit,mist:[0,5],ap:[0,5],bloom:[0,5],hemiK:[0,5],sunK:[0,5],vig:unit,con:[0,5],sat:[0,5]});
   });
+  // match events, map loot and bots (owner 2026-12-05 "ตัวจัดการเกม"): labels are 'ไทย|English'; the host's values count
+  const each=(entry,obj,rows)=>{for(const [k,lim,cap] of rows)if(Object.hasOwn(obj,k))bind(entry,obj,k,k,lim,cap)};
+  if(typeof SUP!=='undefined'){
+    const e=add('events','supply','กล่องเสบียง|Supply drops');
+    each(e,SUP,[['AT',[0,3600],'supplyAt'],['WARN',[5,120],'supplyWarn'],['FALL',[1,60],'supplyFall'],['ALIVE',[1,32,1],'supplyAlive'],
+      ['SSR',unit,'supplySsr'],['GOLD',[0,20,1],'supplyGold'],['TOME',unit,'supplyTome']]);
+  }
+  if(typeof BTY!=='undefined')each(add('events','bounty','ค่าหัว|Bounty'),BTY,
+    [['MIN',[1,50,1],'bountyKills'],['G0',[0,5000,1],'bountyGold'],['GK',[0,1000,1],'bountyGoldKill'],['XK',[0,5000,1],'bountyXp']]);
+  if(typeof DROP!=='undefined')each(add('events','drop','ช่วงกระโดดร่ม|Sky drop'),DROP,
+    [['PICK',[3,60],'dropPickSolo'],['PICKN',[3,90],'dropPick'],['F',[.5,10],'dropFall']]);
+  if(typeof RANK_POINTS!=='undefined')each(add('events','score','คะแนนอันดับ|Leaderboard points'),RANK_POINTS,
+    [['place',[0,1000,1],'scorePlace'],['win',[0,1000,1],'scoreWin'],['kill',[0,100,1],'scoreKill']]);
+  if(typeof LOOT!=='undefined'){
+    const where={house:'บ้าน · อาวุธชิ้นแรก|Houses · first weapon',houseExtra:'บ้าน · อาวุธชิ้นที่สอง|Houses · second weapon',houseArmor:'บ้าน · เกราะ|Houses · armour',
+      field:'พื้นที่โล่ง · อาวุธ|Open ground · weapons',fieldArmor:'พื้นที่โล่ง · เกราะ|Open ground · armour',castle:'ปราสาท · อาวุธ|Castle · weapons',
+      castleArmor:'ปราสาท · เกราะ|Castle · armour',dungeon:'คุกใต้ดิน · อาวุธ|Dungeon · weapons',dungeonArmor:'คุกใต้ดิน · เกราะ|Dungeon · armour',
+      chest:'กล่องสมบัติ · อาวุธ|Chests · weapon',chestArmor:'กล่องสมบัติ · เกราะ|Chests · armour',chestBonus:'กล่องสมบัติ · เกราะแถม|Chests · bonus armour',
+      monster:'มอนสเตอร์ · อาวุธ|Monsters · weapon',monsterArmor:'มอนสเตอร์ · เกราะ|Monsters · armour',elite:'มอนสเตอร์แกร่ง · อาวุธ|Tough monsters · weapon',
+      eliteArmor:'มอนสเตอร์แกร่ง · เกราะ|Tough monsters · armour',camp:'แคมป์ในปราสาท · อาวุธ|Castle camps · weapon',campDeep:'แคมป์ในคุกใต้ดิน · อาวุธ|Dungeon camps · weapon',
+      campArmor:'แคมป์ในปราสาทและคุก · เกราะ|Castle and dungeon camps · armour',zombie:'ซอมบี้ · อาวุธ|Zombies · weapon',zombieArmor:'ซอมบี้ · เกราะ|Zombies · armour',
+      zombieKing:'ราชาซอมบี้ · อาวุธ|Zombie King · weapon'};
+    for(const k of Object.keys(LOOT))bind(add('loot',k,where[k]||k),LOOT,k,'w',[0,1000],'tierWeights');
+    each(add('loot','odds','โอกาสดรอป|Drop chances'),LOOT_ODDS,[['chest',unit,'oddsChest'],['vaultWeaponSsr',unit,'oddsVaultWeapon'],
+      ['vaultArmorSsr',unit,'oddsVaultArmor'],['wardenSsr',unit,'oddsWarden'],['zombieSsr',[0,.09],'oddsZombie']]);
+  }
+  if(typeof BOTX!=='undefined')each(add('bots','behavior','พฤติกรรมบอท|Bot behaviour'),BOTX,
+    [['think',[.3,4],'botThink'],['skill',[0,4],'botSkill'],['grace',[0,900,1],'botGrace'],['engage',unit,'botEngage'],['far',unit,'botFar'],
+     ['near',[100,3000,1],'botNear'],['huntMax',[1,180],'botHunt'],['chestR',[0,8000,1],'botChest'],['shopGold',[0,100000,1],'botShopGold'],['shopEvery',[5,900],'botShopEvery']]);
   const music=add('audio','music','Music volume'),ambience=add('audio','ambience','Ambient volume');
   for(const k of Object.keys(MUS_VOL))bind(music,MUS_VOL,k,k,unit);
   for(const k of Object.keys(AMB_VOL))bind(ambience,AMB_VOL,k,k,unit);

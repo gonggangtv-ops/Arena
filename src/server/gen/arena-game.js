@@ -188,6 +188,19 @@ const lerp=(a,b,k)=>a+(b-a)*k;
 const smooth01=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 function pickW(list,r){r=r||Math.random;let t=0;for(const i of list)t+=i.w;let x=r()*t;for(const i of list){if((x-=i.w)<0)return i}return list[0]}
 function pickTier(ws,r){r=r||Math.random;let t=ws.reduce((a,b)=>a+b,0),x=r()*t;for(let i=0;i<ws.length;i++){if((x-=ws[i])<0)return i}return 0}
+// Loot tiers (World Editor → ข้อมูลเกม → ของในแผนที่, owner 2026-12-05 "ตัวจัดการเกม"): weights for ธรรมดา · หายาก · มหากาพย์ ·
+// ตำนาน · SSR. A weight only changes what an item rolls, never how many items a map has, so the world's item ids (and the
+// editor's placements) stay the same. Each list has all five tiers: a trailing 0 rolls exactly as the shorter list did.
+const LOOT={
+  house:[42,36,19,3,0],houseExtra:[30,40,24,6,0],houseArmor:[34,34,22,10,0],field:[64,28,8,0,0],fieldArmor:[50,32,14,4,0],
+  castle:[0,35,45,20,0],castleArmor:[0,25,45,27,3],dungeon:[0,30,50,20,0],dungeonArmor:[0,25,45,27,3],
+  chest:[6,36,38,18,2],chestArmor:[0,22,40,30,8],chestBonus:[20,40,30,10,0],
+  monster:[30,40,24,6,0],monsterArmor:[30,36,24,10,0],elite:[8,34,40,16,2],eliteArmor:[0,24,42,28,6],
+  camp:[0,45,40,14,0],campDeep:[0,45,40,14,1],campArmor:[0,30,45,22,3],
+  zombie:[0,0,70,30,0],zombieArmor:[0,0,55,40,5],zombieKing:[0,0,55,45,0]};
+// chances beside the weights: a house chest holds something, a vault chest's weapon / armour is SSR, the dungeon warden's weapon
+// is SSR, a zombie drops an SSR weapon
+const LOOT_ODDS={chest:.68,vaultWeaponSsr:.25,vaultArmorSsr:.3,wardenSsr:.18,zombieSsr:.01};
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 let SR=Math.random;const sr=(a,b)=>a+SR()*(b-a);
 // numbers on screen are shown x10 (damage, health) for punchier totals; the simulation keeps its own scale
@@ -751,10 +764,10 @@ function genWorld(seed){
     h.out={x:h.door.x+nx*55,y:h.door.y+ny*55};h.inn={x:h.door.x-nx*55,y:h.door.y-ny*55};
     w.lanterns.push({x:h.out.x+(ny?52:0),y:h.out.y+(nx?52:0),dire:V.dire,small:1});
     const ip=()=>({x:sr(h.x+45,h.x+h.w-45),y:sr(h.y+45,h.y+h.h-45)});
-    const p1=ip();w.items.push({id:iid++,k:'w',x:p1.x,y:p1.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier([42,36,19,3],SR),house:h.id});
+    const p1=ip();w.items.push({id:iid++,k:'w',x:p1.x,y:p1.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier(LOOT.house,SR),house:h.id});
     if(SR()<.5){const p2=ip();w.items.push({id:iid++,k:'c',x:p2.x,y:p2.y,n:1+(SR()<.3?1:0),house:h.id})}
-    if(SR()<.35){const p5=ip();w.items.push({id:iid++,k:'w',x:p5.x,y:p5.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier([30,40,24,6],SR),house:h.id})}   // owner 2026-11-23: loot lives in houses
-    if(SR()<.65){const p3=ip();w.items.push({id:iid++,k:'r',x:p3.x,y:p3.y,tier:pickTier([34,34,22,10,0],SR),house:h.id})}
+    if(SR()<.35){const p5=ip();w.items.push({id:iid++,k:'w',x:p5.x,y:p5.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier(LOOT.houseExtra,SR),house:h.id})}   // owner 2026-11-23: loot lives in houses
+    if(SR()<.65){const p3=ip();w.items.push({id:iid++,k:'r',x:p3.x,y:p3.y,tier:pickTier(LOOT.houseArmor,SR),house:h.id})}
     if(SR()<.3){const p4=ip();w.items.push({id:iid++,k:'i',x:p4.x,y:p4.y,it:pickW(ITEMS,SR).id,house:h.id})}
     {const back=side==='t'?'b':side==='b'?'t':side==='l'?'r':'l',nb=h.w*h.h>62000&&SR()<.5?2:1;
       for(let q=0;q<nb;q++){const f=nb===1?sr(.3,.7):q?sr(.68,.85):sr(.15,.32);let bx,by;
@@ -1058,8 +1071,8 @@ function genWorld(seed){
     for(let k=0;k<80&&!pos;k++){const a=sr(0,6.283),d=sr(130,340);const p={x:V.x+Math.cos(a)*d,y:V.y+Math.sin(a)*d};if(ok(p))pos=p}
     if(pos)w.npcs.push({id:w.npcs.length,x:Math.round(pos.x),y:Math.round(pos.y),a:Math.atan2(V.y-pos.y,V.x-pos.x),v:V.id,name:V.name})}
   // owner 2026-11-23: weapons and armour rarely lie on the open ground (was 104 + 120) — search the houses, kill monsters, open chests
-  for(let k=0;k<28;k++){const p=outSpot(300);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier([64,28,8,0],SR)})}
-  for(let k=0;k<30;k++){const p=outSpot(300);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier([50,32,14,4,0],SR)})}
+  for(let k=0;k<28;k++){const p=outSpot(300);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier(LOOT.field,SR)})}
+  for(let k=0;k<30;k++){const p=outSpot(300);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier(LOOT.fieldArmor,SR)})}
   for(let k=0;k<136;k++){const p=outSpot(300);w.items.push({id:iid++,k:'i',x:p.x,y:p.y,it:pickW(ITEMS,SR).id})}
   for(const V of w.villages)for(const it of['potion','potion','mana']){const a=sr(0,6.3),rr=V.plaza?120:82;w.items.push({id:iid++,k:'i',x:V.x+Math.cos(a)*rr,y:V.y+Math.sin(a)*rr,it})}
   // ---- neutral creep camps ----
@@ -1086,8 +1099,8 @@ function genWorld(seed){
     const camp=(p,tier,sc)=>{const c={id:w.camps.length,x:p.x,y:p.y,tier,mem:[],maxRespawn:99,sc,rich:1};CAMP_KINDS[tier].forEach((kd,i)=>{const a=i/3*6.28;const m={id:mid++,x:p.x+Math.cos(a)*60,y:p.y+Math.sin(a)*60,kind:kd,camp:c.id,sc,rich:1};w.mobs.push(m);c.mem.push(m.id)});w.camps.push(c)};
     for(const g of C.wings){const lo=g.a0,hi=g.a1;camp(spot(lo,hi,C.DP*.18,C.DP*.4),'castle',1.25);camp(spot(lo,hi,C.DP*.6,C.DP*.85),'keep',1.3);
       for(let k=0;k<4;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'c',x:p.x,y:p.y,n:1+(SR()<.5?1:0),gold:SR()<.3})}
-      for(let k=0;k<3;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier([0,35,45,20],SR)})}
-      for(let k=0;k<2;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier([0,25,45,27,3],SR)})}
+      for(let k=0;k<3;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier(LOOT.castle,SR)})}
+      for(let k=0;k<2;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier(LOOT.castleArmor,SR)})}
       for(let k=0;k<2;k++){const p=spot(lo,hi,g.b0,g.b1);w.items.push({id:iid++,k:'i',x:p.x,y:p.y,it:pickW(ITEMS,SR).id})}
       for(let k=0;k<3;k++){const p=spot(lo,hi,g.b0,g.b1);w.boxes.push({id:w.boxes.length,x:p.x,y:p.y,a:sr(0,6.3)});w.rocks.push({x:p.x,y:p.y,r:26,prop:1})}}
     camp(spot(-C.LH*.3,C.LH*.3,C.DP*.12,C.DP*.24),'castle',1.2);
@@ -1105,8 +1118,8 @@ function genWorld(seed){
         continue}
       camp(R,R.role,1.35);
       for(let k=0;k<2;k++){const p=spot(R,110);w.items.push({id:iid++,k:'c',x:p.x,y:p.y,n:1+(SR()<.5?1:0)})}
-      {const p=spot(R,110);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier([0,30,50,20],SR)})}
-      {const p=spot(R,110);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier([0,25,45,27,3],SR)})}
+      {const p=spot(R,110);w.items.push({id:iid++,k:'w',x:p.x,y:p.y,wk:WK[Math.floor(SR()*WK.length)],tier:pickTier(LOOT.dungeon,SR)})}
+      {const p=spot(R,110);w.items.push({id:iid++,k:'r',x:p.x,y:p.y,tier:pickTier(LOOT.dungeonArmor,SR)})}
       {const p=spot(R,110);w.items.push({id:iid++,k:'i',x:p.x,y:p.y,it:pickW(ITEMS,SR).id})}
       for(let k=0;k<2;k++){const p=spot(R,90);w.boxes.push({id:w.boxes.length,x:p.x,y:p.y,a:sr(0,6.3)});w.rocks.push({x:p.x,y:p.y,r:26,prop:1})}}
     // two stairways down, far apart in the valley; each has a way back in the entry hall
@@ -1451,12 +1464,12 @@ function removeItem(it){items=items.filter(i=>i!==it);bcast({t:'ir',id:it.id})}
 // (big ones and elites more often, harder lands better tiers); summons, pets and Eclipse units keep their own loot
 function mobGear(t){if(t.ecl||t.summon||t.pet||t.boss)return;const big=t.kind==='ogre'||t.kind==='golem'||t.big,k=(big?1.7:1)*(t.elite?1.6:1),r=Math.random(),R=()=>({x:t.x+rand(-28,28),y:t.y+rand(-28,28)});
   const hard=(t.rg|0)>=3||t.elite;
-  if(r<.075*k)dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier(hard?[8,34,40,16,2]:[30,40,24,6])},R()));
-  else if(r<.14*k)dropItem(Object.assign({k:'r',tier:pickTier(hard?[0,24,42,28,6]:[30,36,24,10,0])},R()))}
+  if(r<.075*k)dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier(hard?LOOT.elite:LOOT.monster)},R()));
+  else if(r<.14*k)dropItem(Object.assign({k:'r',tier:pickTier(hard?LOOT.eliteArmor:LOOT.monsterArmor)},R()))}
 function richLoot(t,src){const x=t.x,y=t.y,g=t.rich===2?1.35:1,r=Math.random(),R=()=>({x:x+rand(-24,24),y:y+rand(-24,24)});
-  if(t.lord){dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:Math.random()<.18?4:3},R()));dropItem(Object.assign({k:'c',n:3,gold:true},R()));emit({t:'f',s:`👑 ${src&&src.hero?src.name:'ใครบางคน'} ปราบผู้คุมคุกใต้ดิน!`})}
-  if(r<.2*g)dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier([0,45,40,14,t.rich===2?1:0])},R()));   // 2026-11-23: .13 -> .2
-  else if(r<.36*g)dropItem(Object.assign({k:'r',tier:pickTier([0,30,45,22,3])},R()));                                                    // .24 -> .36
+  if(t.lord){dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:Math.random()<LOOT_ODDS.wardenSsr?4:3},R()));dropItem(Object.assign({k:'c',n:3,gold:true},R()));emit({t:'f',s:`👑 ${src&&src.hero?src.name:'ใครบางคน'} ปราบผู้คุมคุกใต้ดิน!`})}
+  if(r<.2*g)dropItem(Object.assign({k:'w',wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier(t.rich===2?LOOT.campDeep:LOOT.camp)},R()));   // 2026-11-23: .13 -> .2
+  else if(r<.36*g)dropItem(Object.assign({k:'r',tier:pickTier(LOOT.campArmor)},R()));                                                    // .24 -> .36
   else if(r<.6)dropItem(Object.assign({k:'c',n:1+(Math.random()<.3?1:0)},R()));
   else if(r<.8)dropItem(Object.assign({k:'p',b:Math.random()<.6?0:1},R()))}
 // stairways between the valley and the dungeon (people only; bots stay up top)
@@ -1773,27 +1786,26 @@ function equipArmor(u,it){it.dead=true;removeItem(it);
   if(isHuman(u))fxTextFor(u.x,u.y-84,`${ARMORS[it.tier].ic} ${ARMORS[it.tier].n}`,ARMORS[it.tier].c,2,[u.id])}
 function pickSwap(u,id){if(!u||u.dead||u.fuseT>0)return;const it=items.find(i=>i.id===id&&!i.dead);if(!it||dist(u,it)>u.r+60)return;if(it.k==='w')equipWeapon(u,it);else if(it.k==='r')equipArmor(u,it)}
 function swapCandidate(u){if(!u||u.dead||!u.wk)return null;let best=null,bd=1e9;for(const it of items){if(it.dead||it.k!=='w'||(it.wk===u.wk||it.wk===u.wk2)&&!(CURSED&&it.wk===u.wk&&it.tier>=u.wt&&itWV(it)!==(u.wv|0)))continue;const d=dist(u,it);if(d>u.r+52||d>=bd)continue;best=it;bd=d}return best}
-// ---- house chests: press to open, BOX_RATE chance of loot ----
-const BOX_RATE=.68;   // 2026-11-23: was .2 — chests are a main source of gear now
+// ---- house chests: press to open, LOOT_ODDS.chest chance of loot (a.js; 2026-11-23: .2 -> .68 — chests are a main source of gear now) ----
 function boxNear(u){if(!u||u.dead)return null;let best=null,bd=1e9;for(const b of boxes){if(b.open||Math.abs(b.x-u.x)>110||Math.abs(b.y-u.y)>110)continue;const d=dist(u,b);if(d>u.r+62||d>=bd)continue;
     const h=WD.houses[b.house];if(h&&!inRect(u,h,0))continue;best=b;bd=d}return best}
 function openBox(u,id){const b=boxes[id];if(!b||b.open||!u||u.dead||dist(u,b)>u.r+70)return;const h=WD.houses[b.house];if(h&&!inRect(u,h,4))return;
-  b.open=true;const ok=b.vault||Math.random()<BOX_RATE;const fx=b.x+Math.cos(b.a)*34,fy=b.y+Math.sin(b.a)*34;
+  b.open=true;const ok=b.vault||Math.random()<LOOT_ODDS.chest;const fx=b.x+Math.cos(b.a)*34,fy=b.y+Math.sin(b.a)*34;
   fxE('box',{id,x:b.x|0,y:b.y|0,ok:ok?1:0});sndAt(ok?'chest':'pick',b.x,b.y);const H=isHuman(u)?[u.id]:null;
   // the gilded treasure chests (a.js, owner 2026-11-23): never empty — what used to lie on the floor behind a boss. vault:1 the dungeon
   // warden's vault, vault:2 behind the Snow Queen, vault:3 the old city's temple
   if(b.vault){const r=Math.random(),sx=-Math.sin(b.a)*30,sy=Math.cos(b.a)*30;
-    if(r<.45)dropItem({k:'w',x:fx,y:fy,wk:WK[Math.floor(Math.random()*WK.length)],tier:Math.random()<.25?4:3});
-    else if(r<.78)dropItem({k:'r',x:fx,y:fy,tier:Math.random()<.3?4:3});
+    if(r<.45)dropItem({k:'w',x:fx,y:fy,wk:WK[Math.floor(Math.random()*WK.length)],tier:Math.random()<LOOT_ODDS.vaultWeaponSsr?4:3});
+    else if(r<.78)dropItem({k:'r',x:fx,y:fy,tier:Math.random()<LOOT_ODDS.vaultArmorSsr?4:3});
     else if(r<.9)dropItem({k:'i',x:fx,y:fy,it:'tome'});
     else dropItem({k:'c',x:fx,y:fy,n:4,gold:true});
     if(Math.random()<.4)dropItem(Math.random()<.5?{k:'c',x:fx+sx,y:fy+sy,n:2,gold:true}:{k:'p',x:fx+sx,y:fy+sy,b:Math.random()<.5?2:0});
     if(H)fxTextFor(b.x,b.y-46,['','💎 สมบัติผู้คุม!','💎 สมบัติราชินีหิมะ!','💎 สมบัติวิหาร!'][b.vault]||'💎 สมบัติ!','#ffd35a',1.7,H,1);return}
   if(ok){const r=Math.random(),sx=-Math.sin(b.a)*30,sy=Math.cos(b.a)*30;
-    if(r<.48)dropItem({k:'w',x:fx,y:fy,wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier([6,36,38,18,2])});
-    else if(r<.84)dropItem({k:'r',x:fx,y:fy,tier:pickTier([0,22,40,30,8])});
+    if(r<.48)dropItem({k:'w',x:fx,y:fy,wk:WK[Math.floor(Math.random()*WK.length)],tier:pickTier(LOOT.chest)});
+    else if(r<.84)dropItem({k:'r',x:fx,y:fy,tier:pickTier(LOOT.chestArmor)});
     else dropItem({k:'c',x:fx,y:fy,n:2,gold:true});
-    if(Math.random()<.35){const q=Math.random();if(q<.5)dropItem({k:'p',x:fx+sx,y:fy+sy,b:Math.random()<.6?0:1});else if(q<.8)dropItem({k:'c',x:fx+sx,y:fy+sy,n:1});else dropItem({k:'r',x:fx+sx,y:fy+sy,tier:pickTier([20,40,30,10,0])})}
+    if(Math.random()<.35){const q=Math.random();if(q<.5)dropItem({k:'p',x:fx+sx,y:fy+sy,b:Math.random()<.6?0:1});else if(q<.8)dropItem({k:'c',x:fx+sx,y:fy+sy,n:1});else dropItem({k:'r',x:fx+sx,y:fy+sy,tier:pickTier(LOOT.chestBonus)})}
     if(H)fxTextFor(b.x,b.y-46,'✨ เจอของ!','#ffe27a',1.5,H,1)}
   else if(H)fxTextFor(b.x,b.y-46,'📦 ว่างเปล่า…','#c8c0b0',1.3,H)}
 function tryPickup(u){
@@ -2036,7 +2048,7 @@ function botThink(u,dt){
       if(d>want+30)add(navDir(u,t.x,t.y),1);else if(!u.melee&&d<want-60){const aw=dirTo(u,t);add({x:-aw.x,y:-aw.y},.8)}
       if(!u.melee){const dx=t.x-u.x,dy=t.y-u.y,l=Math.hypot(dx,dy)||1;mx+=-dy/l*.5*ai.strafe;my+=dx/l*.5*ai.strafe}
       if(d<u.range+t.r+(u.melee?10:0))basic(u,t);
-      if(Math.random()<dt*2.4)aiSkills(u,t,d,hpR);
+      if(Math.random()<dt*2.4*(typeof BOTX!=='undefined'?BOTX.skill:1))aiSkills(u,t,d,hpR);   // BOTX.skill: World Editor → บอท
     }
   }else if(ai.goal)add(navDir(u,ai.goal.x,ai.goal.y),1);
   else add(navDir(u,ai.wx,ai.wy),.8);
@@ -2113,11 +2125,11 @@ function dawn(){for(const u of units)if(u.zombie&&!u.dead){u.dead=true;u.deadAt=
 // what a slain zombie drops: potions mostly, sometimes gear, SSR at 1%
 function zombieLoot(t,src){const x=t.x,y=t.y,r=Math.random(),H=isHuman(src)?[src.id]:[];
   const wpn=tier=>dropItem({k:'w',x:x+rand(-20,20),y:y+rand(-20,20),wk:WK[Math.floor(Math.random()*WK.length)],tier});
-  if(r<.01){wpn(4);emit({t:'a',s:'🌈 SSR!! อาวุธระดับเทพหล่นจากซอมบี้',d:3,v:H});emit({t:'f',s:`🌈 ${src.name} ได้อาวุธ SSR จากซอมบี้!`});fxE('ssr',{x:x|0,y:y|0})}
-  else if(r<.09){if(Math.random()<.6)wpn(pickTier([0,0,70,30]));else dropItem({k:'r',x,y,tier:pickTier([0,0,55,40,5])})}   // 2026-11-23: .06 -> .09
+  if(r<LOOT_ODDS.zombieSsr){wpn(4);emit({t:'a',s:'🌈 SSR!! อาวุธระดับเทพหล่นจากซอมบี้',d:3,v:H});emit({t:'f',s:`🌈 ${src.name} ได้อาวุธ SSR จากซอมบี้!`});fxE('ssr',{x:x|0,y:y|0})}
+  else if(r<.09){if(Math.random()<.6)wpn(pickTier(LOOT.zombie));else dropItem({k:'r',x,y,tier:pickTier(LOOT.zombieArmor)})}   // 2026-11-23: .06 -> .09
   else if(r<.31)dropItem({k:'p',x,y,b:0});else if(r<.45)dropItem({k:'p',x,y,b:1});else if(r<.50)dropItem({k:'p',x,y,b:2});else if(r<.55)dropItem({k:'p',x,y,b:3});
   else if(r<.62){const pool=ITEMS.filter(i=>i.id!=='potion'&&i.id!=='mana');dropItem({k:'i',x,y,it:pickW(pool).id})}
-  if(t.lord){wpn(pickTier([0,0,55,45]));dropItem({k:'p',x:x+30,y,b:2});dropItem({k:'p',x:x-30,y,b:0});emit({t:'f',s:`👑 ${src.name} ปราบราชาซอมบี้!`})}}
+  if(t.lord){wpn(pickTier(LOOT.zombieKing));dropItem({k:'p',x:x+30,y,b:2});dropItem({k:'p',x:x-30,y,b:0});emit({t:'f',s:`👑 ${src.name} ปราบราชาซอมบี้!`})}}
 // a zombie's bite rots: 1% of max HP a second (+ a little more each night) for 4 s, refreshed by every bite, healing halved meanwhile
 function rotBite(z,t){if(!t.hero)return;t.rotT=4;t.rotDps=t.maxHp*.01+4+2*nightN;t.rotSrc=z}
 // the Zombie King calls three more of the dead out of the ground around it
@@ -11463,9 +11475,13 @@ if(typeof R3!=='undefined'&&typeof THREE!=='undefined'){const R=R3,T=THREE;
 //    steers it out for a moment
 //  · unarmed with nothing to pick up: it goes to open the nearest closed chest
 //  · shopping: with coins to spend and no fight on, it walks to the nearest village merchant (arena-npc.js) and buys there
-const BOTX={grace:20,near:560,engage:.9,far:.4,huntMax:28,shopGold:130,shopEvery:70,chestR:2600};
+// Every number here is set in the World Editor (ข้อมูลเกม → บอท): grace s before bots hunt heroes · near: what counts as close ·
+// engage / far: the chance to go for a hero close by / further off · huntMax s a hunt lasts · shopGold / shopEvery: shopping ·
+// chestR: how far an unarmed bot walks to a chest · think: × the time between decisions (more = slower to react) ·
+// skill: × how often a bot in a fight uses a skill (b.js)
+const BOTX={grace:20,near:560,engage:.9,far:.4,huntMax:28,shopGold:130,shopEvery:70,chestR:2600,think:1,skill:1};
 if(typeof botThink==='function'){
-{const _bt=botThink;botThink=function(u,dt){const ai=u.ai,dec=ai.t-dt<=0;let m=_bt(u,dt);
+{const _bt=botThink;botThink=function(u,dt){const ai=u.ai,dec=ai.t-dt<=0;let m=_bt(u,dt);if(dec&&BOTX.think!==1)ai.t*=BOTX.think;
   try{if(dec)botxDecide(u);m=botxSteer(u,m,dt)}catch(e){if(!BOTX.err){BOTX.err=1;console.warn('bots',e)}}return m}}
 const inZone=p=>Math.hypot(p.x-zone.x,p.y-zone.y)<zone.r-60;
 function botxHuntOk(u,h,sight){return h&&h.hero&&!h.dead&&isEnemy(u,h)&&(!h.hidden||dist(u,h)<170)&&dist(u,h)<sight*1.35&&inZone(h)}
@@ -12020,6 +12036,35 @@ function createArenaCatalog(){
     if(light)bindKeys(entry,light,Object.keys(light).filter(k=>light[k]!==null&&(i!==0||k!=='fogD')),
       {lift:[-1,1],gain:[0,4],fogD:[0,.02],hl:unit,mist:[0,5],ap:[0,5],bloom:[0,5],hemiK:[0,5],sunK:[0,5],vig:unit,con:[0,5],sat:[0,5]});
   });
+  // match events, map loot and bots (owner 2026-12-05 "ตัวจัดการเกม"): labels are 'ไทย|English'; the host's values count
+  const each=(entry,obj,rows)=>{for(const [k,lim,cap] of rows)if(Object.hasOwn(obj,k))bind(entry,obj,k,k,lim,cap)};
+  if(typeof SUP!=='undefined'){
+    const e=add('events','supply','กล่องเสบียง|Supply drops');
+    each(e,SUP,[['AT',[0,3600],'supplyAt'],['WARN',[5,120],'supplyWarn'],['FALL',[1,60],'supplyFall'],['ALIVE',[1,32,1],'supplyAlive'],
+      ['SSR',unit,'supplySsr'],['GOLD',[0,20,1],'supplyGold'],['TOME',unit,'supplyTome']]);
+  }
+  if(typeof BTY!=='undefined')each(add('events','bounty','ค่าหัว|Bounty'),BTY,
+    [['MIN',[1,50,1],'bountyKills'],['G0',[0,5000,1],'bountyGold'],['GK',[0,1000,1],'bountyGoldKill'],['XK',[0,5000,1],'bountyXp']]);
+  if(typeof DROP!=='undefined')each(add('events','drop','ช่วงกระโดดร่ม|Sky drop'),DROP,
+    [['PICK',[3,60],'dropPickSolo'],['PICKN',[3,90],'dropPick'],['F',[.5,10],'dropFall']]);
+  if(typeof RANK_POINTS!=='undefined')each(add('events','score','คะแนนอันดับ|Leaderboard points'),RANK_POINTS,
+    [['place',[0,1000,1],'scorePlace'],['win',[0,1000,1],'scoreWin'],['kill',[0,100,1],'scoreKill']]);
+  if(typeof LOOT!=='undefined'){
+    const where={house:'บ้าน · อาวุธชิ้นแรก|Houses · first weapon',houseExtra:'บ้าน · อาวุธชิ้นที่สอง|Houses · second weapon',houseArmor:'บ้าน · เกราะ|Houses · armour',
+      field:'พื้นที่โล่ง · อาวุธ|Open ground · weapons',fieldArmor:'พื้นที่โล่ง · เกราะ|Open ground · armour',castle:'ปราสาท · อาวุธ|Castle · weapons',
+      castleArmor:'ปราสาท · เกราะ|Castle · armour',dungeon:'คุกใต้ดิน · อาวุธ|Dungeon · weapons',dungeonArmor:'คุกใต้ดิน · เกราะ|Dungeon · armour',
+      chest:'กล่องสมบัติ · อาวุธ|Chests · weapon',chestArmor:'กล่องสมบัติ · เกราะ|Chests · armour',chestBonus:'กล่องสมบัติ · เกราะแถม|Chests · bonus armour',
+      monster:'มอนสเตอร์ · อาวุธ|Monsters · weapon',monsterArmor:'มอนสเตอร์ · เกราะ|Monsters · armour',elite:'มอนสเตอร์แกร่ง · อาวุธ|Tough monsters · weapon',
+      eliteArmor:'มอนสเตอร์แกร่ง · เกราะ|Tough monsters · armour',camp:'แคมป์ในปราสาท · อาวุธ|Castle camps · weapon',campDeep:'แคมป์ในคุกใต้ดิน · อาวุธ|Dungeon camps · weapon',
+      campArmor:'แคมป์ในปราสาทและคุก · เกราะ|Castle and dungeon camps · armour',zombie:'ซอมบี้ · อาวุธ|Zombies · weapon',zombieArmor:'ซอมบี้ · เกราะ|Zombies · armour',
+      zombieKing:'ราชาซอมบี้ · อาวุธ|Zombie King · weapon'};
+    for(const k of Object.keys(LOOT))bind(add('loot',k,where[k]||k),LOOT,k,'w',[0,1000],'tierWeights');
+    each(add('loot','odds','โอกาสดรอป|Drop chances'),LOOT_ODDS,[['chest',unit,'oddsChest'],['vaultWeaponSsr',unit,'oddsVaultWeapon'],
+      ['vaultArmorSsr',unit,'oddsVaultArmor'],['wardenSsr',unit,'oddsWarden'],['zombieSsr',[0,.09],'oddsZombie']]);
+  }
+  if(typeof BOTX!=='undefined')each(add('bots','behavior','พฤติกรรมบอท|Bot behaviour'),BOTX,
+    [['think',[.3,4],'botThink'],['skill',[0,4],'botSkill'],['grace',[0,900,1],'botGrace'],['engage',unit,'botEngage'],['far',unit,'botFar'],
+     ['near',[100,3000,1],'botNear'],['huntMax',[1,180],'botHunt'],['chestR',[0,8000,1],'botChest'],['shopGold',[0,100000,1],'botShopGold'],['shopEvery',[5,900],'botShopEvery']]);
   const music=add('audio','music','Music volume'),ambience=add('audio','ambience','Ambient volume');
   for(const k of Object.keys(MUS_VOL))bind(music,MUS_VOL,k,k,unit);
   for(const k of Object.keys(AMB_VOL))bind(ambience,AMB_VOL,k,k,unit);
@@ -13332,12 +13377,19 @@ window.installArenaMenuUX=function(){
 // Leaderboard: a menu tool opens the weekly and all-time rankings from the Cloudflare server (ArenaStats), with the
 // player's own numbers and recent matches. Points come only from quick matches the server ran, for the guest account
 // this browser keeps (CfT.acct). The end screen gets a line for the points a finished match gave (netPoints in c.js).
+// leaderboard points for one server-run match (World Editor → ข้อมูลเกม → เหตุการณ์ในแมตช์): first place gets `place`, last 0, in
+// even steps · `win` more for the winner · `kill` a hero kill. game-host.js hands them to the server with the results.
+const RANK_POINTS = { place: 100, win: 50, kill: 10 };
 (function () {
   if (typeof document === 'undefined') return;
   const RANK_ICON = 'M8 21h8m-4-4v4m-5-17h10v4a5 5 0 0 1-10 0V4Zm0 2H4a3 3 0 0 0 3 4m10-4h3a3 3 0 0 1-3 4';
   let tab = 'week', data = null, busy = false;
   const ago = t => { const s = Math.max(0, (Date.now() - t) / 1000 | 0); return s < 3600 ? Math.max(1, s / 60 | 0) + ' นาทีที่แล้ว' : s < 86400 ? (s / 3600 | 0) + ' ชม. ที่แล้ว' : (s / 86400 | 0) + ' วันที่แล้ว' };
   const num = n => (n | 0).toLocaleString('en-US');
+  // how points work, with the numbers the game data in use gives (World Editor), in the page's language
+  const pointsNote = () => { const P = RANK_POINTS; return window.ArenaLanguage && ArenaLanguage.language === 'en'
+    ? `Points per match: placement (1st gets ${P.place}, down to 0 for last) + ${P.win} for a win + ${P.kill} per kill · Only quick matches run by the Cloudflare server count · The weekly table resets every Monday · Your account lives in this browser or app; clearing browser data starts a new one`
+    : `คะแนนต่อแมตช์: อันดับ (ที่ 1 ได้ ${P.place} ลดลงจนอันดับสุดท้ายได้ 0) + ชนะ ${P.win} + คิลละ ${P.kill} · นับเฉพาะจับคู่ด่วนที่เซิร์ฟเวอร์ Cloudflare คำนวณ · ตารางสัปดาห์เริ่มใหม่ทุกวันจันทร์ · บัญชีผูกกับเบราว์เซอร์หรือแอปเครื่องนี้ ล้างข้อมูลเบราว์เซอร์แล้วจะเริ่มใหม่` };
 
   function style() {
     const st = document.createElement('style');
@@ -13426,7 +13478,7 @@ window.installArenaMenuUX=function(){
       <div class="fh">แมตช์ล่าสุด</div><div class="rlist" style="max-height:260px">${(data.recent || []).map(h => `<div class="rk-row"><span class="rk-pos">#${h.place}</span>
       <span class="rk-name rk-sub">จาก ${h.total} · คิล ${h.kills} · เลเวล ${h.lvl} · ${ago(h.at)}</span><span class="rk-pts">+${num(h.pts)}</span></div>`).join('') || '<div class="sub">ยังไม่มีแมตช์</div>'}</div>`
       : `<div class="sub" style="padding:8px 0">ยังไม่มีแมตช์ของคุณ เล่นจับคู่ด่วนจบ 1 แมตช์ ชื่อของคุณจะขึ้นที่นี่</div>`)
-      + `<div class="rk-note">คะแนนต่อแมตช์: อันดับ (ที่ 1 ได้ 100 ลดลงจนอันดับสุดท้ายได้ 0) + ชนะ 50 + คิลละ 10 · นับเฉพาะจับคู่ด่วนที่เซิร์ฟเวอร์ Cloudflare คำนวณ · ตารางสัปดาห์เริ่มใหม่ทุกวันจันทร์ · บัญชีผูกกับเบราว์เซอร์หรือแอปเครื่องนี้ ล้างข้อมูลเบราว์เซอร์แล้วจะเริ่มใหม่</div>`;
+      + `<div class="rk-note" translate="no">${pointsNote()}</div>`;
   }
 
   // the menu's tool row is made by installArenaMenuUX once the game has loaded; wait for it (a plain button if it never comes)
@@ -13625,7 +13677,10 @@ window.installArenaMenuUX=function(){
 // Host-authoritative like the chests: {t:'sup',i,x,y,l} a crate is on its way (l = gameT it lands) · {t:'supl',i} it landed ·
 // {t:'supo',i,by} someone opened it (the loot is ordinary items on the ground around it). The open button, the F key and
 // bots reach it through boxNear / openBox with ids from SUP.BASE up. A rejoin brings the crates back (arena-rejoin.js parts).
-const SUP = { list: [], next: 0, AT: [150, 300, 450], WARN: 25, FALL: 8, BASE: 90000, H: 900 };
+// AT: up to six drop times (gameT seconds, 0 = none) · WARN: told this long before it lands · FALL: the last seconds of its fall ·
+// ALIVE: heroes still standing for a drop · SSR: chance its weapon / armour is SSR (else legendary) · GOLD: gold coins in it ·
+// TOME: chance of a tome. All of them are set in the World Editor (ข้อมูลเกม → เหตุการณ์ในแมตช์); the host's values count.
+const SUP = { list: [], next: 0, AT: [150, 300, 450, 0, 0, 0], WARN: 25, FALL: 8, ALIVE: 3, SSR: .35, GOLD: 3, TOME: .45, BASE: 90000, H: 900 };
 (function () {
   const landed = c => gameT >= c.l;
   const host = () => typeof net === 'undefined' || net.mode !== 'client';
@@ -13663,9 +13718,10 @@ const SUP = { list: [], next: 0, AT: [150, 300, 450], WARN: 25, FALL: 8, BASE: 9
   }
   function tick() {
     if (state !== 'play' || gameOver || sim() || !WD || !zone) return;
-    if (SUP.next < SUP.AT.length && gameT >= SUP.AT[SUP.next] - SUP.WARN) {
+    const at = SUP.AT.filter(t => t > 0).sort((a, b) => a - b);
+    if (SUP.next < at.length && gameT >= at[SUP.next] - SUP.WARN) {
       SUP.next++;
-      if (units.filter(u => u.hero && !u.dead).length >= 3) drop();
+      if (units.filter(u => u.hero && !u.dead).length >= SUP.ALIVE) drop();
     }
     for (const c of SUP.list) if (!c.down && landed(c)) {
       c.down = 1;
@@ -13683,11 +13739,11 @@ const SUP = { list: [], next: 0, AT: [150, 300, 450], WARN: 25, FALL: 8, BASE: 9
     burstE(c.x, c.y, '#ffd35a', 44); sndAt('chest', c.x, c.y);
     // the loot fans out in front of the crate: a legendary or SSR weapon and armour, gold, a big potion, sometimes a tome
     const at = k => ({ x: c.x + Math.cos(k * 1.26) * 62, y: c.y + Math.sin(k * 1.26) * 62 });
-    dropItem(Object.assign({ k: 'w', wk: WK[Math.floor(Math.random() * WK.length)], tier: Math.random() < .35 ? 4 : 3 }, at(0)));
-    dropItem(Object.assign({ k: 'r', tier: Math.random() < .35 ? 4 : 3 }, at(1)));
-    dropItem(Object.assign({ k: 'c', n: 3, gold: true }, at(2)));
+    dropItem(Object.assign({ k: 'w', wk: WK[Math.floor(Math.random() * WK.length)], tier: Math.random() < SUP.SSR ? 4 : 3 }, at(0)));
+    dropItem(Object.assign({ k: 'r', tier: Math.random() < SUP.SSR ? 4 : 3 }, at(1)));
+    if (SUP.GOLD > 0) dropItem(Object.assign({ k: 'c', n: SUP.GOLD, gold: true }, at(2)));
     dropItem(Object.assign({ k: 'p', b: 2 }, at(3)));
-    if (Math.random() < .45) dropItem(Object.assign({ k: 'i', it: 'tome' }, at(4)));
+    if (Math.random() < SUP.TOME) dropItem(Object.assign({ k: 'i', it: 'tome' }, at(4)));
     emit({ t: 'f', s: `📦 ${u.name} เปิดกล่องเสบียง!` });
     if (isHuman(u)) fxTextFor(c.x, c.y - 70, '💎 กล่องเสบียง!', '#ffd35a', 1.8, [u.id], 1);
   }
@@ -13851,7 +13907,9 @@ const SUP = { list: [], next: 0, AT: [150, 300, 450], WARN: 25, FALL: 8, BASE: 9
 // their health bar; whoever brings them down gets gold and EXP that grow with their kills. A runaway leader becomes the
 // target of the whole valley, so a strong player does not win as easily.
 // Host-authoritative: {t:'bty',id,k} who carries it now (id 0 = nobody) · the reward is an ordinary kill plus gold / EXP.
-const BTY = { id: 0, k: 0, MIN: 3, t: 0, gold: k => 60 + 30 * k, xp: k => 60 * k };
+// MIN: kills to carry it · G0 + GK × kills: the gold for bringing the carrier down · XK × kills: the EXP. Set in the World Editor
+// (ข้อมูลเกม → เหตุการณ์ในแมตช์); the host's values count.
+const BTY = { id: 0, k: 0, MIN: 3, G0: 60, GK: 30, XK: 60, t: 0, gold: k => BTY.G0 + BTY.GK * k, xp: k => BTY.XK * k };
 (function () {
   const sim = () => typeof simMode !== 'undefined' && simMode;
   { const sw = setupWorld; setupWorld = function () { BTY.id = 0; BTY.k = 0; BTY.t = 0; return sw.apply(this, arguments) } }
@@ -14774,9 +14832,18 @@ return {
     // every hero, with the weapon they ended the match holding (bots too: 'h' tells them apart)
     const weapons = { heroes: heroes.map(u => ({ w: u.wk || 'none', t: u.wk ? u.wt | 0 : -1, h: human(u) ? 1 : 0, p: u.rank || 1, k: u.kills | 0, l: u.lvl | 0 })),
       kills: [...wkills].map(([k, n]) => { const [w, h] = k.split('|'); return { w, h: +h, n } }), names };
-    return { total: heroes.length, time: gameT | 0, players: [...out.values()], weapons };
+    // the leaderboard points this match's game data sets (the server keeps them in range)
+    const score = typeof RANK_POINTS !== 'undefined' ? { place: RANK_POINTS.place, win: RANK_POINTS.win, kill: RANK_POINTS.kill } : null;
+    return { total: heroes.length, time: gameT | 0, players: [...out.values()], weapons, score };
   },
   names() { return net.lobby.map(p => p.name) },
+  // the numbers this match runs with that the World Editor sets (match events, loot, bots), for the tests
+  tuning() {
+    return { sup: { AT: SUP.AT.slice(), WARN: SUP.WARN, ALIVE: SUP.ALIVE, SSR: SUP.SSR, GOLD: SUP.GOLD, TOME: SUP.TOME },
+      bty: { MIN: BTY.MIN, G0: BTY.G0, GK: BTY.GK, XK: BTY.XK }, drop: { PICK: DROP.PICK, PICKN: DROP.PICKN, F: DROP.F },
+      score: Object.assign({}, RANK_POINTS), odds: Object.assign({}, LOOT_ODDS), loot: JSON.parse(JSON.stringify(LOOT)),
+      bots: Object.assign({}, BOTX, { err: undefined }), think: units.filter(u => u.hero && u.ai && !u.dead).map(u => u.ai.t) };
+  },
   // what a player coming back would get with the start (arena-rejoin.js), for the tests
   catchup() { return typeof ArenaRejoin !== 'undefined' && ArenaRejoin.state ? ArenaRejoin.state() : null },
   leave(cid) { if (net.cl[cid]) hostDrop(cid) },

@@ -1,12 +1,19 @@
 // Leaderboard: a menu tool opens the weekly and all-time rankings from the Cloudflare server (ArenaStats), with the
 // player's own numbers and recent matches. Points come only from quick matches the server ran, for the guest account
 // this browser keeps (CfT.acct). The end screen gets a line for the points a finished match gave (netPoints in c.js).
+// leaderboard points for one server-run match (World Editor → ข้อมูลเกม → เหตุการณ์ในแมตช์): first place gets `place`, last 0, in
+// even steps · `win` more for the winner · `kill` a hero kill. game-host.js hands them to the server with the results.
+const RANK_POINTS = { place: 100, win: 50, kill: 10 };
 (function () {
   if (typeof document === 'undefined') return;
   const RANK_ICON = 'M8 21h8m-4-4v4m-5-17h10v4a5 5 0 0 1-10 0V4Zm0 2H4a3 3 0 0 0 3 4m10-4h3a3 3 0 0 1-3 4';
   let tab = 'week', data = null, busy = false;
   const ago = t => { const s = Math.max(0, (Date.now() - t) / 1000 | 0); return s < 3600 ? Math.max(1, s / 60 | 0) + ' นาทีที่แล้ว' : s < 86400 ? (s / 3600 | 0) + ' ชม. ที่แล้ว' : (s / 86400 | 0) + ' วันที่แล้ว' };
   const num = n => (n | 0).toLocaleString('en-US');
+  // how points work, with the numbers the game data in use gives (World Editor), in the page's language
+  const pointsNote = () => { const P = RANK_POINTS; return window.ArenaLanguage && ArenaLanguage.language === 'en'
+    ? `Points per match: placement (1st gets ${P.place}, down to 0 for last) + ${P.win} for a win + ${P.kill} per kill · Only quick matches run by the Cloudflare server count · The weekly table resets every Monday · Your account lives in this browser or app; clearing browser data starts a new one`
+    : `คะแนนต่อแมตช์: อันดับ (ที่ 1 ได้ ${P.place} ลดลงจนอันดับสุดท้ายได้ 0) + ชนะ ${P.win} + คิลละ ${P.kill} · นับเฉพาะจับคู่ด่วนที่เซิร์ฟเวอร์ Cloudflare คำนวณ · ตารางสัปดาห์เริ่มใหม่ทุกวันจันทร์ · บัญชีผูกกับเบราว์เซอร์หรือแอปเครื่องนี้ ล้างข้อมูลเบราว์เซอร์แล้วจะเริ่มใหม่` };
 
   function style() {
     const st = document.createElement('style');
@@ -95,7 +102,7 @@
       <div class="fh">แมตช์ล่าสุด</div><div class="rlist" style="max-height:260px">${(data.recent || []).map(h => `<div class="rk-row"><span class="rk-pos">#${h.place}</span>
       <span class="rk-name rk-sub">จาก ${h.total} · คิล ${h.kills} · เลเวล ${h.lvl} · ${ago(h.at)}</span><span class="rk-pts">+${num(h.pts)}</span></div>`).join('') || '<div class="sub">ยังไม่มีแมตช์</div>'}</div>`
       : `<div class="sub" style="padding:8px 0">ยังไม่มีแมตช์ของคุณ เล่นจับคู่ด่วนจบ 1 แมตช์ ชื่อของคุณจะขึ้นที่นี่</div>`)
-      + `<div class="rk-note">คะแนนต่อแมตช์: อันดับ (ที่ 1 ได้ 100 ลดลงจนอันดับสุดท้ายได้ 0) + ชนะ 50 + คิลละ 10 · นับเฉพาะจับคู่ด่วนที่เซิร์ฟเวอร์ Cloudflare คำนวณ · ตารางสัปดาห์เริ่มใหม่ทุกวันจันทร์ · บัญชีผูกกับเบราว์เซอร์หรือแอปเครื่องนี้ ล้างข้อมูลเบราว์เซอร์แล้วจะเริ่มใหม่</div>`;
+      + `<div class="rk-note" translate="no">${pointsNote()}</div>`;
   }
 
   // the menu's tool row is made by installArenaMenuUX once the game has loaded; wait for it (a plain button if it never comes)

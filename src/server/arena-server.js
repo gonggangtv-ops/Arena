@@ -537,7 +537,7 @@ export class ArenaRoom extends DurableObject {
     if (!players.length) return;
     let res = null;
     this.use.rq++;
-    try { res = await this.stats().record({ room: this.meta.code, total: r.total, time: r.time, players }) } catch (e) { return }
+    try { res = await this.stats().record({ room: this.meta.code, total: r.total, time: r.time, players, score: r.score }) } catch (e) { return }
     for (const p of players) {
       const got = res && res[p.acct], c = this.cl.get(p.cid);
       if (got && c && !this.waiting.has(p.cid)) send(c, JSON.stringify(Object.assign({ t: '_r' }, got)));
@@ -848,8 +848,11 @@ export class ArenaAdmin extends DurableObject {
 // token kept in the browser); only the token's hash is stored. Matches the server itself ran count: their results come
 // from the server's own simulation, not from a player's device. One instance ('stats'), SQLite tables.
 const weekKey = t => { const d = new Date(t + 7 * 3600e3); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10) };   // Monday, Thai time
-// points for one match: placement (1st 100 down to 0 for last), +50 for the win, +10 a kill
-const points = (place, total, kills) => Math.round(100 * (total > 1 ? (total - place) / (total - 1) : 1)) + (place === 1 ? 50 : 0) + 10 * kills;
+// points for one match: placement (1st 100 down to 0 for last), +50 for the win, +10 a kill; the match's game data may set other
+// numbers (World Editor: RANK_POINTS in arena-ranks.js), kept in range here
+const pt = (v, a, b, d) => Number.isFinite(v) ? Math.max(a, Math.min(b, Math.round(v))) : d;
+const scoreOf = s => ({ place: pt(s && s.place, 0, 1000, 100), win: pt(s && s.win, 0, 1000, 50), kill: pt(s && s.kill, 0, 100, 10) });
+const points = (place, total, kills, s = scoreOf()) => Math.round(s.place * (total > 1 ? (total - place) / (total - 1) : 1)) + (place === 1 ? s.win : 0) + s.kill * kills;
 async function sha(s) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('') }
 export class ArenaStats extends DurableObject {
   constructor(ctx, env) {
@@ -907,9 +910,9 @@ export class ArenaStats extends DurableObject {
   }
 
   record(m) {
-    const now = Date.now(), week = weekKey(now), total = int(m.total, 1, 64), out = {};
+    const now = Date.now(), week = weekKey(now), total = int(m.total, 1, 64), out = {}, sc = scoreOf(m.score);
     for (const p of m.players) {
-      const place = int(p.place, 1, 64), kills = int(p.kills, 0, 999), won = place === 1 ? 1 : 0, pts = points(place, total, kills);
+      const place = int(p.place, 1, 64), kills = int(p.kills, 0, 999), won = place === 1 ? 1 : 0, pts = points(place, total, kills, sc);
       this.sql.exec(`UPDATE players SET matches = matches + 1, wins = wins + ?, kills = kills + ?, pts = pts + ?,
         best = CASE WHEN best = 0 OR ? < best THEN ? ELSE best END WHERE id = ?`, won, kills, pts, place, place, p.acct);
       this.sql.exec(`INSERT INTO weekly(week, id, pts, wins, kills, matches) VALUES (?, ?, ?, ?, ?, 1)

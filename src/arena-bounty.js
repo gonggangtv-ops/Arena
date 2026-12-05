@@ -3,7 +3,9 @@
 // their health bar; whoever brings them down gets gold and EXP that grow with their kills. A runaway leader becomes the
 // target of the whole valley, so a strong player does not win as easily.
 // Host-authoritative: {t:'bty',id,k} who carries it now (id 0 = nobody) · the reward is an ordinary kill plus gold / EXP.
-const BTY = { id: 0, k: 0, MIN: 3, t: 0, gold: k => 60 + 30 * k, xp: k => 60 * k };
+// MIN: kills to carry it · G0 + GK × kills: the gold for bringing the carrier down · XK × kills: the EXP. Set in the World Editor
+// (ข้อมูลเกม → เหตุการณ์ในแมตช์); the host's values count.
+const BTY = { id: 0, k: 0, MIN: 3, G0: 60, GK: 30, XK: 60, t: 0, gold: k => BTY.G0 + BTY.GK * k, xp: k => BTY.XK * k };
 (function () {
   const sim = () => typeof simMode !== 'undefined' && simMode;
   { const sw = setupWorld; setupWorld = function () { BTY.id = 0; BTY.k = 0; BTY.t = 0; return sw.apply(this, arguments) } }
