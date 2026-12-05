@@ -58,7 +58,7 @@
     net.cl[cid] = { q: [], seq: 0, ea: 0, seen: performance.now() + 30000 };
     delete net.inputs[cid]; delete net.spec[cid];
     if (!net.lobby.some(p => p.ctrl === cid)) net.lobby.push({ ctrl: cid, name: u.name, look: u.look, team: 0 });
-    tr.send(cid, { t: 'start', seed: net.rjSeed, ...(WD.lootSeed === undefined ? {} : { lootSeed: WD.lootSeed }), cfg: MC, you: u.id,
+    tr.send(cid, { t: 'start', seed: net.rjSeed, ...(WD.lootSeed === undefined ? {} : { lootSeed: WD.lootSeed }), ...(net.pv ? { pv: net.pv } : {}), cfg: MC, you: u.id,
       heroes: units.filter(q => q.hero).map(q => [q.id, q.name, q.look, q.ctrl ? 1 : 0, q.team]), rj: rjState() });
   }
   RJ.state = rjState;

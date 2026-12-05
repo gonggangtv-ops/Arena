@@ -51,7 +51,9 @@ function reset(){
   attempt++;if(frame){frame.remove();frame=null}
   gate.hidden=false;form.reset();button.disabled=false;message.textContent='';
 }
-function launch(bundle){
+// pass: the passphrase just typed, handed to the game manager once (editor-manager.js): when the owner set it to the same
+// value as the server's admin password, opening the editor also signs in to the server. Kept nowhere else.
+function launch(bundle,pass){
   frame=document.createElement('iframe');frame.title='MuzCruor World Editor';
   frame.addEventListener('load',()=>{
     try{
@@ -59,6 +61,7 @@ function launch(bundle){
       if(!game.MoonfallLoading)throw Error('runtime');
       const style=doc.createElement('style');style.textContent=bundle.css;doc.head.append(style);
       const ui=doc.createElement('template');ui.innerHTML=bundle.html;doc.body.append(ui.content);
+      game.ArenaManagerKey=pass||null;
       const script=doc.createElement('script');script.textContent=bundle.js;doc.body.append(script);
       if(!game.ArenaEditor)throw Error('editor');
       game.MoonfallLoading.whenReady.then(()=>game.ArenaEditor.open());
@@ -72,14 +75,15 @@ form.addEventListener('submit',async event=>{
   button.disabled=true;const token=++attempt;
   message.textContent=words('กำลังเปิดตัวแก้ไขเกม…','Opening World Editor…');
   try{
-    const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(field.value),'PBKDF2',false,['deriveKey']);
+    const pass=field.value;
+    const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
     field.value='';
     const wrappingKey=await crypto.subtle.deriveKey({name:'PBKDF2',salt:bytes(envelope.salt),iterations:envelope.iterations,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['decrypt']);
     const privateKey=await crypto.subtle.importKey('pkcs8',await unseal(wrappingKey,envelope.locked),{name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt']);
     const contentKey=await crypto.subtle.decrypt({name:'RSA-OAEP'},privateKey,bytes(envelope.session));
     const key=await crypto.subtle.importKey('raw',contentKey,'AES-GCM',false,['decrypt']);
     const bundle=JSON.parse(new TextDecoder().decode(await unseal(key,envelope.payload)));
-    if(token===attempt)launch(bundle);
+    if(token===attempt)launch(bundle,pass);
   }catch{
     if(token===attempt){button.disabled=false;message.textContent=words('รหัสผ่านไม่ถูกต้อง','Incorrect password');field.focus()}
   }

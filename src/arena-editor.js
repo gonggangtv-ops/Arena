@@ -379,16 +379,18 @@ const ArenaEditor=window.ArenaEditor=(()=>{
     if(!validInputs())return;
     try{
       if(WD.layoutIssue)throw Error(WD.layoutIssue);
-      if(!readError&&JSON.stringify(ArenaProject.read())!==saved)throw Error('อีกหน้าต่างบันทึกแล้ว ส่งออกฉบับนี้แล้วเปิดใหม่');
+      if(!readError&&ArenaProject.hasDraft()&&JSON.stringify(ArenaProject.read())!==saved)throw Error('อีกหน้าต่างบันทึกแล้ว ส่งออกฉบับนี้แล้วเปิดใหม่');
       const serialized=JSON.stringify(ArenaProject.validate(draft));
       localStorage.setItem(ArenaProject.storageKey,serialized);saved=serialized;readError=false;
       notice('บันทึกแล้ว · แมตช์ Solo ถัดไปใช้ค่าชุดนี้');
     }catch(error){notice(error.message,'error')}
   }
   function open(){
+    // start from the version players have: wait (a few seconds at most) for the game's check of the published data
+    if(window.ArenaLive&&!ArenaLive.settled&&!open.waited){open.waited=1;ArenaLive.whenSettled(8000).then(open);return}
     if(state!=='menu'||net.mode!=='solo'||!MoonfallLoading.isReady()||busy)return;
     placing=false;zoom=1.3;$('edRank').value='1';previousView=view3D;view3D=true;history.length=0;mode='mobs';scope='instance';selected=null;readError=false;
-    try{draft=ArenaProject.read()}catch{draft=ArenaProject.published;readError=true}
+    try{draft=ArenaProject.read()}catch{draft=ArenaProject.base();readError=true}
     saved=JSON.stringify(draft);draft=copy(draft);$('edSearch').value='';
     enterEditor(draft.seed??WD.seed);
   }
@@ -483,7 +485,7 @@ const ArenaEditor=window.ArenaEditor=(()=>{
   $('edPlay').onclick=()=>play();$('edReturn').onclick=returnToEdit;$('edClose').onclick=close;$('edSave').onclick=save;
   $('edBrowse').onclick=()=>panel.dataset.panel=panel.dataset.panel==='list'?'':'list';
   $('edInspect').onclick=()=>panel.dataset.panel=panel.dataset.panel==='inspector'?'':'inspector';
-  $('edDefaults').onclick=()=>{edit(copy(ArenaProject.published));notice()};
+  $('edDefaults').onclick=()=>{edit(copy(ArenaProject.base()));notice()};
   $('edExport').onclick=()=>{
     if(!validInputs())return;
     const url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)+'\n'],{type:'application/json'}));
@@ -516,5 +518,14 @@ const ArenaEditor=window.ArenaEditor=(()=>{
       $('edHint').textContent=ArenaLanguage.language==='en'?'Tap the ground to select a position':'แตะพื้นเพื่อเลือกตำแหน่ง';
     }
   });
-  return {open,frame,returnToEdit,groundAt,refreshView(){dirtyFrame=true},get zoom(){return zoom},get testing(){return testing}};
+  // the game manager: publish to every player, versions, (and the back office's views)
+  const manager=installEditorManager({
+    draft:()=>draft,valid:validInputs,changed,notice,describe:path=>library.describe(path),
+    load(p){edit(p)},
+    // published: the local Solo copy is no longer needed (Solo follows the published version)
+    published(serialized){try{localStorage.removeItem(ArenaProject.storageKey)}catch{}saved=serialized;readError=false;notice()}
+  });
+  $('edManagerBtn').onclick=()=>manager.open();
+  $('edPublish').onclick=()=>{if(validInputs())manager.open('publish')};
+  return {open,frame,returnToEdit,groundAt,manager,refreshView(){dirtyFrame=true},get zoom(){return zoom},get testing(){return testing}};
 })();

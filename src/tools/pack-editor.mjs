@@ -35,7 +35,7 @@ const access = testOutput ? newAccess() : JSON.parse(readFileSync(accessPath, 'u
 const gate = read('editor-gate.html');
 const payload = JSON.stringify({
   html: read('arena-editor.html') + read('arena-boss-trial.html'), css: read('arena-editor.css') + read('arena-boss-trial.css'),
-  js: [read('arena-boss-trial.js'), read('editor-catalog-ui.js'), read('editor-project-files.js'), read('arena-editor.js')].join('\n')
+  js: [read('arena-boss-trial.js'), read('editor-catalog-ui.js'), read('editor-project-files.js'), read('editor-manager.js'), read('arena-editor.js')].join('\n')
 });
 const revision = createHash('sha256').update(gate).update(payload).update(JSON.stringify(access)).update('editor-envelope-v1').digest('hex');
 const marker = '<!-- editor-build ' + revision + ' -->';
