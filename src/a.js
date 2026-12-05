@@ -247,10 +247,36 @@ const AU={ctx:null,mode:lsGet('ar_mute','0')==='1'?2:(+lsGet('ar_snd','0')||0), 
   // a hall-like impulse response, darker towards the tail
   ir(sec){const c=this.ctx,n=Math.floor(c.sampleRate*sec),b=c.createBuffer(2,n,c.sampleRate);
     for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let y=0;for(let i=0;i<n;i++){const t=i/n,k=.25+.7*t;y=y*k+(Math.random()*2-1)*(1-k);d[i]=i<c.sampleRate*.012?0:y*Math.pow(1-t,2.6)*2.2}}return b},
-  loadPack(){const P=window.SFX_PACK;if(!P){window.__sfxReady=()=>this.loadPack();return}if(this.loading||!this.ctx)return;this.loading=true;
-    const c=this.ctx,b64=s=>{const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer};let left=0;
-    for(const k in P){this.buf[k]=this.buf[k]||[];for(const s of P[k]){left++;const done=()=>{if(--left===0)this.ready=true};
-      try{const pr=c.decodeAudioData(b64(s),bb=>{this.buf[k].push(bb);done()},()=>done());if(pr&&pr.catch)pr.catch(()=>{})}catch(e){done()}}}},
+  async loadPack(){
+    const pack=window.SFX_PACK;
+    if(!pack){window.__sfxReady=()=>this.loadPack();return}
+    if(this.loading||!this.ctx)return;
+    this.loading=true;
+    const jobs=[];
+    for(const [key,variants] of Object.entries(pack)){
+      this.buf[key]=[];
+      for(const encoded of variants)jobs.push({key,encoded});
+    }
+    let next=0;
+    const decode=async()=>{
+      while(next<jobs.length){
+        const {key,encoded}=jobs[next++];
+        try{
+          let bytes;
+          if(Uint8Array.fromBase64)bytes=Uint8Array.fromBase64(encoded);
+          else{
+            const binary=atob(encoded);bytes=new Uint8Array(binary.length);
+            for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+          }
+          // Callbacks also work on WebViews with the older decodeAudioData API.
+          const buffer=await new Promise((ok,fail)=>this.ctx.decodeAudioData(bytes.buffer,ok,fail)?.catch(fail));
+          this.buf[key].push(buffer);
+        }catch{} // Unavailable samples already use the procedural voice.
+      }
+    };
+    await Promise.all(Array.from({length:Math.min(4,jobs.length)},decode));
+    this.ready=true;
+  },
   toggle(){this.mode=(this.mode+1)%3;lsSet('ar_snd',String(this.mode));lsSet('ar_mute','0');
     if(this.ctx){const t=this.ctx.currentTime;this.master.gain.setTargetAtTime(this.mode===2?0:.9,t,.05);this.mus.gain.setTargetAtTime(this.mode===0?.42:0,t,.2);this.pickMusic()}
     return this.mode},
@@ -263,10 +289,14 @@ const AU={ctx:null,mode:lsGet('ar_mute','0')==='1'?2:(+lsGet('ar_snd','0')||0), 
     const c=this.ctx,t=c.currentTime+(delay||0);let i=Math.floor(Math.random()*L.length);if(L.length>1&&i===this.lastI[key])i=(i+1)%L.length;this.lastI[key]=i;
     const src=c.createBufferSource();src.buffer=L[i];const r=d.r||B.r||[.96,1.04];src.playbackRate.value=r[0]+Math.random()*(r[1]-r[0]);
     const g=c.createGain();g.gain.value=v*(d.v!=null?d.v:B.v!=null?B.v:.6);src.connect(g);let out=g;
-    if(pan&&c.createStereoPanner){const p=c.createStereoPanner();p.pan.value=clamp(pan,-1,1);out.connect(p);out=p}
-    if(far>.25){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=16000*Math.pow(1-far*.82,2)+500;out.connect(f);out=f}
-    out.connect(this.sfx);const rv=d.rv!=null?d.rv:B.rv!=null?B.rv:.08;if(rv>.01){const s=c.createGain();s.gain.value=rv*(1+(far||0)*.6);g.connect(s);s.connect(this.rev)}
-    this.voices[key]=(this.voices[key]||0)+1;this.nv++;src.onended=()=>{this.voices[key]--;this.nv--;try{g.disconnect();out.disconnect()}catch(e){}};src.start(t);
+    let panner,filter,send;
+    if(pan&&c.createStereoPanner){panner=c.createStereoPanner();panner.pan.value=clamp(pan,-1,1);out.connect(panner);out=panner}
+    if(far>.25){filter=c.createBiquadFilter();filter.type='lowpass';filter.frequency.value=16000*Math.pow(1-far*.82,2)+500;out.connect(filter);out=filter}
+    out.connect(this.sfx);const rv=d.rv!=null?d.rv:B.rv!=null?B.rv:.08;if(rv>.01){send=c.createGain();send.gain.value=rv*(1+(far||0)*.6);out.connect(send);send.connect(this.rev)}
+    this.voices[key]=(this.voices[key]||0)+1;this.nv++;src.onended=()=>{
+      this.voices[key]--;this.nv--;
+      src.disconnect();g.disconnect();panner?.disconnect();filter?.disconnect();send?.disconnect();
+    };src.start(t);
     if((d.duck||B.duck)&&v>.45)this.duck(.5,1.3);return true},
   duck(to,sec){const g=this.duckG.gain,t=this.ctx.currentTime;g.cancelScheduledValues(t);g.setTargetAtTime(to,t,.04);g.setTargetAtTime(1,t+sec*.35,sec*.45)},
   // positioned sound: quieter + more muffled with distance, panned left/right of the listener
@@ -366,10 +396,16 @@ const AU={ctx:null,mode:lsGet('ar_mute','0')==='1'?2:(+lsGet('ar_snd','0')||0), 
     }},
   // procedural music: only plays when the music files could not be loaded (offline / missing)
   schedule(){const c=this.ctx;if(!c||c.state!=='running')return;if(this.musOk||this.mode!==0){this.nextT=c.currentTime+.1;return}
-    const spb=60/76/2;const night=typeof isNight==='function'&&state==='play'&&isNight();
+    const spb=60/76/2,now=c.currentTime;
+    // A suspended tab may miss several bars. Resume on the beat grid.
+    if(now-this.nextT>spb){
+      const missed=Math.ceil((now-this.nextT)/spb);
+      this.beat+=missed;this.nextT+=missed*spb;
+    }
+    const night=typeof isNight==='function'&&state==='play'&&isNight();
     const chords=night?[[57,60,64],[53,57,60],[50,53,57],[52,56,59]]:[[55,59,62],[52,55,59],[48,52,55],[50,54,57]];
     while(this.nextT<c.currentTime+.6){
-      const b=this.beat,bar=Math.floor(b/8)%4,ch=chords[bar],t=this.nextT-c.currentTime;const mf=n=>440*Math.pow(2,(n-69)/12);
+      const b=this.beat,bar=Math.floor(b/8)%4,ch=chords[bar],t=Math.max(0,this.nextT-now);const mf=n=>440*Math.pow(2,(n-69)/12);
       if(b%8===0)ch.forEach(n=>this.pad(mf(n),spb*8,t));
       if(b%4===0)this.tone(mf(ch[0]-24),spb*3.5,'sine',.07,0,t,this.mus);
       if(Math.random()<.6){const n=ch[Math.floor(Math.random()*3)]+12*(Math.random()<.5?1:2);this.tone(mf(n),spb*1.6,'triangle',.026,0,t,this.echo);this.tone(mf(n),spb*1.2,'triangle',.018,0,t,this.mus)}

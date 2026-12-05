@@ -125,22 +125,25 @@ R.p5Arm=function(o,u){for(const w of[o.wpnR,o.wpnL,o.focus])if(w&&w.parent)w.par
 // through, then re-draws while the archer keeps shooting. Everything is solved in the model's own space (faces +Z, left +X).
 {const V=T.Vector3,Q=T.Quaternion,F=new V(0,0,1),U=new V(0,1,0),L=new V(1,0,0),Y=new V(0,1,0);
   const q0=new Q(),q1=new Q(),q2=new Q(),q3=new Q(),mqi=new Q(),v0=new V(),v1=new V(),v2=new V(),v3=new V();
+  // World-space bone getters refresh their ancestor chain on demand. Rendering updates descendants once.
   const msQ=(b,out)=>{b.getWorldQuaternion(out);return out.premultiply(mqi)};
   // turn bone b (blend w) so that its +Y (toward its child) points along model-space D
   const aim=(b,D,w)=>{if(!b||w<=0)return;const pq=msQ(b.parent,q0),cur=q1.copy(pq).multiply(b.quaternion);v0.copy(Y).applyQuaternion(cur);
-    q2.setFromUnitVectors(v0,v3.copy(D).normalize()).multiply(cur);q2.premultiply(pq.invert());b.quaternion.slerp(q2,Math.min(1,w));b.updateMatrixWorld(true)};
+    q2.setFromUnitVectors(v0,v3.copy(D).normalize()).multiply(cur);q2.premultiply(pq.invert());b.quaternion.slerp(q2,Math.min(1,w))};
   // twist bone b about its own +Y so its local axis ax lies toward model-space want
   const roll=(b,ax,want,w)=>{if(!b||w<=0)return;const pq=msQ(b.parent,q0),cur=q1.copy(pq).multiply(b.quaternion);v0.copy(Y).applyQuaternion(cur);
     v1.copy(ax).applyQuaternion(cur);v1.addScaledVector(v0,-v1.dot(v0));v2.copy(want).addScaledVector(v0,-want.dot(v0));
-    if(v1.lengthSq()<1e-4||v2.lengthSq()<1e-4)return;v1.normalize();v2.normalize();q2.setFromUnitVectors(v1,v2).multiply(cur);q2.premultiply(pq.invert());b.quaternion.slerp(q2,Math.min(1,w));b.updateMatrixWorld(true)};
-  const yaw=(b,a,w)=>{if(!b||w<=0)return;const pq=msQ(b.parent,q0),cur=q1.copy(pq).multiply(b.quaternion);q2.setFromAxisAngle(U,a).multiply(cur);q2.premultiply(pq.invert());b.quaternion.slerp(q2,Math.min(1,w));b.updateMatrixWorld(true)};
+    if(v1.lengthSq()<1e-4||v2.lengthSq()<1e-4)return;v1.normalize();v2.normalize();q2.setFromUnitVectors(v1,v2).multiply(cur);q2.premultiply(pq.invert());b.quaternion.slerp(q2,Math.min(1,w))};
+  const yaw=(b,a,w)=>{if(!b||w<=0)return;const pq=msQ(b.parent,q0),cur=q1.copy(pq).multiply(b.quaternion);q2.setFromAxisAngle(U,a).multiply(cur);q2.premultiply(pq.invert());b.quaternion.slerp(q2,Math.min(1,w))};
   const pos=(o,b,out)=>o.model.worldToLocal(b.getWorldPosition(out));
   const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
   R.p5BowPose=function(o,u,dt){const B=o.bones,M=o.model;if(!B.LeftArm||!B.LeftForeArm||!B.RightArm||!B.RightForeArm||!B.RightHand)return;
     o.bT=(o.bT||0)+dt;if(!o.root.visible)return;const busy=u.dash||u.dead||o.dying||u.spinT>0;
-    const want=busy?0:o.bT<1.15?1:0;o.bAim=clamp((o.bAim||0)+(want-(o.bAim||0))*Math.min(1,dt*(want?16:5)),0,1);
+    const want=busy?0:o.bT<1.15?1:0;
+    const blend=1-Math.pow(1-(want?16:5)/60,dt*60);
+    o.bAim=lerp(o.bAim||0,want,blend);
     const carry=busy?0:(1-o.bAim)*(1-.3*(o.mvK||0));
-    M.updateMatrixWorld(true);M.getWorldQuaternion(mqi).invert();
+    M.getWorldQuaternion(mqi).invert();
     const G=p5Grip(o,o.handL),thumb=new V().fromArray(G.d).normalize();
     if(carry>.01){   // bow low at the side, tilted forward
       aim(B.LeftArm,v3.set(.2,-1,.22),carry*.9);aim(B.LeftForeArm,new V(.12,-.55,.8),carry);aim(o.handL,new V(.08,-.18,1),carry);roll(o.handL,thumb,U,carry)}
@@ -189,7 +192,7 @@ const _qa=R.qnAnim;R.qnAnim=function(o,u,Tm,dt,mv){
   const k=o.mvK;if(o.act.idle)o.act.idle.setEffectiveWeight((1-k)*(1-ow));if(o.act.run){o.act.run.setEffectiveWeight(k*(1-ow));o.act.run.timeScale=clamp((mv||0)/260,.7,1.5)}
   o.mixer.update(dt);
   if(o.bowP)try{this.p5BowPose(o,u,dt)}catch(e){if(!this._p5BowErr){this._p5BowErr=1;console.warn('p5 bow',e)}}
-  if(o.focus&&o.handL){o.root.updateMatrixWorld(true);o.handL.getWorldPosition(this.v);o.root.worldToLocal(this.v);const f=o.focus,c=u.castAnim>0?1:0;
+  if(o.focus&&o.handL){o.handL.getWorldPosition(this.v);o.root.worldToLocal(this.v);const f=o.focus,c=u.castAnim>0?1:0;
     f.position.set(this.v.x*1.35,this.v.y+8+c*18+Math.sin(Tm*2.2)*4,this.v.z+14);f.rotation.y+=dt*(c?4:1.1)}
   let by=0;if(u.spinT>0||u.lotusT>0)o.body.rotation.y=(o.body.rotation.y+dt*(u.spinT>0?22:26))%(Math.PI*2);else o.body.rotation.y=0;
   if(u.leap){if(o.leapT===undefined||o.leapT<0)o.leapT=0;o.leapT+=dt;by+=Math.sin(Math.PI*Math.min(1,o.leapT/.55))*140}else o.leapT=-1;

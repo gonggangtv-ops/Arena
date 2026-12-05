@@ -213,7 +213,7 @@ Object.assign(R3,{
       const m=new THREE.ShaderMaterial({uniforms:{map:{value:this.tex('atlas')}},transparent:true,depthWrite:false,blending:add?THREE.AdditiveBlending:THREE.NormalBlending,
         vertexShader:'attribute vec3 iP;attribute vec4 iC;attribute vec3 iZ;varying vec2 vU;varying vec4 vC;void main(){vC=iC;float r=iZ.z;vec2 c=position.xy;float cs=cos(r),sn=sin(r);c=vec2(c.x*cs-c.y*sn,c.x*sn+c.y*cs)*iZ.x;vec4 mv=modelViewMatrix*vec4(iP,1.0);mv.xy+=c;gl_Position=projectionMatrix*mv;vU=(position.xy+.5)*.25+vec2(mod(iZ.y,4.),3.-floor(iZ.y/4.))*.25;}',
         defines:this.post?{LIN:1}:{},fragmentShader:'uniform sampler2D map;varying vec2 vU;varying vec4 vC;void main(){vec4 t=texture2D(map,vU);vec3 c=vC.rgb;\n#ifdef LIN\nc=pow(c,vec3(2.2))*'+(add?'1.8':'1.0')+';\n#endif\n'+(add?'gl_FragColor=vec4(c*t.rgb*t.a*vC.a,1.0);':'gl_FragColor=vec4(c,t.a*vC.a);')+'}'});
-      const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=add?8:7;mesh.userData.ownMat=1;this.scene.add(mesh);return{mesh,g,P,C,Z,aP,aC,aZ,list:[]}};
+      const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=add?8:7;mesh.userData.ownMat=1;this.scene.add(mesh);return{mesh,g,P,C,Z,attributes:[aP,aC,aZ],list:[]}};
     this.PA=mk(true);this.PB=mk(false);
     this.decalPool=[];for(let i=0;i<36;i++){const m=new THREE.Mesh(this.G.plane,new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));m.visible=false;m.renderOrder=1;m.userData.ownMat=1;this.scene.add(m);this.decalPool.push({m,on:false})}
     this.trailPool=[];for(let i=0;i<14;i++){const seg=16,pos=new Float32Array((seg+1)*2*3),uv=new Float32Array((seg+1)*2*2),idx=[];for(let s=0;s<seg;s++){const a=s*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}
@@ -222,10 +222,16 @@ Object.assign(R3,{
     this.lastFx=0;this.emitAcc={}},
   sp(add,o){const L=add?this.PA:this.PB;if(L.list.length>=this.pN){L.list.shift()}const c=this.col.set(o.c||'#ffffff');const c2=o.c2?new THREE.Color(o.c2):null;
     L.list.push({x:o.x,y:o.y,z:o.z,vx:o.vx||0,vy:o.vy||0,vz:o.vz||0,l:o.l||.6,m:o.l||.6,s0:o.s||20,s1:o.s1===undefined?(o.s||20):o.s1,r:o.r||Math.random()*6.3,vr:o.vr||0,cr:c.r,cg:c.g,cb:c.b,c2,a:o.a===undefined?1:o.a,sp:o.sp||0,g:o.g||0,dr:o.dr===undefined?1.5:o.dr,fi:o.fi||0})},
-  stepP(L,dt){let n=0;const P=L.P,C=L.C,Z=L.Z,keep=[];for(const p of L.list){p.l-=dt;if(p.l<=0)continue;keep.push(p);const k=1-p.l/p.m;const d=Math.exp(-p.dr*dt);p.vx*=d;p.vz*=d;p.vy=p.vy*d-p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.r+=p.vr*dt;
+  stepP(L,dt){let n=0;const P=L.P,C=L.C,Z=L.Z;let live=0;for(const p of L.list){p.l-=dt;if(p.l<=0)continue;L.list[live++]=p;const k=1-p.l/p.m;const d=Math.exp(-p.dr*dt);p.vx*=d;p.vz*=d;p.vy=p.vy*d-p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.r+=p.vr*dt;
       if(n>=this.pN)continue;P[n*3]=p.x;P[n*3+1]=p.y;P[n*3+2]=p.z;let r=p.cr,g=p.cg,b=p.cb;if(p.c2){r=lerp(r,p.c2.r,k);g=lerp(g,p.c2.g,k);b=lerp(b,p.c2.b,k)}
       const a=p.a*(p.fi?Math.min(1,k/p.fi):1)*Math.min(1,(1-k)*3);C[n*4]=r;C[n*4+1]=g;C[n*4+2]=b;C[n*4+3]=a;Z[n*3]=lerp(p.s0,p.s1,k);Z[n*3+1]=p.sp;Z[n*3+2]=p.r;n++}
-    L.list=keep;L.g.instanceCount=n;L.aP.needsUpdate=true;L.aC.needsUpdate=true;L.aZ.needsUpdate=true},
+    L.list.length=live;L.g.instanceCount=n;
+    if(n)for(const attribute of L.attributes){
+      // The shader only reads the packed prefix, including after a skipped draw.
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0,n*attribute.itemSize);
+      attribute.needsUpdate=true;
+    }},
   decal(o){let d=this.decalPool.find(q=>!q.on);if(!d){d=this.decalPool.reduce((a,b)=>a.t/a.life>b.t/b.life?a:b)}d.on=true;Object.assign(d,{t:0,life:o.life||1,x:o.x,y:o.y,r:o.r,r1:o.r1===undefined?o.r:o.r1,a:o.a===undefined?1:o.a,spin:o.spin||0,rot:Math.random()*6.3,fade:o.fade===undefined?.3:o.fade,grow:o.grow||0,follow:o.follow||null});
     const m=d.m.material;m.map=this.tex(o.tex||'shock');m.color.set(o.c||'#ffffff');m.blending=o.normal?THREE.NormalBlending:THREE.AdditiveBlending;m.needsUpdate=true;d.m.visible=true;return d},
   stepDecals(dt){for(const d of this.decalPool){if(!d.on)continue;d.t+=dt;const k=d.t/d.life;if(k>=1){d.on=false;d.m.visible=false;continue}
