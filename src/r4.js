@@ -202,8 +202,8 @@ Object.assign(R3,{
     if(it.k==='w'||it.k==='r'||it.k==='a'){this.mesh(G.ring,this.glowM(col,.9),0,1.5,0,24,1,24,g);const tier=it.k==='a'?3:it.k==='w'?it.tier:it.tier-1;
       if(tier>=1){const b=this.mesh(G.openCyl,new THREE.MeshBasicMaterial({map:this.tex('beam'),color:col,transparent:true,opacity:.55+tier*.12,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}),0,90+tier*20,0,9,180+tier*40,9,g);b.userData.ownMat=1;g.userData.beam=b}}
     g.position.set(it.x,this.gY(it.x,it.y),it.y);this.scene.add(g);return g},
-  dayK(){const t=gameT%(DAY+NIGHT);if(gameT<10)return 1;if(t<DAY-14)return 1;if(t<DAY)return(DAY-t)/14;if(t>DAY+NIGHT-14)return(t-(DAY+NIGHT-14))/14;return 0},
-  duskK(){const t=gameT%(DAY+NIGHT);if(gameT<10)return 0;const a=Math.abs(t-DAY),b=Math.min(Math.abs(t-(DAY+NIGHT)),t);return clamp(1-Math.min(a,b)/22,0,1)},
+  dayK(){const t=dayClock();if(gameT<10)return 1;if(t<DAY-14)return 1;if(t<DAY)return(DAY-t)/14;if(t>DAY+NIGHT-14)return(t-(DAY+NIGHT-14))/14;return 0},
+  duskK(){const t=dayClock();if(gameT<10)return 0;const a=Math.abs(t-DAY),b=Math.min(Math.abs(t-(DAY+NIGHT)),t);return clamp(1-Math.min(a,b)/22,0,1)},
 
   // ---------- particles (billboard instancing), decals, trails ----------
   initFX(){const N=this.hi?2600:1300;this.pN=N;

@@ -6,7 +6,11 @@ let cam={x:0,y:0},campT=0,lastNight=false,nextItemId=5000,deathOrder=[];
 const ME=()=>UMAP.get(myId);
 const arenaInCombat=()=>state==='play'||state==='bossTrial';
 function listener(){const m=ME();if(m&&!m.dead)return m;if(spectate&&UMAP.get(spectate))return UMAP.get(spectate);return m}
-const isNight=()=>(gameT%(DAY+NIGHT))>=DAY;
+// DN_OFF shifts the day/night clock: the back office's "night now" / "day now" (game manager part 4, game-host.js command). The
+// host's snapshots carry it (c.js dn) and a new world starts without it
+let DN_OFF=0;
+const dayClock=()=>(gameT+DN_OFF)%(DAY+NIGHT);
+const isNight=()=>dayClock()>=DAY;
 const visionR=()=>isNight()?480:700;
 const wdef=u=>u.wk?WEAPONS[u.wk]:FISTS;
 
@@ -31,6 +35,7 @@ function mkMob(m){const d=ARX?ArenaProject.definition(m):CREEPS[m.kind];const u=
 function addUnit(u){units.push(u);UMAP.set(u.id,u)}
 
 function setupWorld(seed,cfg,project,strictLayout=false,lootSeed){
+  DN_OFF=0;
   if(ARX){project=project||ArenaProject.forMatch();ArenaProject.activate(project)}
   WD=genWorld(seed);buildCollide(WD);
   if(ARX){
@@ -342,31 +347,31 @@ function cast0(u,i,ap){
     case 'bow0':{face();const hs=new Set();for(let k=-2;k<=2;k++){const a=Math.atan2(ny,nx)+k*.13;proj(u,Math.cos(a),Math.sin(a),{spd:1150,r:9,dmg:hit,type:'p',kind:0,life:rngS/1150,hit:hs})}sndAt('shoot',u.x,u.y);break}
     case 'bow1':{face();proj(u,nx,ny,{spd:1300,r:12,dmg:hit,type:'p',kind:5,root:V.root[li],life:rngS/1300});
       let mx=-nx,my=-ny;u.dash={vx:mx*1100,vy:my*1100,t:.26,hit:null};sndAt('dash',u.x,u.y);fxE('dash',{id:u.id,x:u.x|0,y:u.y|0,a:+Math.atan2(my,mx).toFixed(2)});break}
-    case 'bow2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:260,dmg:hit,type:'p',owner:u,kind:'rain',dot:3,tick:.3,slow:.6,slowAmt:.3});sndAt('rain',p.x,p.y);break}
-    case 'fire0':face();proj(u,nx,ny,{spd:820,r:18,dmg:hit,type:'m',kind:2,boom:110,bkind:'boom',el:'fire',elP:1,life:rngS/820});sndAt('orb',u.x,u.y);break;
-    case 'fire1':{u.castAnim=.4;for(const o of units){if(o.dead||!isEnemy(u,o))continue;const dd=dist(u,o);if(dd>230+o.r*.6)continue;dealDamage(o,hit,'m',u);if(o.dead)continue;
+    case 'bow2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:V.r,dmg:hit,type:'p',owner:u,kind:'rain',dot:3,tick:.3,slow:.6,slowAmt:.3});sndAt('rain',p.x,p.y);break}
+    case 'fire0':face();proj(u,nx,ny,{spd:820,r:18,dmg:hit,type:'m',kind:2,boom:V.boom,bkind:'boom',el:'fire',elP:1,life:rngS/820});sndAt('orb',u.x,u.y);break;
+    case 'fire1':{u.castAnim=.4;for(const o of units){if(o.dead||!isEnemy(u,o))continue;const dd=dist(u,o);if(dd>V.r+o.r*.6)continue;dealDamage(o,hit,'m',u);if(o.dead)continue;
         o.burnT=3;o.burnDps=V.burn[li]*SA;o.burnSrc=u;stAdd(u,o,'fire',2);if(!o.boss&&!o.golem){const kx=(o.x-u.x)/(dd||1),ky=(o.y-u.y)/(dd||1);o.kb={vx:kx*900,vy:ky*900,t:.28};o.dash=null}}
-      aoe({x:u.x,y:u.y,r:230,dmg:0,owner:u,kind:'nova',fxOnly:true,vis:.45});sndAt('nova',u.x,u.y);emit({t:'k',a:5,x:u.x|0,y:u.y|0});break}
+      aoe({x:u.x,y:u.y,r:V.r,dmg:0,owner:u,kind:'nova',fxOnly:true,vis:.45});sndAt('nova',u.x,u.y);emit({t:'k',a:5,x:u.x|0,y:u.y|0});break}
     case 'fire2':{face();const tu=ft||tg.t;const lead=tu?{x:tg.x+(tu.mvx||0)*speedOf(tu)*.6,y:tg.y+(tu.mvy||0)*speedOf(tu)*.6}:tg;const p=clampTo(u,lead,rngS);aoe({x:p.x,y:p.y,r:V.r[li],dmg:hit,type:'m',owner:u,delay:.85,kind:'meteor',big:true,burn:V.burn[li]*SA,el:'fire',elP:1});sndAt('meteor',p.x,p.y);break}
     case 'frost0':face();proj(u,nx,ny,{spd:1250,r:16,dmg:hit,type:'m',kind:4,pierce:1,slow:2,slowAmt:.4,el:'frost',elP:1,life:rngS/1250});sndAt('lance',u.x,u.y);break;
-    case 'frost1':u.castAnim=.4;aoe({x:u.x,y:u.y,r:240,dmg:hit,type:'m',owner:u,kind:'frost',root:V.root[li],slow:V.root[li]+2,slowAmt:.4,el:'frost',elP:1});sndAt('frost',u.x,u.y);break;
-    case 'frost2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:330,dmg:hit,type:'m',owner:u,kind:'blizz',dot:4,tick:.4,slow:.6,slowAmt:.5,endStun:V.stun[li],st:'frost'});sndAt('freeze',p.x,p.y);break}
+    case 'frost1':u.castAnim=.4;aoe({x:u.x,y:u.y,r:V.r,dmg:hit,type:'m',owner:u,kind:'frost',root:V.root[li],slow:V.root[li]+2,slowAmt:.4,el:'frost',elP:1});sndAt('frost',u.x,u.y);break;
+    case 'frost2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:V.r,dmg:hit,type:'m',owner:u,kind:'blizz',dot:4,tick:.4,slow:.6,slowAmt:.5,endStun:V.stun[li],st:'frost'});sndAt('freeze',p.x,p.y);break}
     // ---- greatsword ----
     case 'gsword0':{face();u.atkAnim=.3;const ang=Math.atan2(ny,nx);aoe({x:u.x,y:u.y,r:rngS,len:rngS,ang,arc:.95,shape:'cone',dmg:hit,type:'p',owner:u,kind:'crescent',slow:1.6,slowAmt:V.slow[li],vis:.4});sndAt('heavy',u.x,u.y);emit({t:'k',a:6,x:u.x|0,y:u.y|0});break}
     case 'gsword1':{u.castAnim=.4;u.spinT=Math.max(u.spinT,.35);u.spinTick=99;aoe({x:u.x,y:u.y,r:rngS,dmg:hit,type:'p',owner:u,kind:'whirl',kb:V.kb,stun:.5,vis:.45});sndAt('spin',u.x,u.y);break}
     case 'gsword2':{face();proj(u,nx,ny,{spd:1050,r:62,wr:20,dmg:hit,type:'p',kind:6,pierce:1,slow:2,slowAmt:.45,life:rngS/1050});sndAt('heavy',u.x,u.y);sndAt('lance',u.x,u.y);emit({t:'k',a:8,x:u.x|0,y:u.y|0});break}
     // ---- crossbow ----
-    case 'xbow0':face();proj(u,nx,ny,{spd:1300,r:12,dmg:hit,type:'p',kind:8,boom:130,btype:'p',life:rngS/1300});sndAt('shoot',u.x,u.y);break;
-    case 'xbow1':face();proj(u,nx,ny,{spd:1000,r:16,dmg:hit,type:'p',kind:9,boom:150,btype:'p',bkind:'net',broot:V.root[li],life:rngS/1000});sndAt('shoot',u.x,u.y);break;
-    case 'xbow2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:250,dmg:hit,type:'p',owner:u,kind:'volley',delay:.35,dot:1.8,tick:.3,slow:.5,slowAmt:.35,endStun:V.stun[li]});sndAt('rain',p.x,p.y);break}
+    case 'xbow0':face();proj(u,nx,ny,{spd:1300,r:12,dmg:hit,type:'p',kind:8,boom:V.boom,btype:'p',life:rngS/1300});sndAt('shoot',u.x,u.y);break;
+    case 'xbow1':face();proj(u,nx,ny,{spd:1000,r:16,dmg:hit,type:'p',kind:9,boom:V.boom,btype:'p',bkind:'net',broot:V.root[li],life:rngS/1000});sndAt('shoot',u.x,u.y);break;
+    case 'xbow2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:V.r,dmg:hit,type:'p',owner:u,kind:'volley',delay:.35,dot:1.8,tick:.3,slow:.5,slowAmt:.35,endStun:V.stun[li]});sndAt('rain',p.x,p.y);break}
     // ---- lightning staff ----
     case 'storm0':{const t=ft&&dist(u,ft)<=rngS+40?ft:ap?tg.t:nearestEnemy(u,rngS,true);if(!t)return false;const d0=dist(u,t)||1;u.fx=(t.x-u.x)/d0;u.fy=(t.y-u.y)/d0;u.revealT=1.2;u.castAnim=.4;
       const struck=new Set(),pts=[[u.x|0,u.y|0]];let cur=t,dm=hit;
       for(let k=0;k<V.n[li]&&cur;k++){struck.add(cur);pts.push([cur.x|0,cur.y|0]);dealDamage(cur,dm,'m',u);if(!cur.dead){cur.stunT=Math.max(cur.stunT,.18);stAdd(u,cur,'storm',2)}dm*=.8;
-        let nb=null,bd=330;for(const o of units){if(o.dead||struck.has(o)||!isEnemy(u,o))continue;const dd=dist(cur,o);if(dd<bd){bd=dd;nb=o}}cur=nb}
+        let nb=null,bd=V.bounce;for(const o of units){if(o.dead||struck.has(o)||!isEnemy(u,o))continue;const dd=dist(cur,o);if(dd<bd){bd=dd;nb=o}}cur=nb}
       fxE('chain',{x:u.x|0,y:u.y|0,p:pts});sndAt('lance',t.x,t.y);break}
     case 'storm1':u.castAnim=.4;aoe({x:u.x,y:u.y,r:rngS,dmg:hit,type:'m',owner:u,kind:'static',follow:u,followAll:true,dot:3,tick:.5,slow:.6,slowAmt:.35,st:'storm',stP:.5});sndAt('nova',u.x,u.y);break;
-    case 'storm2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:310,dmg:hit,type:'m',owner:u,kind:'thunder',delay:.3,dot:1.6,tick:.32,endStun:V.stun[li],st:'storm',stP:.6});sndAt('thunder',p.x,p.y);break}
+    case 'storm2':{face();const p=clampTo(u,tg,rngS);aoe({x:p.x,y:p.y,r:V.r,dmg:hit,type:'m',owner:u,kind:'thunder',delay:.3,dot:1.6,tick:.32,endStun:V.stun[li],st:'storm',stP:.6});sndAt('thunder',p.x,p.y);break}
     default:if(!FUSED[u.wk]||castF(u,i,li,V,A,SA,rngS,tg,nx,ny,d,ft,ap,face)===false)return false;
   }
   u.mp-=cost;u.cd[i]=s.cd[li]*cdMul(u);return true;
@@ -591,10 +596,10 @@ const SKA={sword:['dir','self','area'],axe:['self','self','dir'],dagger:['unit',
 // fused weapons by archetype: aim kind, circle radius (V = the skill's own r) and line width per skill slot
 const SKA_F={MM:{t:['dir','self','area'],r:[0,0,'V'],w:[80,0,0]},MR:{t:['dir','dir','self'],r:[0,0,0],w:[48,50,0]},MS:{t:['dir','self','area'],r:[0,0,'V'],w:[112,0,0]},
   RS:{t:['cone','area','area'],r:[0,220,280],w:[0,0,0]},RR:{t:['dir','area','dir'],r:[0,170,0],w:[40,0,92]},SS:{t:['dir','self','area'],r:[0,0,320],w:[44,0,0]}};
-function skAim(u,i){if(!u||!u.wk||!u.skl[i])return null;const li=u.skl[i]-1,s=SK[u.wk][i],V=SKV[u.wk][i],k=u.wk+i;const range=s.range[li]||0;
-  if(FUSED[u.wk]){const A=SKA_F[WEAPONS[u.wk].arch],t=A.t[i];let r=A.r[i]==='V'?V.r[li]:A.r[i];if(!r&&t==='self')r=range;return{t,range,r,w:A.w[i]||40,arc:t==='cone'?.32:0}}
-  const t=SKA[u.wk][i];
-  const r={sword2:V.r&&V.r[li],bow2:260,fire2:V.r&&V.r[li],frost2:330,xbow2:250,storm2:310}[k]||(t==='self'?range:0);
+function skAim(u,i){if(!u||!u.wk||!u.skl[i])return null;const [W,j]=slotOf(u.wk,i),s=SK[W][j],li=slotLi(s,u.skl[i]),V=SKV[W][j],k=W+j;const range=s.range[li]||0;   // the slot's skill (a.js slotOf)
+  if(FUSED[W]){const A=SKA_F[WEAPONS[W].arch],t=A.t[j];let r=A.r[j]==='V'?V.r[li]:A.r[j];if(!r&&t==='self')r=range;return{t,range,r,w:A.w[j]||40,arc:t==='cone'?.32:0}}
+  const t=SKA[W][j];
+  const r={sword2:V.r&&V.r[li],bow2:V.r,fire2:V.r&&V.r[li],frost2:V.r,xbow2:V.r,storm2:V.r}[k]||(t==='self'?range:0);
   const w={sword0:70,axe2:V.w,bow1:30,fire0:40,frost0:34,gsword2:124,xbow0:30,xbow1:36}[k]||40;
   return{t,range,r,w,arc:k==='gsword0'?.95:k==='bow0'?.3:0}}
 let aimSt=null,arenaHeldSkill=null;
@@ -706,7 +711,7 @@ function bestCreep(u,range){let best=null,bs=1e9;const hpR=u.hp/u.maxHp;if(hpR<.
   return best}
 function nearestShrine(u,range){let best=null,bd=range;for(const s of WD.shrines){const d=dist(u,s);if(d<bd&&Math.hypot(s.x-zone.x,s.y-zone.y)<zone.r-100){bd=d;best=s}}return best}
 function aiSkills(u,t,d,hpR){const k=u.wk;if(!k)return;
-  const can=i=>u.skl[i]>0&&u.cd[i]<=0&&u.mp>=SK[k][i].mp[u.skl[i]-1];const rg=i=>SK[k][i].range[u.skl[i]-1];
+  const can=i=>{const s=skillOf(k,i);return u.skl[i]>0&&u.cd[i]<=0&&u.mp>=s.mp[slotLi(s,u.skl[i])]};const rg=i=>{const s=skillOf(k,i);return s.range[slotLi(s,u.skl[i])]};
   const big=t.hero||t.golem||t.boss;const thr=t.hp/t.maxHp;
   if(FUSED[k]){const a=WEAPONS[k].arch;
     if(can(2)&&(big||Math.random()<.08)&&!(t.hero&&thr<.12)){
@@ -897,7 +902,7 @@ function zoneTick(dt){const P=PHASES[Math.min(zone.ph,PHASES.length-1)];if(zone.
   else if(zone.st==='shrink'){const k=clamp(1-zone.t/(P.s*zTime()),0,1);zone.x=lerp(zone.sx,zone.tx,k);zone.y=lerp(zone.sy,zone.ty,k);zone.r=lerp(zone.sr,zone.tr,k);
     if(zone.t<=0){zone.ph++;if(zone.ph<PHASES.length){zone.st='wait';zone.t=PHASES[zone.ph].w*zTime();nextTarget()}else zone.st='done'}}}
 let warnN=false;
-function dayTick(){const n=isNight();const cyc=gameT%(DAY+NIGHT);if(!n&&cyc>DAY-15&&!warnN&&gameT>20){warnN=true;emit({t:'a',s:'🌙 อีก 15 วินาทีจะค่ำ — ซอมบี้กำลังจะลุกขึ้น! หาที่ซ่อนหรือเตรียมสู้',d:3.5})}if(n)warnN=false;if(n!==lastNight){lastNight=n;if(gameT>5){if(n)nightStart();else{emit({t:'a',s:'☀️ เช้าแล้ว',d:3});dawn()}emit({t:'s',n:n?'night':'day',x:0,y:0,g:1})}}}
+function dayTick(){const n=isNight();const cyc=dayClock();if(!n&&cyc>DAY-15&&!warnN&&gameT>20){warnN=true;emit({t:'a',s:'🌙 อีก 15 วินาทีจะค่ำ — ซอมบี้กำลังจะลุกขึ้น! หาที่ซ่อนหรือเตรียมสู้',d:3.5})}if(n)warnN=false;if(n!==lastNight){lastNight=n;if(gameT>5){if(n)nightStart();else{emit({t:'a',s:'☀️ เช้าแล้ว',d:3});dawn()}emit({t:'s',n:n?'night':'day',x:0,y:0,g:1})}}}
 // Monsters grow with the match (owner 2026-11-21: tougher monsters, but not in the first minutes): x1 until 3:00, x2 at 8:00, x3.2 at 14:00,
 // x4 by 24:00. Living camps catch up every 6 s while nobody fights them (their health keeps its share); a camp that respawns comes back a
 // step ahead. Their bite grows slower than their health (x1 + 80% of the rise). The castle boss and the Overlord stop at x2.5.

@@ -13,7 +13,7 @@ window.installMoonfallUI=function(){
   if(ARX)instructions.textContent+=' แตะสกิลเพื่อใช้ กดค้างเพื่ออ่านรายละเอียด';
   document.body.appendChild(instructions);cv.setAttribute('aria-describedby',instructions.id);
   function skillState(me,i){
-    const skill=me?.wk&&SK[me.wk]?.[i],level=me?.skl?.[i]||0,index=Math.max(0,level-1);
+    const skill=me?.wk&&SK[me.wk]&&skillOf(me.wk,i),level=me?.skl?.[i]||0,index=skill?slotLi(skill,level):0;   // the slot's skill (a.js slotOf)
     if(!skill)return{kind:'unarmed',label:'ต้องมีอาวุธ',skill:null,cost:0};
     const cost=skill.mp[index],cooldown=Math.max(0,me.cd[i]);
     const kind=!level?'locked':cooldown>0?'cooldown':me.mp<cost?'mana':'ready';

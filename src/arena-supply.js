@@ -57,6 +57,8 @@ const SUP = { list: [], next: 0, AT: [150, 300, 450, 0, 0, 0], WARN: 25, FALL: 8
       emit({ t: 'f', s: '📦 กล่องเสบียงลงถึงพื้นแล้ว' });
     }
   }
+  // the back office drops one now (game-host.js command 'supply'): false when no open spot was found
+  SUP.dropNow = () => { const n = SUP.list.length; drop(); return SUP.list.length > n };   // emit applies the 'sup' at once
   { const hu = hostUpdate; hostUpdate = function () { const r = hu.apply(this, arguments); try { tick() } catch (e) { if (!SUP.err) { SUP.err = 1; console.warn('supply', e) } } return r } }
 
   function open(u, i) {

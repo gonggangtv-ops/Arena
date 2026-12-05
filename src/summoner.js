@@ -176,12 +176,12 @@ const _bc=bestCreep;bestCreep=function(u,range){const P=units.filter(o=>o.pet&&!
 const _ct=curTick;curTick=function(dt){_ct(dt);purgeT-=dt;if(purgeT<=0){purgeT=1;purge()}};
 // bots: spirits early, command when a spirit is up, the big one on anything big
 const _ai=aiSkills;aiSkills=function(u,t,d,hpR){if(!SO(u.wk))return _ai(u,t,d,hpR);const W=u.wk;
-  const can=i=>u.skl[i]>0&&u.cd[i]<=0&&u.mp>=SK[W][i].mp[u.skl[i]-1],rg=i=>SK[W][i].range[u.skl[i]-1],big=t.hero||t.golem||t.boss;
+  const can=i=>{const s=skillOf(W,i);return u.skl[i]>0&&u.cd[i]<=0&&u.mp>=s.mp[slotLi(s,u.skl[i])]},rg=i=>{const s=skillOf(W,i);return s.range[slotLi(s,u.skl[i])]},big=t.hero||t.golem||t.boss;
   if(can(2)&&(big||Math.random()<.08)&&d<rg(2)*.9&&!(t.hero&&t.hp/t.maxHp<.12))return cast(u,2);
   if(can(0)&&d<720&&petsOf(u).filter(p=>p.kind!=='sguard'&&p.kind!=='swarlord').length<2)return cast(u,0);
   if(can(1)&&d<rg(1)*.95&&(petsOf(u).length||t.hero))return cast(u,1)};
 const _ae=aiEscape;aiEscape=function(u,t,d){if(SO(u.wk)){if(u.skl[0]&&u.cd[0]<=0&&d<300)cast(u,0);return}return _ae(u,t,d)};
-const _sa=skAim;skAim=function(u,i){const a=_sa(u,i);if(a&&SO(u.wk)&&i===2)a.r=SKV[u.wk][2].r[u.skl[i]-1];return a};
+const _sa=skAim;skAim=function(u,i){const a=_sa(u,i);if(!a||!u.wk)return a;const [W,j]=slotOf(u.wk,i);if(SO(W)&&j===2)a.r=SKV[W][2].r[slotLi(SK[W][2],u.skl[i])];return a};
 // ---- network: [..., -2, PK index, owner id, element (0 none, 1 fire, 2 frost, 3 storm)] ----
 const _mr=mobRow;mobRow=function(o){if(o.pet)return[o.id,o.x|0,o.y|0,o.hp|0,uflags(o),Math.round(o.fx*99),Math.round(o.fy*99),o.maxHp,-2,PK.indexOf(o.kind),o.owner?o.owner.id:-1,o.pel?EL.indexOf(o.pel)+1:0];return _mr(o)};
 const _as=applySnap;applySnap=function(d){if(d&&d.m)for(const r of d.m){if(r.length>10&&r[8]===-2&&PK[r[9]]&&!UMAP.get(r[0])){const o=UMAP.get(r[10]);const p=mkPet(r[0],PK[r[9]],r[1],r[2],o||null);p.pel=EL[(r[11]|0)-1]||null;addUnit(p)}}return _as(d)};

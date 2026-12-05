@@ -40,6 +40,9 @@
 #admDash .note{color:var(--dim);font-size:12px;line-height:1.6;margin-top:12px}
 #admDash .linkbtn{background:none;border:0;color:var(--blue);padding:0;font-size:13px;font-weight:400;text-decoration:underline;cursor:pointer}
 #admDash .linkbtn:hover{background:none}
+#admDash td.acts{white-space:nowrap;text-align:right}#admDash td.acts button{padding:4px 10px;font-size:13px}
+#admDash .ctl-cmds button{font-size:14px}#admDash .ctl-say{flex-wrap:nowrap}#admDash .ctl-say input{flex:1}
+#admDash .card h3{font:500 13px/1.5 system-ui,"Noto Sans Thai",sans-serif;color:var(--text);margin:14px 0 6px}
 /* usage charts: one series each (blue), recessive grid, the bar is the hover target */
 #admDash .viz{--series-1:#338ced;--track:#1b2a45;--grid:#232c47;--warn:#fbb315;--crit:#dc3c3d;position:relative}
 #admDash .viz h3{font:500 13px/1.5 system-ui,"Noto Sans Thai",sans-serif;color:var(--text);margin:14px 0 6px}
