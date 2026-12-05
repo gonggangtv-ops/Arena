@@ -52,10 +52,10 @@ window.installMoonfallInventory=function(){
   const refresh=()=>{
     for(const [j,key] of FK.entries()){
       const rows=document.getElementById('fuseGrid').children[j]?.querySelectorAll('.sks span');
-      rows?.forEach((row,i)=>{const art=MoonfallUI.icon(key,i);if(!art)throw Error('Missing fusion artwork');row.replaceChildren();const image=document.createElement('img');image.src=art.toDataURL('image/webp');image.width=image.height=44;image.alt=SK[key][i].n;row.append(image,document.createTextNode('QER'[i]+' · '+SK[key][i].n));});
+      rows?.forEach((row,i)=>{const [sk,n]=typeof slotOf==='function'?slotOf(key,i):[key,i],art=MoonfallUI.icon(sk,n);if(!art)throw Error('Missing fusion artwork');row.replaceChildren();const image=document.createElement('img');image.src=art.toDataURL('image/webp');image.width=image.height=44;image.alt=SK[sk][n].n;row.append(image,document.createTextNode('QER'[i]+' · '+SK[key][i].n));});
     }
     for(const [i,key] of ['block','dodge'].entries()){const button=CUR.el.pad.children[i];button.firstChild.textContent='';button.style.backgroundImage='url("'+imageURL(key)+'")';button.classList.add('moonfall-special-art');}
   };
-  window.addEventListener('moonfallui:ready',refresh);
+  window.addEventListener('moonfallui:ready',refresh);window.MoonfallFuseArt=()=>{if(MoonfallUI.snapshot().state==='loaded')refresh()};
   if(MoonfallUI.snapshot().state==='loaded')refresh();
 };

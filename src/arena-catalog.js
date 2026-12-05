@@ -8,7 +8,7 @@ function createArenaCatalog(){
     r:[1,2000],radius:[1,2000],n:[1,32,1],wolf:[0,8,1],max:[1,99,1],every:[1,100,1],
     mr:[0,.95],slowAmt:unit,slow:[0,60],heal:unit,shield:unit,haste:[0,5],crit:unit,ls:unit,
     chill:unit,mark:unit,dr:[0,.95],root:[0,120],stun:[0,120],t:positive,
-    xp:integer,p:integer,perLevel:amount,dmg:amount,hp:[1,1000000],leash:[1,5000],spd:[0,2000]
+    xp:integer,p:integer,perLevel:amount,dmg:amount,hp:[1,1000000],leash:[1,5000],spd:[0,2000],boom:[1,2000],bounce:[1,2000]
   };
   function add(group,id,label){
     const entry={group,id:group+'.'+id,label,fields:[]};entries.push(entry);return entry;
@@ -36,8 +36,13 @@ function createArenaCatalog(){
   for(const [id,w] of Object.entries({unarmed:FISTS,...WEAPONS})){
     bindKeys(add('weapons',id,w.n),w,weaponKeys,{hp:amount,dmg:[0,50],spd:[-.9,5]});
   }
+  // which skill each slot runs (a.js SKILL_SLOT, arena-skill-slots.js): any weapon's skill, by default the slot's own
+  const skillIds=Object.entries(SK).flatMap(([w,s])=>s.map((_,i)=>w+'.'+i));
   for(const [weapon,slots] of Object.entries(SK))slots.forEach((skill,i)=>{
     const entry=add('skills',weapon+'.'+i,WEAPONS[weapon].n+' · '+'QER'[i]+' · '+skill.n);
+    if(typeof SKILL_SLOT!=='undefined'){const id=weapon+'.'+i,path=entry.id+'.use';SKILL_SLOT[id]??=id;
+      const field={path,caption:'use',rank:0,initial:id,kind:'choice',options:skillIds,limits:[0,0],write(v){SKILL_SLOT[id]=v}};
+      fields.set(path,field);entry.fields.push(field)}
     bindKeys(entry,skill,['n','ic','cd','mp','range']);
     const power=SKV[weapon][i];
     for(const k of Object.keys(power))bind(entry,power,k,'power.'+k,bounds[k],k==='n'?'count':k);
@@ -122,7 +127,7 @@ function createArenaCatalog(){
       const f=fields.get(path);
       if(!f)throw Error('ไม่พบคุณสมบัติในเกม · '+path);
       const [min,max,step]=f.limits;
-      const valid=f.kind==='number'?Number.isFinite(v)&&v>=min&&v<=max&&(step!==1||Number.isInteger(v)):
+      const valid=f.kind==='choice'?typeof v==='string'&&f.options.includes(v):f.kind==='number'?Number.isFinite(v)&&v>=min&&v<=max&&(step!==1||Number.isInteger(v)):
         typeof v==='string'&&(f.kind==='color'?/^#[a-f0-9]{6}$/i.test(v):v.trim().length>0&&v.length<=512&&!/[<>&"'\x00-\x1f]/.test(v));
       if(!valid)throw Error('ค่าไม่ถูกต้อง · '+path);
       if(v!==f.initial)result[path]=v;
