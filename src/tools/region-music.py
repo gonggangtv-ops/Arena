@@ -7,6 +7,7 @@ Original pieces written and synthesised in code for this game (no samples, no th
   reg-frost    Frozen Sanctuary D lydian, 72 bpm   glass bells and celesta, airy pad, distant choir, glass harmonica
   reg-ash      Ashen Wastes     E phrygian dominant, 84 bpm   war drums, low horns, reed lead, low choir
   reg-abyss    The Abyss        C locrian, 50 bpm  sub drone, dark choir cluster, struck metal, singing glass
+  menu, battle, final  The MuzCruor main theme in three arrangements (2026-12-05)
 and the ambience beds (seamless loops, no wind noise since 2026-11-20 at the owner's request):
   amb-kingdom  songbirds, a cuckoo far off, leaves, crickets in the grass       (the Fallen Kingdom by day; it used wind.mp3)
   amb-night    crickets, frogs by the water, an owl, a nightjar's churr         (the Fallen Kingdom at night; it was silent)
@@ -196,7 +197,8 @@ class Track:
         if k <= 0: return
         self.L[i0:i0 + k] += l[:k] * gain; self.R[i0:i0 + k] += r[:k] * gain
         if send and amt > 0:
-            b = self.bus.setdefault(send, [np.zeros(self.n), np.zeros(self.n)])
+            if send not in self.bus: self.bus[send] = [np.zeros(self.n), np.zeros(self.n)]
+            b = self.bus[send]
             b[0][i0:i0 + k] += l[:k] * gain * amt; b[1][i0:i0 + k] += r[:k] * gain * amt
     def delay(self, name, time, fb=.35, mix=1., pp=True):
         """ping-pong echo applied to a bus in place"""
@@ -688,7 +690,90 @@ def amb_night():
     L, R = loopify(L, R); L, R = norm(L, R, -24.)
     write('amb-night', L, R, 64)
 
-JOBS = {'kingdom': kingdom, 'cursed': cursed, 'frost': frost, 'ash': ash, 'abyss': abyss,
+# ---------------- MuzCruor main theme ----------------
+# An eight-bar passacaglia. The falling fifth and answering semitone return
+# against different bass notes in each cue.
+SCORE_CHORDS = (
+    (38, 53, 57, 64), (34, 53, 58, 62), (41, 53, 57, 60), (36, 52, 55, 62),
+    (31, 50, 55, 58), (34, 53, 57, 62), (33, 52, 55, 62), (33, 52, 55, 61),
+)
+THEME = (
+    ((.5, 69, 1.25), (2, 62, 1), (3.25, 64, .65)),
+    ((0, 65, 2.5), (3, 62, .85)),
+    ((0, 69, 1.4), (1.75, 72, .8), (3, 67, .85)),
+    ((0, 64, 2.7),),
+    ((.5, 67, 1.25), (2, 62, 1), (3.25, 65, .65)),
+    ((0, 70, 2), (2.5, 69, 1.1)),
+    ((0, 67, 1.4), (2, 64, 1.3)),
+    ((0, 61, 2), (3.25, 64, .55)),
+)
+
+
+def main_theme(cue):
+    bpm = {'menu': 76, 'battle': 124, 'final': 100}[cue]
+    bars = {'menu': 24, 'battle': 32, 'final': 24}[cue]
+    beat = 60 / bpm
+    track = Track(bars * 4 * beat, tail=6)
+    random = rng(711)
+    hall = make_ir(2.4 if cue == 'menu' else 1.55, 59, damp=1.35)
+
+    for bar in range(bars):
+        pattern = bar % 8
+        root, low, mid, high = SCORE_CHORDS[pattern]
+        start = bar * 4 * beat
+        phrase = bar // 8
+        seed = 17 * bar
+        swell = 1 + .10 * np.sin(pattern * np.pi / 4)
+        notes = [hz(n) for n in (low, mid, high)]
+        strings = pad(notes, beat * 4 + .45, attack=.44, release=.65,
+                      cutoff=1550 if cue == 'menu' else 2100, voices=2, seed=seed)
+        track.put(strings, start, gain=.22 * swell, send='hall', amt=.22)
+
+        if cue == 'menu':
+            # A harp played across two hands, with space for the phrase to breathe.
+            for i, (offset, pitch) in enumerate(zip((0, .75, 1.5, 2.5, 3.25),
+                                                    (root+12, mid, high, low, mid))):
+                track.put(pluck(hz(pitch), 1.35, seed=seed+i), start+beat*offset,
+                          pan=-.45+.17*i, gain=.30 if i == 0 else .20, send='hall', amt=.33)
+            if phrase != 1 and pattern in (0, 4):
+                track.put(bell(hz(high+12), 3, seed=seed), start, pan=.32, gain=.08, send='hall', amt=.5)
+        else:
+            # Accents grouped 3+3+2 in battle, a slower half-time pulse in the final circle.
+            offsets = (0, .5, 1, 1.5, 2, 2.5, 3, 3.5) if cue == 'battle' else (0, 1.5, 2, 3)
+            for i, offset in enumerate(offsets):
+                pitch = root + (7 if offset in (1.5, 3.5) else 12 if offset == 3 else 0)
+                accent = offset in (0, 1.5, 3)
+                note = bowed(hz(pitch), beat*.74, .016, .12, seed+i, cutoff=1900)
+                track.put(note, start+offset*beat, pan=-.23, gain=.58 if accent else .31)
+            hits = [(0, 1), (1.5, .48), (3, .7)] if cue == 'battle' else [(0, 1), (2.75, .42)]
+            if pattern in (3, 7) and phrase: hits += [(3.5, .38), (3.75, .28)]
+            for i, (offset, weight) in enumerate(hits):
+                drum_hit = drum(126+7*i, 52+3*i, .07, .88, .29, 1.15, seed+i, 1800)
+                track.put(drum_hit, start+offset*beat, pan=.12*(-1)**i, gain=weight*.76, send='hall', amt=.26)
+
+        for i, (offset, pitch, beats) in enumerate(THEME[pattern]):
+            duration = beats*beat + .12
+            if cue == 'menu':
+                lead = flute(hz(pitch), duration, .10, .16, seed+i)
+            elif cue == 'battle':
+                lead = reed(hz(pitch-12), duration, .045, .14, seed+i)
+            else:
+                lead = bowed(hz(pitch), duration, .09, .20, seed+i, cutoff=2400)
+            track.put(lead, start+offset*beat, pan=.16, gain=random.uniform(.37,.45), send='hall', amt=.32)
+            if phrase == 1:
+                answer = pluck(hz(pitch-12), beat*1.7, seed=seed+i)
+                track.put(answer, start+(offset+.5)*beat, pan=-.45, gain=.18, send='hall', amt=.24)
+        if cue == 'final' or (phrase == 2 and pattern < 6):
+            voices = choir([hz(low), hz(mid)], beat*4+.5, 'oh', voices=2,
+                           attack=.7, release=.85, seed=bar)
+            track.put(voices, start, gain=.70, send='hall', amt=.32)
+    # Match the existing playback gains for exploration and combat after MP3 encoding.
+    level = {'menu': -20.9, 'battle': -18.9, 'final': -19.4}[cue]
+    left, right = track.render({'hall': (hall, .62)}, target_db=level, hp=37)
+    write(cue, left, right, 96)
+
+JOBS = {'menu': lambda: main_theme('menu'), 'battle': lambda: main_theme('battle'),
+        'final': lambda: main_theme('final'), 'kingdom': kingdom, 'cursed': cursed, 'frost': frost, 'ash': ash, 'abyss': abyss,
         'amb-kingdom': amb_kingdom, 'amb-night': amb_night,
         'amb-frost': amb_frost, 'amb-cursed': amb_cursed, 'amb-ash': amb_ash, 'amb-abyss': amb_abyss}
 if __name__ == '__main__':

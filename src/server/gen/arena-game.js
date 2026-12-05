@@ -3261,11 +3261,11 @@ function recipeTxt(F){const M='🗡️🪓🔪⚔️',R='🏹🎯',S=k=>WEAPONS[
 $('fuseBtn').onclick=()=>{AU.init();AU.play('click');$('fuseOv').classList.remove('hidden')};
 // sound credits (CC BY works must be credited; CC0 listed as thanks)
 const CREDITS=[['ไอคอนสกิลและอาวุธ',[['Game-icons.net','Lorc, Delapouite และผู้ร่วมสร้าง','CC BY 3.0','https://game-icons.net']]],['เพลง',[
-  ['Treasure Hunter (เมนู)','Tad Miller (TAD)','CC0','https://opengameart.org/node/127124'],
+  ['Oath of the Hollow Crown (เมนู)','MuzCruor','Original score',''],
   ['Woodland Fantasy (กลางวัน)','Matthew Pablo — matthewpablo.com','CC BY 3.0','https://opengameart.org/node/31929'],
   ['Spooky Forest (กลางคืน)','Bendzer','CC BY 4.0','https://opengameart.org/node/94146'],
-  ['Determined Pursuit (ต่อสู้)','Emma_MA','CC0','https://opengameart.org/content/determined-pursuit-epic-orchestra-loop'],
-  ['Land of Fearless (วงสุดท้าย)','Alexandr Zhelanov','CC BY 4.0','https://opengameart.org/node/79931'],
+  ['Iron Procession (ต่อสู้)','MuzCruor','Original score',''],
+  ['The Closing Ring (วงสุดท้าย)','MuzCruor','Original score',''],
   ['Slay the Old God (หน้าโหลด)','จัดหาโดยเจ้าของเกม','','']]],
  ['เสียงเอฟเฟกต์',[
   ['JC Sounds - Fantasy SFX Pack Vol 1','JC Sounds','CC BY 4.0','https://opengameart.org/content/jc-sounds-fantasy-sfx-pack-vol-1'],
