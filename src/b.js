@@ -6,7 +6,11 @@ let cam={x:0,y:0},campT=0,lastNight=false,nextItemId=5000,deathOrder=[];
 const ME=()=>UMAP.get(myId);
 const arenaInCombat=()=>state==='play'||state==='bossTrial';
 function listener(){const m=ME();if(m&&!m.dead)return m;if(spectate&&UMAP.get(spectate))return UMAP.get(spectate);return m}
-const isNight=()=>(gameT%(DAY+NIGHT))>=DAY;
+// DN_OFF shifts the day/night clock: the back office's "night now" / "day now" (game manager part 4, game-host.js command). The
+// host's snapshots carry it (c.js dn) and a new world starts without it
+let DN_OFF=0;
+const dayClock=()=>(gameT+DN_OFF)%(DAY+NIGHT);
+const isNight=()=>dayClock()>=DAY;
 const visionR=()=>isNight()?480:700;
 const wdef=u=>u.wk?WEAPONS[u.wk]:FISTS;
 
@@ -31,6 +35,7 @@ function mkMob(m){const d=ARX?ArenaProject.definition(m):CREEPS[m.kind];const u=
 function addUnit(u){units.push(u);UMAP.set(u.id,u)}
 
 function setupWorld(seed,cfg,project,strictLayout=false,lootSeed){
+  DN_OFF=0;
   if(ARX){project=project||ArenaProject.forMatch();ArenaProject.activate(project)}
   WD=genWorld(seed);buildCollide(WD);
   if(ARX){
@@ -897,7 +902,7 @@ function zoneTick(dt){const P=PHASES[Math.min(zone.ph,PHASES.length-1)];if(zone.
   else if(zone.st==='shrink'){const k=clamp(1-zone.t/(P.s*zTime()),0,1);zone.x=lerp(zone.sx,zone.tx,k);zone.y=lerp(zone.sy,zone.ty,k);zone.r=lerp(zone.sr,zone.tr,k);
     if(zone.t<=0){zone.ph++;if(zone.ph<PHASES.length){zone.st='wait';zone.t=PHASES[zone.ph].w*zTime();nextTarget()}else zone.st='done'}}}
 let warnN=false;
-function dayTick(){const n=isNight();const cyc=gameT%(DAY+NIGHT);if(!n&&cyc>DAY-15&&!warnN&&gameT>20){warnN=true;emit({t:'a',s:'🌙 อีก 15 วินาทีจะค่ำ — ซอมบี้กำลังจะลุกขึ้น! หาที่ซ่อนหรือเตรียมสู้',d:3.5})}if(n)warnN=false;if(n!==lastNight){lastNight=n;if(gameT>5){if(n)nightStart();else{emit({t:'a',s:'☀️ เช้าแล้ว',d:3});dawn()}emit({t:'s',n:n?'night':'day',x:0,y:0,g:1})}}}
+function dayTick(){const n=isNight();const cyc=dayClock();if(!n&&cyc>DAY-15&&!warnN&&gameT>20){warnN=true;emit({t:'a',s:'🌙 อีก 15 วินาทีจะค่ำ — ซอมบี้กำลังจะลุกขึ้น! หาที่ซ่อนหรือเตรียมสู้',d:3.5})}if(n)warnN=false;if(n!==lastNight){lastNight=n;if(gameT>5){if(n)nightStart();else{emit({t:'a',s:'☀️ เช้าแล้ว',d:3});dawn()}emit({t:'s',n:n?'night':'day',x:0,y:0,g:1})}}}
 // Monsters grow with the match (owner 2026-11-21: tougher monsters, but not in the first minutes): x1 until 3:00, x2 at 8:00, x3.2 at 14:00,
 // x4 by 24:00. Living camps catch up every 6 s while nobody fights them (their health keeps its share); a camp that respawns comes back a
 // step ahead. Their bite grows slower than their health (x1 + 80% of the rise). The castle boss and the Overlord stop at x2.5.

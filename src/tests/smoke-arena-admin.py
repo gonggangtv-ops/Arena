@@ -87,6 +87,31 @@ def main():
             # the match starts after the short countdown, the back office sees it playing, then closes the room
             P.wait_for_function("state==='play'", polling=200, timeout=90000)
             admin.wait_for_function(f"[...document.querySelectorAll('#rooms tr')].some(t=>t.textContent.includes('{code}')&&t.textContent.includes('กำลังเล่น'))", timeout=30000)
+
+            # live controls of the room (game manager part 4): a crate now, night now, ban the player, the ban holds, lift it
+            P.wait_for_function("!['pick','fall','wait'].includes(DROP.st)", polling=200, timeout=60000)
+            admin.click(f"#rooms button[data-ctl='{code}']")
+            admin.wait_for_function("!document.getElementById('ctl').hidden&&document.getElementById('ctlPlayers').textContent.includes('Delta')", timeout=20000)
+            admin.click("#ctl button[data-cmd=supply]")
+            admin.wait_for_function("document.getElementById('ctlMsg').textContent.includes('ทิ้งกล่องเสบียงแล้ว')", timeout=20000)
+            P.wait_for_function("SUP.list.filter(Boolean).length>=1", polling=200, timeout=20000)
+            admin.click("#ctl button[data-cmd=night]")
+            admin.wait_for_function("document.getElementById('ctlMsg').textContent.includes('ค่ำ')", timeout=20000)
+            P.wait_for_function("DN_OFF>0", polling=200, timeout=20000)
+            admin.once('dialog', lambda d: d.accept())
+            admin.click("#ctlPlayers button[data-kick=ban]")
+            admin.wait_for_function("document.getElementById('ctlMsg').textContent.includes('แบน 24')", timeout=20000)
+            P.wait_for_function("net.mode==='solo'&&$('menuMsg').textContent.includes('แบน')", polling=100, timeout=20000)
+            assert not P.evaluate("localStorage.getItem('ar_rejoin')"), 'a banned player has no match to come back to'
+            admin.wait_for_function("document.getElementById('bans').textContent.includes('Delta')", timeout=20000)
+            P.evaluate("menuMsg('')")
+            P.evaluate("$('qmBtn').click()")
+            P.wait_for_function("net.mode==='solo'&&$('menuMsg').textContent.includes('แบน')", polling=100, timeout=30000)
+            admin.once('dialog', lambda d: d.accept())
+            admin.click("#bans button[data-acct]")
+            admin.wait_for_function("!document.getElementById('noBans').hidden", timeout=20000)
+            report['control'] = {'crate': 1, 'night': 1, 'banned': 'Delta', 'heldOutOfQuickMatch': 1, 'lifted': 1}
+            admin.wait_for_function(f"[...document.querySelectorAll('#rooms tr')].some(t=>t.textContent.includes('{code}'))", timeout=30000)
             admin.once('dialog', lambda d: d.accept())
             admin.click(f"#rooms button[data-c='{code}']")
             P.wait_for_function("net.mode==='solo'", polling=100, timeout=30000)

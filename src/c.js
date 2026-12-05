@@ -386,7 +386,7 @@ function clientOnData(d){if(!d||!d.t)return;
     case 'busy':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้กำลังเล่นอยู่ รอจบเกมก่อน');leaveNet();showMenu();break;
     case 'ver':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้ใช้เกมคนละเวอร์ชัน ให้ทุกคนอัปเดต');leaveNet();showMenu();break;
     case 'pw':menuMsg('รหัสผ่านห้องไม่ถูกต้อง');pwAsk(net.code);leaveNet();showMenu();break;
-    case 'kick':menuMsg('คุณถูกเชิญออกจากห้อง');leaveNet();showMenu();break;
+    case 'kick':menuMsg(d.why==='ban'?'คุณถูกแบนจากการจับคู่ด่วนชั่วคราว':d.why==='admin'?'คุณถูกนำออกจากแมตช์โดยผู้ดูแล':'คุณถูกเชิญออกจากห้อง');leaveNet();showMenu();break;
     case 'ch':if(Array.isArray(d.a)){net.chat=d.a.map(chatClean).filter(m=>m&&m.s);renderChat()}else{const m=chatClean(d.m);if(m&&m.s)chatAdd(m)}break;
     case 'start':clientStart(d);break;case 'S':if(state==='play')applySnap(d);else if(net.pendS)net.pendS.push(d);break}}
 // ---- events: per-client queues, compact array encoding ----
@@ -427,7 +427,7 @@ function snapFor(cid,c,budget){let F=evFocus(cid);F=F||{x:CX,y:CY};const R=1500;
   const me=units.find(u=>u.ctrl===cid);const sel=me&&!me.dead?me:F.hero?F:me;
   const mobs=units.filter(o=>o.mob&&!o.dead&&near(o)).sort((a,b)=>(Math.abs(a.x-F.x)+Math.abs(a.y-F.y))-(Math.abs(b.x-F.x)+Math.abs(b.y-F.y))).slice(0,56).map(mobRow);
   const S={t:'S',n:++net.snapN,g:f1(gameT),a:alive,z:[zone.x|0,zone.y|0,zone.r|0,zone.tx|0,zone.ty|0,zone.tr|0,['wait','shrink','done'].indexOf(zone.st),f1(zone.t),zone.ph],h,f,
-    me:sel?[sel.id,...selfRow(sel)]:null,m:mobs,p:projs.filter(p=>near(p)).slice(0,40).map(p=>{const a=[p.x|0,p.y|0,p.vx|0,p.vy|0,p.kind,p.r];if(p.el)a.push(EL.indexOf(p.el));return a}),o:aoes.filter(a=>near(a,a.r)).slice(0,24).map(aoeRow),e:[]};
+    ...(DN_OFF?{dn:+DN_OFF.toFixed(2)}:{}),me:sel?[sel.id,...selfRow(sel)]:null,m:mobs,p:projs.filter(p=>near(p)).slice(0,40).map(p=>{const a=[p.x|0,p.y|0,p.vx|0,p.vy|0,p.kind,p.r];if(p.el)a.push(EL.indexOf(p.el));return a}),o:aoes.filter(a=>near(a,a.r)).slice(0,24).map(aoeRow),e:[]};
   let size=jsonBytes(JSON.stringify(S));
   if(size>budget){S.m=S.m.slice(0,16);S.f=[];size=jsonBytes(JSON.stringify(S))}
   const ev=c.q.filter(q=>q[0]>(net.tr.kind==='room'?c.ea:0));
@@ -458,7 +458,7 @@ function setFlags(u,fl){u.dead=!!(fl&1);u.stunT=fl&2?1:0;u.slowT=fl&4?1:0;u.buff
   u.shieldHp=fl&8192?Math.max(1,u.shieldHp):0;u.spinT=fl&16384?1:0;u.lotusT=fl&32768?1:0;u.leap=fl&65536?(u.leap||{c:1}):null;u.invisT=fl&131072?1:0;u.burnT=fl&262144?1:0;u.aegis=!!(fl&524288);u.kb=fl&1048576?{}:null;u.rise=fl&2097152?1:0;u.spdPT=fl&4194304?1:0;u.fuseT=fl&8388608?1:0;u.ign=fl&16777216?3:0;u.ignT=u.ign?1:0;u.stat=fl&33554432?2:0;u.statT=u.stat?1:0;u.rotT=fl&67108864?1:0}
 function applySnap(d){
   if(d.n<=net.lastN)return;net.lastN=d.n;
-  gameT=d.g;alive=d.a;const z=d.z;Object.assign(zone,{x:z[0],y:z[1],r:z[2],tx:z[3],ty:z[4],tr:z[5],st:['wait','shrink','done'][z[6]],t:z[7],ph:z[8]});
+  gameT=d.g;alive=d.a;if(d.dn!==undefined)DN_OFF=d.dn;const z=d.z;Object.assign(zone,{x:z[0],y:z[1],r:z[2],tx:z[3],ty:z[4],tr:z[5],st:['wait','shrink','done'][z[6]],t:z[7],ph:z[8]});
   const first=!net.lastSnap;
   const pos=(u,x,y,snap)=>{u.tx=x;u.ty=y;if(snap||first||u.dead||Math.hypot(u.x-x,u.y-y)>300){u.x=x;u.y=y}};
   for(const r of d.h){const u=UMAP.get(r[0]);if(!u)continue;const wasDead=u.dead;setFlags(u,r[4]);pos(u,r[1],r[2],wasDead);u.hp=r[3];u.fx=r[5]/99;u.fy=r[6]/99;u.maxHp=r[7];

@@ -102,6 +102,7 @@ async function adminApi(req, env, p) {
   else if (req.method !== 'GET') return nojson({ err: 'method' }, 405);
   if (p === '/mp/admin/state') return nojson(await A.state());
   if (p === '/mp/admin/project' && req.method === 'GET') return nojson(await A.projectList());
+  if (p === '/mp/admin/bans') return nojson(await A.bansReport());
   if (p === '/mp/admin/weapons') {   // weapon numbers of the server-run matches (ArenaStats)
     const days = int(new URL(req.url).searchParams.get('days') || 7, 1, 90);
     return nojson(await env.STATS.get(env.STATS.idFromName('stats')).weaponReport(days));
@@ -113,6 +114,18 @@ async function adminApi(req, env, p) {
   if (p === '/mp/admin/project/use') { const r = await A.projectUse(body.v); cfgCache = { v: null, t: 0 }; return nojson(r, r.err ? 400 : 200) }
   if (p === '/mp/admin/settings') { const r = await A.setCfg(body); cfgCache = { v: null, t: 0 }; return nojson(r) }
   if (p === '/mp/admin/announce') return nojson(await A.announce(str(body.text, 200).trim()));
+  // the live controls of one room (game manager part 4): a crate, night or day, the storm, an announcement, kick or ban a player
+  if (p === '/mp/admin/room') {
+    if (!NS_RE.test(body.ns || '') || !CODE_RE.test(body.c || '')) return nojson({ err: 'room' }, 400);
+    const room = env.ROOMS.get(env.ROOMS.idFromName(body.ns + body.c)), cmd = String(body.cmd || '');
+    let r;
+    if (cmd === 'announce') { const text = str(body.text, 200).trim(); if (!text) return nojson({ err: 'ข้อความว่าง' }, 400); r = { ok: 1, players: await room.announce(text) } }
+    else if (cmd === 'kick' || cmd === 'ban') { if (!CID_RE.test(body.cid || '')) return nojson({ err: 'player' }, 400); r = await room.adminKick(body.cid, cmd === 'ban' ? int(body.hours || 24, 1, 720) : 0) }
+    else if (['supply', 'night', 'day', 'shrink'].includes(cmd)) r = await room.adminCommand(cmd);
+    else return nojson({ err: 'command' }, 400);
+    return nojson(r || { err: 'no reply' }, r && r.err ? 400 : 200);
+  }
+  if (p === '/mp/admin/unban') { if (!ACCT_RE.test(body.acct || '')) return nojson({ err: 'account' }, 400); return nojson(await A.unban(body.acct)) }
   if (p === '/mp/admin/close') {
     if (!NS_RE.test(body.ns || '') || !CODE_RE.test(body.c || '')) return nojson({ err: 'room' }, 400);
     await env.ROOMS.get(env.ROOMS.idFromName(body.ns + body.c)).adminClose();
@@ -186,6 +199,7 @@ export class ArenaRoom extends DurableObject {
     this.ended = false;          // this room closed; a late quick-match seeker or reconnect is turned away at once
     this.names = new Map();      // client id -> name from its hello, for the back office
     this.accts = new Map();      // client id -> guest account id, checked with ArenaStats (kept after they leave)
+    this.kicked = new Set();     // client ids the back office took out: they cannot come back to this room
     this.joins = 0; this.st = 'lobby'; this.pub = 0; this.hostName = ''; this.censusT = 0;
     this.rl = new WeakMap();
     // what this room costs on the Durable Objects quota since its last report (the back office's usage graph):
@@ -263,6 +277,7 @@ export class ArenaRoom extends DurableObject {
     if (r === 'c') {
       const cid = q.get('i') || '';
       if (!CID_RE.test(cid)) return this.refuse(4400, 'bad');
+      if (this.kicked.has(cid)) return this.refuse(4003, 'kicked');
       const wait = q.get('w') === '1' || q.get('re') === '1', quick = q.get('q') === '1';
       // a quick-match room the server runs: the first player opens it; a reconnect to a room that is gone is turned away
       if (q.get('s') === '1' && !this.host && !this.game) {
@@ -519,11 +534,21 @@ export class ArenaRoom extends DurableObject {
     if (this.game && ACCT_RE.test(id || '') && TOK_RE.test(tok || '')) {
       this.use.rq++;
       this.stats().auth(id, tok, str(d.name, 12)).then(ok => { if (ok) this.accts.set(cid, id) }).catch(() => {});
+      // an account the back office banned does not play quick match until the ban ends
+      this.bannedNow(id).then(b => { if (b) this.adminKick(cid, 0, 'ban') }).catch(() => {});
     }
     return JSON.stringify(d);
   }
 
   stats() { return this.env.STATS.get(this.env.STATS.idFromName('stats')) }
+
+  // the bans, asked of the back office at most once a minute per room
+  async bannedNow(id) {
+    const now = Date.now();
+    if (!this.banAt || now - this.banAt > 60000) { this.banAt = now; this.use.rq++; try { this.bans = new Map(await this.admin().banList()) } catch (e) {} }
+    const until = this.bans && this.bans.get(id);
+    return !!until && until > now;
+  }
 
   // the match is over: every player with an account gets it on the leaderboard, and those still here see their points
   async record() {
@@ -556,6 +581,8 @@ export class ArenaRoom extends DurableObject {
         n: g ? attached.length : (this.host ? 1 : 0) + attached.length, names: names.slice(0, 32), joins: this.joins, u: this.takeUse() };
       // the game data version this server-run match plays (and why the published one was not used, if it was not)
       if (g) { const pj = this.run(() => g.project()); if (pj) { c.pv = pj.v; if (pj.err) c.perr = str(pj.err, 160) } }
+      // who is connected to a server-run match, for the back office's kick and ban
+      if (g) c.pl = attached.slice(0, 32).map(i => [i, this.names.get(i) || '?']);
       // the room and each match it starts are counted once, by the room itself (the back office may have restarted)
       if (!this.sentRoom) { c.nr = 1; this.sentRoom = 1 }
       if (this.st === 'play') { if (!this.sentPlay) { c.np = 1; this.sentPlay = 1 } } else if (this.st === 'lobby') this.sentPlay = 0;
@@ -582,6 +609,27 @@ export class ArenaRoom extends DurableObject {
   }
 
   async adminClose() { this.use.rq++; await this.endRoom(4000, 'admin') }
+
+  // ---- the back office's live controls (game manager part 4) ----
+  adminCommand(cmd) {
+    this.use.rq++;
+    if (!this.game) return { err: 'สั่งได้เฉพาะห้องที่เซิร์ฟเวอร์คำนวณแมตช์' };
+    return this.run(() => this.game.command(cmd)) || { err: 'สั่งไม่สำเร็จ' };
+  }
+  // a player out of the match: told why, their hero leaves it, and this room does not take them back. With hours, their guest
+  // account is also kept out of quick match that long (ArenaAdmin bans)
+  async adminKick(cid, hours, why) {
+    this.use.rq++;
+    const c = this.cl.get(cid), name = this.names.get(cid), acct = this.accts.get(cid);
+    if (!c && !name) return { err: 'ไม่พบผู้เล่นนี้ในห้อง' };
+    this.kicked.add(cid);
+    if (c) { send(c, JSON.stringify({ t: 'kick', why: why || (hours ? 'ban' : 'admin') })); this.cl.delete(cid); this.waiting.delete(cid); this.forget(cid); shut(c, 4001, 'kick') }
+    if (this.game) this.run(() => this.game.leave(cid));
+    let banned = 0;
+    if (hours && acct) { this.use.rq++; try { await this.admin().ban(acct, name || '?', hours); banned = 1 } catch (e) {} }
+    this.touch();
+    return { ok: 1, name: name || '?', banned, noAcct: hours && !acct ? 1 : 0 };
+  }
 }
 
 export class ArenaLobby extends DurableObject {
@@ -706,8 +754,21 @@ export class ArenaAdmin extends DurableObject {
       for (const [k, v] of await ctx.storage.list({ prefix: 'hr:' })) this.hours.set(k.slice(3), v);
       // the game data versions the World Editor published (conf.pv is the one every new match uses; 0 = the build's own)
       ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS projects(v INTEGER PRIMARY KEY, at INTEGER, note TEXT, size INTEGER, data TEXT)');
+      // guest accounts kept out of quick match until a time (game manager part 4)
+      ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS bans(acct TEXT PRIMARY KEY, name TEXT, at INTEGER, until INTEGER)');
     });
   }
+
+  ban(acct, name, hours) {
+    this.hit();
+    const now = Date.now(), until = now + int(hours, 1, 720) * 3600e3;
+    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO bans(acct, name, at, until) VALUES (?, ?, ?, ?)', String(acct), str(name, 12), now, until);
+    return { ok: 1, until };
+  }
+  unban(acct) { this.hit(); this.ctx.storage.sql.exec('DELETE FROM bans WHERE acct = ?', String(acct)); return { ok: 1 } }
+  // [account, until] of the bans in force (the rooms keep a copy a minute)
+  banList() { this.hit(); this.ctx.storage.sql.exec('DELETE FROM bans WHERE until <= ?', Date.now()); return this.ctx.storage.sql.exec('SELECT acct, until FROM bans').toArray().map(r => [r.acct, r.until]) }
+  bansReport() { this.hit(); this.ctx.storage.sql.exec('DELETE FROM bans WHERE until <= ?', Date.now()); return { list: this.ctx.storage.sql.exec('SELECT acct, name, at, until FROM bans ORDER BY at DESC LIMIT 200').toArray().map(r => ({ ...r })) } }
 
   projectList() {
     this.hit();

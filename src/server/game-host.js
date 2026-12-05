@@ -64,6 +64,20 @@ return {
     return { total: heroes.length, time: gameT | 0, players: [...out.values()], weapons, score };
   },
   names() { return net.lobby.map(p => p.name) },
+  // the back office's live controls of this match (game manager part 4): a supply crate now, night or day now, the storm closing
+  // now. Players get them the usual way (events, snapshots: DN_OFF rides along as dn); the reply says what happened
+  command(cmd) {
+    if (state !== 'play' || !WD || gameOver) return { err: 'ห้องนี้ไม่ได้อยู่ระหว่างแมตช์' };
+    if (typeof DROP !== 'undefined' && ['pick', 'fall', 'wait'].includes(DROP.st)) return { err: 'ยังอยู่ช่วงกระโดดร่ม' };   // the host's drop ends in 'done'
+    const C = DAY + NIGHT;
+    if (cmd === 'supply') return typeof SUP !== 'undefined' && SUP.dropNow && SUP.dropNow() ? { ok: 1, msg: 'ทิ้งกล่องเสบียงแล้ว ลงในอีก ' + SUP.WARN + ' วินาที' } : { err: 'หาจุดลงกล่องในวงไม่ได้' };
+    if (cmd === 'night') { if (isNight()) return { err: 'ตอนนี้เป็นกลางคืนอยู่แล้ว' }; DN_OFF = ((DAY - 15 - gameT) % C + C) % C; return { ok: 1, msg: 'จะค่ำในอีก 15 วินาที' } }
+    if (cmd === 'day') { if (!isNight()) return { err: 'ตอนนี้เป็นกลางวันอยู่แล้ว' }; DN_OFF = ((C - 14 - gameT) % C + C) % C; return { ok: 1, msg: 'จะเช้าในอีก 14 วินาที' } }
+    if (cmd === 'shrink') { if (zone.st !== 'wait') return { err: zone.st === 'done' ? 'วงหดสุดแล้ว' : 'วงกำลังหดอยู่แล้ว' }; zone.t = Math.min(zone.t, 3); return { ok: 1, msg: 'วงจะเริ่มหดในอีก 3 วินาที' } }
+    return { err: 'ไม่รู้จักคำสั่งนี้' };
+  },
+  // the day/night clock's shift, for the tests
+  clock() { return { night: isNight(), off: DN_OFF, zone: zone.st, zt: zone.t } },
   // the numbers this match runs with that the World Editor sets (match events, loot, bots), for the tests
   tuning() {
     return { sup: { AT: SUP.AT.slice(), WARN: SUP.WARN, ALIVE: SUP.ALIVE, SSR: SUP.SSR, GOLD: SUP.GOLD, TOME: SUP.TOME },

@@ -158,6 +158,12 @@ def main():
             ed.wait_for_function("$('adm-annMsg').textContent.includes('1 คน')", polling=200, timeout=20000)
             player.wait_for_function("(announce&&announce.txt.includes('ทดสอบจากตัวจัดการเกม'))||$('lobbyMsg').textContent.includes('ทดสอบจากตัวจัดการเกม')", polling=100, timeout=20000)
             shot('manager-rooms.png')
+            # the room's controls (part 4): its player for kick / ban; in the lobby a command says the match has not started
+            ed.click(f"#adm-rooms button[data-ctl='{code}']")
+            ed.wait_for_function("!$('adm-ctl').hidden&&$('adm-ctlPlayers').textContent.includes('Alpha')", polling=200, timeout=20000)
+            ed.click("#adm-ctl button[data-cmd=supply]")
+            ed.wait_for_function("$('adm-ctlMsg').textContent.includes('ไม่ได้อยู่ระหว่างแมตช์')", polling=200, timeout=20000)
+            shot('manager-control.png')
             player.close()
             ed.click('[data-mtab=online]')
             ed.wait_for_function("$('adm-wait').value==='30'&&!$('adm-saveBtn').closest('[data-ad]').hidden", polling=200, timeout=20000)

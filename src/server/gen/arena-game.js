@@ -1300,7 +1300,11 @@ let cam={x:0,y:0},campT=0,lastNight=false,nextItemId=5000,deathOrder=[];
 const ME=()=>UMAP.get(myId);
 const arenaInCombat=()=>state==='play'||state==='bossTrial';
 function listener(){const m=ME();if(m&&!m.dead)return m;if(spectate&&UMAP.get(spectate))return UMAP.get(spectate);return m}
-const isNight=()=>(gameT%(DAY+NIGHT))>=DAY;
+// DN_OFF shifts the day/night clock: the back office's "night now" / "day now" (game manager part 4, game-host.js command). The
+// host's snapshots carry it (c.js dn) and a new world starts without it
+let DN_OFF=0;
+const dayClock=()=>(gameT+DN_OFF)%(DAY+NIGHT);
+const isNight=()=>dayClock()>=DAY;
 const visionR=()=>isNight()?480:700;
 const wdef=u=>u.wk?WEAPONS[u.wk]:FISTS;
 
@@ -1325,6 +1329,7 @@ function mkMob(m){const d=ARX?ArenaProject.definition(m):CREEPS[m.kind];const u=
 function addUnit(u){units.push(u);UMAP.set(u.id,u)}
 
 function setupWorld(seed,cfg,project,strictLayout=false,lootSeed){
+  DN_OFF=0;
   if(ARX){project=project||ArenaProject.forMatch();ArenaProject.activate(project)}
   WD=genWorld(seed);buildCollide(WD);
   if(ARX){
@@ -2191,7 +2196,7 @@ function zoneTick(dt){const P=PHASES[Math.min(zone.ph,PHASES.length-1)];if(zone.
   else if(zone.st==='shrink'){const k=clamp(1-zone.t/(P.s*zTime()),0,1);zone.x=lerp(zone.sx,zone.tx,k);zone.y=lerp(zone.sy,zone.ty,k);zone.r=lerp(zone.sr,zone.tr,k);
     if(zone.t<=0){zone.ph++;if(zone.ph<PHASES.length){zone.st='wait';zone.t=PHASES[zone.ph].w*zTime();nextTarget()}else zone.st='done'}}}
 let warnN=false;
-function dayTick(){const n=isNight();const cyc=gameT%(DAY+NIGHT);if(!n&&cyc>DAY-15&&!warnN&&gameT>20){warnN=true;emit({t:'a',s:'🌙 อีก 15 วินาทีจะค่ำ — ซอมบี้กำลังจะลุกขึ้น! หาที่ซ่อนหรือเตรียมสู้',d:3.5})}if(n)warnN=false;if(n!==lastNight){lastNight=n;if(gameT>5){if(n)nightStart();else{emit({t:'a',s:'☀️ เช้าแล้ว',d:3});dawn()}emit({t:'s',n:n?'night':'day',x:0,y:0,g:1})}}}
+function dayTick(){const n=isNight();const cyc=dayClock();if(!n&&cyc>DAY-15&&!warnN&&gameT>20){warnN=true;emit({t:'a',s:'🌙 อีก 15 วินาทีจะค่ำ — ซอมบี้กำลังจะลุกขึ้น! หาที่ซ่อนหรือเตรียมสู้',d:3.5})}if(n)warnN=false;if(n!==lastNight){lastNight=n;if(gameT>5){if(n)nightStart();else{emit({t:'a',s:'☀️ เช้าแล้ว',d:3});dawn()}emit({t:'s',n:n?'night':'day',x:0,y:0,g:1})}}}
 // Monsters grow with the match (owner 2026-11-21: tougher monsters, but not in the first minutes): x1 until 3:00, x2 at 8:00, x3.2 at 14:00,
 // x4 by 24:00. Living camps catch up every 6 s while nobody fights them (their health keeps its share); a camp that respawns comes back a
 // step ahead. Their bite grows slower than their health (x1 + 80% of the rise). The castle boss and the Overlord stop at x2.5.
@@ -2753,7 +2758,7 @@ function clientOnData(d){if(!d||!d.t)return;
     case 'busy':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้กำลังเล่นอยู่ รอจบเกมก่อน');leaveNet();showMenu();break;
     case 'ver':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้ใช้เกมคนละเวอร์ชัน ให้ทุกคนอัปเดต');leaveNet();showMenu();break;
     case 'pw':menuMsg('รหัสผ่านห้องไม่ถูกต้อง');pwAsk(net.code);leaveNet();showMenu();break;
-    case 'kick':menuMsg('คุณถูกเชิญออกจากห้อง');leaveNet();showMenu();break;
+    case 'kick':menuMsg(d.why==='ban'?'คุณถูกแบนจากการจับคู่ด่วนชั่วคราว':d.why==='admin'?'คุณถูกนำออกจากแมตช์โดยผู้ดูแล':'คุณถูกเชิญออกจากห้อง');leaveNet();showMenu();break;
     case 'ch':if(Array.isArray(d.a)){net.chat=d.a.map(chatClean).filter(m=>m&&m.s);renderChat()}else{const m=chatClean(d.m);if(m&&m.s)chatAdd(m)}break;
     case 'start':clientStart(d);break;case 'S':if(state==='play')applySnap(d);else if(net.pendS)net.pendS.push(d);break}}
 // ---- events: per-client queues, compact array encoding ----
@@ -2794,7 +2799,7 @@ function snapFor(cid,c,budget){let F=evFocus(cid);F=F||{x:CX,y:CY};const R=1500;
   const me=units.find(u=>u.ctrl===cid);const sel=me&&!me.dead?me:F.hero?F:me;
   const mobs=units.filter(o=>o.mob&&!o.dead&&near(o)).sort((a,b)=>(Math.abs(a.x-F.x)+Math.abs(a.y-F.y))-(Math.abs(b.x-F.x)+Math.abs(b.y-F.y))).slice(0,56).map(mobRow);
   const S={t:'S',n:++net.snapN,g:f1(gameT),a:alive,z:[zone.x|0,zone.y|0,zone.r|0,zone.tx|0,zone.ty|0,zone.tr|0,['wait','shrink','done'].indexOf(zone.st),f1(zone.t),zone.ph],h,f,
-    me:sel?[sel.id,...selfRow(sel)]:null,m:mobs,p:projs.filter(p=>near(p)).slice(0,40).map(p=>{const a=[p.x|0,p.y|0,p.vx|0,p.vy|0,p.kind,p.r];if(p.el)a.push(EL.indexOf(p.el));return a}),o:aoes.filter(a=>near(a,a.r)).slice(0,24).map(aoeRow),e:[]};
+    ...(DN_OFF?{dn:+DN_OFF.toFixed(2)}:{}),me:sel?[sel.id,...selfRow(sel)]:null,m:mobs,p:projs.filter(p=>near(p)).slice(0,40).map(p=>{const a=[p.x|0,p.y|0,p.vx|0,p.vy|0,p.kind,p.r];if(p.el)a.push(EL.indexOf(p.el));return a}),o:aoes.filter(a=>near(a,a.r)).slice(0,24).map(aoeRow),e:[]};
   let size=jsonBytes(JSON.stringify(S));
   if(size>budget){S.m=S.m.slice(0,16);S.f=[];size=jsonBytes(JSON.stringify(S))}
   const ev=c.q.filter(q=>q[0]>(net.tr.kind==='room'?c.ea:0));
@@ -2825,7 +2830,7 @@ function setFlags(u,fl){u.dead=!!(fl&1);u.stunT=fl&2?1:0;u.slowT=fl&4?1:0;u.buff
   u.shieldHp=fl&8192?Math.max(1,u.shieldHp):0;u.spinT=fl&16384?1:0;u.lotusT=fl&32768?1:0;u.leap=fl&65536?(u.leap||{c:1}):null;u.invisT=fl&131072?1:0;u.burnT=fl&262144?1:0;u.aegis=!!(fl&524288);u.kb=fl&1048576?{}:null;u.rise=fl&2097152?1:0;u.spdPT=fl&4194304?1:0;u.fuseT=fl&8388608?1:0;u.ign=fl&16777216?3:0;u.ignT=u.ign?1:0;u.stat=fl&33554432?2:0;u.statT=u.stat?1:0;u.rotT=fl&67108864?1:0}
 function applySnap(d){
   if(d.n<=net.lastN)return;net.lastN=d.n;
-  gameT=d.g;alive=d.a;const z=d.z;Object.assign(zone,{x:z[0],y:z[1],r:z[2],tx:z[3],ty:z[4],tr:z[5],st:['wait','shrink','done'][z[6]],t:z[7],ph:z[8]});
+  gameT=d.g;alive=d.a;if(d.dn!==undefined)DN_OFF=d.dn;const z=d.z;Object.assign(zone,{x:z[0],y:z[1],r:z[2],tx:z[3],ty:z[4],tr:z[5],st:['wait','shrink','done'][z[6]],t:z[7],ph:z[8]});
   const first=!net.lastSnap;
   const pos=(u,x,y,snap)=>{u.tx=x;u.ty=y;if(snap||first||u.dead||Math.hypot(u.x-x,u.y-y)>300){u.x=x;u.y=y}};
   for(const r of d.h){const u=UMAP.get(r[0]);if(!u)continue;const wasDead=u.dead;setFlags(u,r[4]);pos(u,r[1],r[2],wasDead);u.hp=r[3];u.fx=r[5]/99;u.fy=r[6]/99;u.maxHp=r[7];
@@ -4280,8 +4285,8 @@ Object.assign(R3,{
     if(it.k==='w'||it.k==='r'||it.k==='a'){this.mesh(G.ring,this.glowM(col,.9),0,1.5,0,24,1,24,g);const tier=it.k==='a'?3:it.k==='w'?it.tier:it.tier-1;
       if(tier>=1){const b=this.mesh(G.openCyl,new THREE.MeshBasicMaterial({map:this.tex('beam'),color:col,transparent:true,opacity:.55+tier*.12,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}),0,90+tier*20,0,9,180+tier*40,9,g);b.userData.ownMat=1;g.userData.beam=b}}
     g.position.set(it.x,this.gY(it.x,it.y),it.y);this.scene.add(g);return g},
-  dayK(){const t=gameT%(DAY+NIGHT);if(gameT<10)return 1;if(t<DAY-14)return 1;if(t<DAY)return(DAY-t)/14;if(t>DAY+NIGHT-14)return(t-(DAY+NIGHT-14))/14;return 0},
-  duskK(){const t=gameT%(DAY+NIGHT);if(gameT<10)return 0;const a=Math.abs(t-DAY),b=Math.min(Math.abs(t-(DAY+NIGHT)),t);return clamp(1-Math.min(a,b)/22,0,1)},
+  dayK(){const t=dayClock();if(gameT<10)return 1;if(t<DAY-14)return 1;if(t<DAY)return(DAY-t)/14;if(t>DAY+NIGHT-14)return(t-(DAY+NIGHT-14))/14;return 0},
+  duskK(){const t=dayClock();if(gameT<10)return 0;const a=Math.abs(t-DAY),b=Math.min(Math.abs(t-(DAY+NIGHT)),t);return clamp(1-Math.min(a,b)/22,0,1)},
 
   // ---------- particles (billboard instancing), decals, trails ----------
   initFX(){const N=this.hi?2600:1300;this.pN=N;
@@ -13760,6 +13765,8 @@ const SUP = { list: [], next: 0, AT: [150, 300, 450, 0, 0, 0], WARN: 25, FALL: 8
       emit({ t: 'f', s: '📦 กล่องเสบียงลงถึงพื้นแล้ว' });
     }
   }
+  // the back office drops one now (game-host.js command 'supply'): false when no open spot was found
+  SUP.dropNow = () => { const n = SUP.list.length; drop(); return SUP.list.length > n };   // emit applies the 'sup' at once
   { const hu = hostUpdate; hostUpdate = function () { const r = hu.apply(this, arguments); try { tick() } catch (e) { if (!SUP.err) { SUP.err = 1; console.warn('supply', e) } } return r } }
 
   function open(u, i) {
@@ -14890,6 +14897,20 @@ return {
     return { total: heroes.length, time: gameT | 0, players: [...out.values()], weapons, score };
   },
   names() { return net.lobby.map(p => p.name) },
+  // the back office's live controls of this match (game manager part 4): a supply crate now, night or day now, the storm closing
+  // now. Players get them the usual way (events, snapshots: DN_OFF rides along as dn); the reply says what happened
+  command(cmd) {
+    if (state !== 'play' || !WD || gameOver) return { err: 'ห้องนี้ไม่ได้อยู่ระหว่างแมตช์' };
+    if (typeof DROP !== 'undefined' && ['pick', 'fall', 'wait'].includes(DROP.st)) return { err: 'ยังอยู่ช่วงกระโดดร่ม' };   // the host's drop ends in 'done'
+    const C = DAY + NIGHT;
+    if (cmd === 'supply') return typeof SUP !== 'undefined' && SUP.dropNow && SUP.dropNow() ? { ok: 1, msg: 'ทิ้งกล่องเสบียงแล้ว ลงในอีก ' + SUP.WARN + ' วินาที' } : { err: 'หาจุดลงกล่องในวงไม่ได้' };
+    if (cmd === 'night') { if (isNight()) return { err: 'ตอนนี้เป็นกลางคืนอยู่แล้ว' }; DN_OFF = ((DAY - 15 - gameT) % C + C) % C; return { ok: 1, msg: 'จะค่ำในอีก 15 วินาที' } }
+    if (cmd === 'day') { if (!isNight()) return { err: 'ตอนนี้เป็นกลางวันอยู่แล้ว' }; DN_OFF = ((C - 14 - gameT) % C + C) % C; return { ok: 1, msg: 'จะเช้าในอีก 14 วินาที' } }
+    if (cmd === 'shrink') { if (zone.st !== 'wait') return { err: zone.st === 'done' ? 'วงหดสุดแล้ว' : 'วงกำลังหดอยู่แล้ว' }; zone.t = Math.min(zone.t, 3); return { ok: 1, msg: 'วงจะเริ่มหดในอีก 3 วินาที' } }
+    return { err: 'ไม่รู้จักคำสั่งนี้' };
+  },
+  // the day/night clock's shift, for the tests
+  clock() { return { night: isNight(), off: DN_OFF, zone: zone.st, zt: zone.t } },
   // the numbers this match runs with that the World Editor sets (match events, loot, bots), for the tests
   tuning() {
     return { sup: { AT: SUP.AT.slice(), WARN: SUP.WARN, ALIVE: SUP.ALIVE, SSR: SUP.SSR, GOLD: SUP.GOLD, TOME: SUP.TOME },
