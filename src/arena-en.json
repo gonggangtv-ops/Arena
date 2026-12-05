@@ -1485,5 +1485,13 @@
   "เช่น ลดดาเมจดาบใหญ่ 10%": "e.g. Greatsword damage −10%",
   "เผยแพร่ให้ผู้เล่นทุกคน": "Publish to every player",
   "มีผลตั้งแต่แมตช์ถัดไปของทุกคน แมตช์ที่กำลังเล่นอยู่ไม่เปลี่ยน กลับไปเวอร์ชันก่อนได้ทุกเมื่อจากประวัติด้านล่าง": "Takes effect from everyone's next match; matches in progress keep their data. Go back to an earlier version any time from the history below.",
-  "ประวัติเวอร์ชัน": "Version history"
+  "ประวัติเวอร์ชัน": "Version history",
+  "คุณถูกแบนจากการจับคู่ด่วนชั่วคราว": "You are banned from quick match for now",
+  "คุณถูกนำออกจากแมตช์โดยผู้ดูแล": "An admin removed you from the match",
+  "เพิ่มหรือลบวัตถุบนแผนที่นี้": "Add or take off objects on this map",
+  "กล่องสมบัติทอง (มีของดีแน่นอน)": "Gilded chest (always good loot)",
+  "เพิ่มที่ตำแหน่ง X Y": "Add at X Y",
+  "ลบวัตถุนี้ออก": "Take it off the map",
+  "วัตถุที่เพิ่มหรือลบผูกกับ seed นี้ ใช้ได้เมื่อเล่นแผนที่นี้ · ไอเทมบนพื้นลบได้แต่เพิ่มไม่ได้": "Objects added or taken off belong to this seed and apply when this map is played · ground items can be taken off, not added",
+  "จุดวางต้องอยู่บนพื้นที่เดินได้และไม่ทับวัตถุอื่น": "The spot must be walkable ground, clear of other objects"
 }

@@ -62,13 +62,26 @@ const SKV={
   sword:[{dmg:[60,105,150,195],stun:[.7,.85,1,1.15]},{sh:[90,150,210,270]},{dmg:[200,300,400],stun:[1.2,1.4,1.6],r:[250,270,290]}],
   axe:[{dmg:[22,34,46,58],n:7},{slow:[.3,.35,.4,.45],as:[.3,.4,.5,.6]},{dmg:[220,330,440],stun:[1,1.2,1.4],w:170}],
   dagger:[{dmg:[70,115,160,205]},{t:[3,3.5,4,4.5],spd:[.15,.2,.25,.3],bs:[70,115,160,205]},{dmg:[52,78,104],n:6}],
-  bow:[{dmg:[60,95,130,165]},{dmg:[50,80,110,140],root:[1,1.25,1.5,1.75]},{dmg:[30,46,62]}],
+  bow:[{dmg:[60,95,130,165]},{dmg:[50,80,110,140],root:[1,1.25,1.5,1.75]},{dmg:[30,46,62],r:260}],
   fire:[{dmg:[95,150,205,260]},{dmg:[65,100,135,170],burn:[9,13,17,21]},{dmg:[240,350,460],r:[220,240,260],burn:[26,38,50]}],
-  frost:[{dmg:[85,140,195,250]},{dmg:[65,105,145,185],root:[.8,1,1.2,1.4]},{dmg:[27,40,53],stun:[.8,1,1.2]}],
+  frost:[{dmg:[85,140,195,250]},{dmg:[65,105,145,185],root:[.8,1,1.2,1.4],r:240},{dmg:[27,40,53],stun:[.8,1,1.2],r:330}],
   gsword:[{dmg:[85,135,185,235],slow:[.3,.35,.4,.45]},{dmg:[60,95,130,165],kb:900},{dmg:[260,380,500]}],
-  xbow:[{dmg:[65,100,135,170]},{dmg:[25,40,55,70],root:[1,1.15,1.3,1.45]},{dmg:[36,54,72],stun:[.5,.65,.8]}],
-  storm:[{dmg:[74,118,162,206],n:[3,3,4,4]},{dmg:[18,27,36,45]},{dmg:[46,70,94],stun:[.6,.8,1]}]
+  xbow:[{dmg:[65,100,135,170],boom:130},{dmg:[25,40,55,70],root:[1,1.15,1.3,1.45],boom:150},{dmg:[36,54,72],stun:[.5,.65,.8],r:250}],
+  storm:[{dmg:[74,118,162,206],n:[3,3,4,4],bounce:330},{dmg:[18,27,36,45]},{dmg:[46,70,94],stun:[.6,.8,1],r:310}]
 };
+// area sizes the base skills had as fixed numbers in b.js (owner 2026-12-05 "ปรับระยะสกิว"): r = the area's radius, boom = the blast
+// radius of a bolt, bounce = how far a lightning chain jumps; World Editor → สกิลอาวุธ
+SKV.fire[0].boom=110;SKV.fire[1].r=230;
+// Skill slots (World Editor → ข้อมูลเกม → สกิลอาวุธ → ใช้สกิลของ, owner 2026-12-05 "ปรับระยะสกิว เปลี่ยนสกิว"): a weapon's Q, E or R
+// may run another weapon's skill. SKILL_SLOT['sword.0']='dagger.0' gives the sword's Q the dagger's Q; unset or itself = its own.
+// The slot keeps its level, cooldown and rune; the skill brings its mana cost, cooldown, range and power, and arena-skill-slots.js
+// casts it. Whatever shows, aims or weighs a slot asks slotOf / skillOf / powerOf instead of SK[weapon][slot].
+const SKILL_SLOT={};
+function slotOf(w,i){const v=SKILL_SLOT[w+'.'+i];if(v&&v!==w+'.'+i){const d=v.lastIndexOf('.'),k=v.slice(0,d),j=+v.slice(d+1);if(SK[k]&&SK[k][j])return [k,j]}return [w,i]}
+const skillOf=(w,i)=>{const [k,j]=slotOf(w,i);return SK[k]&&SK[k][j]};
+const powerOf=(w,i)=>{const [k,j]=slotOf(w,i);return SKV[k]&&SKV[k][j]};
+// a slot's level as an index into its skill's tables: an R skill (3 levels) in a Q slot (4) stays at its last level
+const slotLi=(s,L)=>Math.max(0,Math.min(L,s.cd.length)-1);
 // ===================== WEAPON FUSION =====================
 // Carry two different weapons; once the match clock passes 10:00 they fuse into one of these (new skills, better stats).
 // Recipe = the two weapons' families: M melee · R ranged · S spell (the spell's element flavours the result).
@@ -1172,7 +1185,7 @@ function teamKit(seed,items){let s=((seed|0)^0x2c1b3c6d)>>>0;const R=()=>{s=(s+0
 // ---- static collision grid (rocks, trees, solids, walls) ----
 function buildCollide(w){const C=200,n=Math.ceil(WORLD/C);const cells=Array.from({length:n*n},()=>[]);
   const add=(o,x0,y0,x1,y1)=>{for(let cy=Math.max(0,Math.floor(y0/C));cy<=Math.min(n-1,Math.floor(y1/C));cy++)for(let cx=Math.max(0,Math.floor(x0/C));cx<=Math.min(n-1,Math.floor(x1/C));cx++)cells[cy*n+cx].push(o)};
-  for(const r of w.rocks)add({c:1,x:r.x,y:r.y,r:r.r},r.x-r.r,r.y-r.r,r.x+r.r,r.y+r.r);
+  for(const r of w.rocks)if(!r.gone)add({c:1,x:r.x,y:r.y,r:r.r},r.x-r.r,r.y-r.r,r.x+r.r,r.y+r.r);
   for(const r of w.solids)add({c:1,x:r.x,y:r.y,r:r.r},r.x-r.r,r.y-r.r,r.x+r.r,r.y+r.r);
   for(const t of w.trees)add({c:1,x:t.x,y:t.y,r:t.r},t.x-t.r,t.y-t.r,t.x+t.r,t.y+t.r);
   for(const q of w.walls)add({c:0,x:q.x,y:q.y,w:q.w,h:q.h},q.x,q.y,q.x+q.w,q.y+q.h);

@@ -40,8 +40,8 @@ function installEditorManager(api){
   function diff(a,b){
     const out=[],F=ArenaCatalog.fields;
     for(const k of new Set([...Object.keys(a.tuning||{}),...Object.keys(b.tuning||{})])){
-      const f=F.get(k),av=a.tuning?.[k]??f?.initial,bv=b.tuning?.[k]??f?.initial,d=api.describe(k)||{name:k,mult:1};
-      if(av!==bv)out.push([d.name,fmt(av,d.mult),fmt(bv,d.mult)]);
+      const f=F.get(k),av=a.tuning?.[k]??f?.initial,bv=b.tuning?.[k]??f?.initial,d=api.describe(k)||{name:k,mult:1},show=v=>d.format?d.format(v):fmt(v,d.mult);
+      if(av!==bv)out.push([d.name,show(av),show(bv)]);
     }
     if((a.seed??null)!==(b.seed??null))out.push([tr('แผนที่ (seed)','Map (seed)'),a.seed??tr('สุ่มทุกแมตช์','random'),b.seed??tr('สุ่มทุกแมตช์','random')]);
     const parts=[['kinds',tr('ค่ามอนสเตอร์รายชนิด','Monster kinds')],['spawns',tr('มอนสเตอร์รายตัว','Single monsters')],['layout',tr('ตำแหน่งวัตถุบนแผนที่','Object positions')],
@@ -51,6 +51,8 @@ function installEditorManager(api){
       if(n)out.push([name,'',tr(n+' รายการ',n+' changed')]);
     }
     if(JSON.stringify(a.chests||{})!==JSON.stringify(b.chests||{}))out.push([tr('จุดสุ่มกล่องสมบัติ','Chest scatter'),'',tr('เปลี่ยน','changed')]);
+    if(JSON.stringify(a.objects||null)!==JSON.stringify(b.objects||null)){const n=o=>[o?.add?.length||0,o?.remove?.length||0],[aa,ar]=n(a.objects),[ba,br]=n(b.objects);
+      out.push([tr('วัตถุที่เพิ่ม/ลบบนแผนที่','Objects added / taken off the map'),tr(`เพิ่ม ${aa} · ลบ ${ar}`,`${aa} added · ${ar} off`),tr(`เพิ่ม ${ba} · ลบ ${br}`,`${ba} added · ${br} off`)])}
     return out;
   }
   const when=t=>new Date(t).toLocaleString(en()?'en-GB':'th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});

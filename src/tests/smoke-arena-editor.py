@@ -85,6 +85,44 @@ def exercise_spawns(page, click, fill, photo):
     return result
 
 
+def exercise_objects(page, click):
+    """Objects added to and taken off this seed's map (game manager part 5)."""
+    click('[data-tab="map"]')
+    page.locator('#edMapGroup').select_option('boxes')
+    page.locator('#edMapRow').select_option('2')
+    n=page.evaluate('WD.boxes.length')
+    click('#edMapRemove')
+    assert page.evaluate('WD.boxes[2].gone===1 && !blockedAt(WD.boxes[2],1)'), 'taken off, collider too'
+    assert 'ลบออกแล้ว' in page.locator('#edMapRow option').nth(2).inner_text()
+    assert page.locator('#edMapRemove').inner_text()=='คืนวัตถุนี้'
+    # a gilded chest where it stood (the X Y fields hold its spot)
+    page.locator('#edMapVault').check()
+    click('#edMapAdd')
+    assert page.evaluate(f'WD.boxes.length==={n+1} && WD.boxes[{n}].added===1 && WD.boxes[{n}].vault===1 && WD.boxes[{n}].x===WD.boxes[2].x && blockedAt(WD.boxes[{n}],1)')
+    assert page.locator('#edMapRow').input_value()==str(n)
+    assert page.locator('#edMapRemove').inner_text()=='เอาวัตถุที่เพิ่มออก'
+    # the old chest cannot come back onto the new one
+    page.locator('#edMapRow').select_option('2')
+    click('#edMapRemove')
+    assert page.locator('#edLibraryStatus').get_attribute('data-tone')=='error'
+    assert page.evaluate('WD.boxes[2].gone===1')
+    # a merchant cannot stand on another one
+    page.locator('#edMapGroup').select_option('npcs')
+    page.locator('#edMapRow').select_option('0')
+    m=page.evaluate('WD.npcs.length')
+    click('#edMapAdd')
+    assert page.locator('#edLibraryStatus').get_attribute('data-tone')=='error' and page.evaluate(f'WD.npcs.length==={m}')
+    # take the new chest away and put the old one back: nothing of the owner's own is left on the map
+    page.locator('#edMapGroup').select_option('boxes')
+    page.locator('#edMapRow').select_option(str(n))
+    click('#edMapRemove')
+    assert page.evaluate(f'WD.boxes.length==={n}')
+    page.locator('#edMapRow').select_option('2')
+    click('#edMapRemove')
+    assert page.evaluate('!WD.boxes.some(b=>b.gone||b.added) && blockedAt(WD.boxes[2],1)')
+    return {'chests':n,'gilded':1}
+
+
 def run(browser, url, pictures, password, gate):
     tab = browser.new_page(viewport={'width': 1120, 'height': 680}, device_scale_factor=1)
     page = tab
@@ -216,6 +254,17 @@ def run(browser, url, pictures, password, gate):
     tiers=page.evaluate("[...document.querySelectorAll('#edDataFields label')].map(l=>l.textContent.trim())")
     assert tiers[:5]==['ธรรมดา','หายาก','มหากาพย์','ตำนาน','SSR'], tiers
     assert page.evaluate("SUP.AT[3]===600 && BTY.G0===90 && BOTX.think===1.5 && LOOT.chest[4]===40 && BTY.gold(2)===150")
+    # a slot that runs another weapon's skill (part 3b): the axe's E runs the storm staff's R
+    page.locator('#edCategory').select_option('skills')
+    page.locator('#edDataList').select_option('skills.axe.1')
+    choice=page.locator('[data-setting="skills.axe.1.use"]')
+    assert choice.locator('option').count()==81 and choice.input_value()=='axe.1', choice.locator('option').count()
+    assert choice.locator('option').first.inner_text().startswith('สกิลเดิมของช่องนี้')
+    choice.select_option('storm.2')
+    assert page.evaluate("SKILL_SLOT['axe.1']==='storm.2' && skillOf('axe',1)===SK.storm[2] && skillOf('axe',0)===SK.axe[0]")
+    # an area size that was a fixed number in b.js (part 3b): the arrow rain's radius
+    setting('skills','skills.bow.2','power.r',400)
+    assert page.evaluate("SKV.bow[2].r===400 && SKV.frost[2].r===330")
     page.locator('#edCategory').select_option('skills')
     page.locator('#edDataList').select_option('skills.axe.0')
     photo('MuzCruor-studio-skills.png')
@@ -243,6 +292,7 @@ def run(browser, url, pictures, password, gate):
     assert page.locator('#edLibraryStatus').get_attribute('data-tone')=='error'
     assert page.evaluate('([x,y])=>WD.boxes[0].x===x&&WD.boxes[0].y===y',target['at'])
     spawn_result=exercise_spawns(page,click,fill,photo)
+    spawn_result['objects']=exercise_objects(page,click)
     click('[data-tab="files"]')
     file=page.locator('#edLocalSource')
     file.set_input_files({'name':'settings.json','mimeType':'application/json','buffer':b'{"gold":10}'})
@@ -326,12 +376,21 @@ def run(browser, url, pictures, password, gate):
       return [cast,u.cd[0],u.mp===u.maxMp-cost,heal,Math.round(100*u.hotV*u.hotT/u.maxHp),WD.boxes[0].x,WD.boxes[0].y];
     }""")
     assert combat==[True,3.25,True,True,48,*target['at']],combat
+    # the axe's E slot casts the storm staff's thunder (an R skill: the slot's level 4 uses its last, level 3), the slot gets its
+    # cooldown, the R slot and the axe stay as they were, and the aim, the button and the details follow the slot
+    slot=page.evaluate("""() => {
+      const u=ME();u.wk='axe';u.wt=0;u.skl[1]=4;u.skl[2]=1;u.cd[1]=0;u.cd[2]=7;u.stunT=0;u.spinT=0;u.lotusT=0;u.dash=null;u.leap=null;u.kb=null;u.rootT=0;recalc(u,true);u.mp=u.maxMp;
+      const n=aoes.length,ok=cast0(u,1),a=aoes.slice(n).find(a=>a.kind==='thunder'&&a.owner===u),s=SK.storm[2];
+      const out=[ok,!!a,u.wk,Math.abs(u.cd[1]-s.cd[2]*cdMul(u))<1e-9,u.maxMp-u.mp===s.mp[2],u.cd[2]===7,u.skl[2]===1,skAim(u,1).r,arenaSkillDetails(u,1).name===s.n];
+      u.wk='bow';u.skl[2]=1;out.push(skAim(u,2).r);return out;
+    }""")
+    assert slot==[True,True,'axe',True,True,True,True,310,True,400], slot
     assert actual['hp']==31000 and actual['dmg']==184 and actual['r']==320, actual
     assert page.evaluate('Number.isInteger(WD.lootSeed) && UMAP.get(50000).def.hp===810 && UMAP.get(50001).def.hp===720')
     room_defaults=page.evaluate("""() => {net.mode='host';return ArenaProject.forMatch()}""")
     assert room_defaults == page.evaluate('ArenaProject.published')
     assert page.evaluate('() => {ArenaProject.activate(ArenaProject.forMatch());return HB.hp===700 && SK.axe[0].cd[0]===12 && DASH_CD===45 && ArenaRegions.atmosphere[2].bloom===.7'
-                         ' && SUP.AT[3]===0 && BTY.G0===60 && BOTX.think===1 && LOOT.chest[4]===2}')
+                         ' && SUP.AT[3]===0 && BTY.G0===60 && BOTX.think===1 && LOOT.chest[4]===2 && skillOf("axe",1)===SK.axe[1] && SKV.bow[2].r===260}')
     assert not errors, errors
     page.close()
     return {'catalog':catalog,'positions':pos,'meteor':skill,'solo':actual,'chest':target,'combat':combat,'spawns':spawn_result}

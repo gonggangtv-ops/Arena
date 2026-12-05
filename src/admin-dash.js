@@ -36,6 +36,26 @@ function installAdminDash(o){
   <div class="scroll"><table><thead><tr><th>${t('รหัส','Code')}</th><th>${t('แบบ','Kind')}</th><th>${t('สถานะ','State')}</th><th>${t('ผู้เล่น','Players')}</th><th>${t('ข้อมูลเกม','Game data')}</th><th>${t('เปิดมาแล้ว','Open for')}</th><th></th></tr></thead><tbody id="${P}rooms"></tbody></table></div>
   <div class="empty" id="${P}noRooms">${t('ยังไม่มีห้องเปิดอยู่','No rooms are open')}</div>
 </section>
+<section class="card" data-ad="rooms" id="${P}ctl" hidden>
+  <h2>${t('สั่งการห้อง','Room controls')} <span class="names" id="${P}ctlRoom"></span> <button class="linkbtn" id="${P}ctlClose" type="button">${t('ปิด','Close')}</button></h2>
+  <div class="row ctl-cmds">
+    <button type="button" data-cmd="supply">📦 ${t('ทิ้งกล่องเสบียงตอนนี้','Drop a supply crate now')}</button>
+    <button type="button" data-cmd="night">🌙 ${t('ให้ค่ำ','Make it night')}</button>
+    <button type="button" data-cmd="day">☀️ ${t('ให้เช้า','Make it day')}</button>
+    <button type="button" data-cmd="shrink">🌀 ${t('บีบวงตอนนี้','Close the storm now')}</button>
+  </div>
+  <label for="${P}ctlText">${t('ประกาศเฉพาะห้องนี้','A message for this room only')}</label>
+  <div class="row ctl-say"><input id="${P}ctlText" type="text" maxlength="200"><button type="button" id="${P}ctlSay">${t('ส่ง','Send')}</button></div>
+  <h3>${t('ผู้เล่นในห้อง','Players in the room')}</h3>
+  <div class="scroll"><table><tbody id="${P}ctlPlayers"></tbody></table></div>
+  <div class="msg" id="${P}ctlMsg" role="status"></div>
+  <div class="note">${t('สั่งได้เฉพาะห้องจับคู่ด่วนที่เซิร์ฟเวอร์คำนวณ · เตะ = ออกจากแมตช์นี้และกลับเข้าห้องนี้ไม่ได้ · แบน = เตะ และบัญชีของผู้เล่นนั้นเข้าจับคู่ด่วนไม่ได้ 24 ชั่วโมง (บัญชีผูกกับเบราว์เซอร์ ล้างข้อมูลเบราว์เซอร์แล้วจะได้บัญชีใหม่)','Only quick-match rooms the server runs · Kick: out of this match, and this room does not take them back · Ban: a kick, and that player\'s account cannot join quick match for 24 hours (accounts live in the browser; clearing its data gives a new one)')}</div>
+</section>
+<section class="card" data-ad="rooms">
+  <h2>${t('ผู้เล่นที่ถูกแบน','Banned players')}</h2>
+  <div class="scroll"><table><thead><tr><th>${t('ชื่อ','Name')}</th><th>${t('แบนเมื่อ','Banned')}</th><th>${t('ถึง','Until')}</th><th></th></tr></thead><tbody id="${P}bans"></tbody></table></div>
+  <div class="empty" id="${P}noBans">${t('ไม่มีผู้เล่นที่ถูกแบน','Nobody is banned')}</div>
+</section>
 <section class="card half" data-ad="rooms">
   <h2>${t('ประกาศถึงผู้เล่น','Announce to players')}</h2>
   <label for="${P}annText">${t('ข้อความขึ้นจอทุกคนที่อยู่ในห้องตอนนี้ (ไม่เกิน 200 ตัวอักษร)','A message on the screen of everyone in a room now (up to 200 characters)')}</label>
@@ -92,8 +112,9 @@ function installAdminDash(o){
     last=s;const today=s.days[0]&&s.days[0].day===new Date(s.now+7*3600e3).toISOString().slice(0,10)?s.days[0]:{matches:0,joins:0,peak:0};
     $('kOnline').textContent=s.online;$('kRooms').textContent=s.rooms.length;$('kMatches').textContent=today.matches;$('kJoins').textContent=today.joins;$('kPeak').textContent=today.peak;
     $('kData').textContent=s.cfg&&s.cfg.pv?t('เวอร์ชัน ','Version ')+s.cfg.pv:t('ค่าเริ่มต้น','Defaults');
-    $('rooms').innerHTML=s.rooms.map(r=>`<tr><td><b>${esc(r.c)}</b></td><td>${kindOf(r)}</td><td>${stOf(r.st)}</td><td><b>${r.n|0}</b>${t(' คน','')}<br><span class="names">${esc((r.names||[]).join(', '))}</span></td><td>${dataOf(r)}</td><td>${ago(s.now-r.since)}</td><td><button class="danger" type="button" data-ns="${esc(r.ns)}" data-c="${esc(r.c)}">${t('ปิดห้อง','Close room')}</button></td></tr>`).join('');
+    $('rooms').innerHTML=s.rooms.map(r=>`<tr><td><b>${esc(r.c)}</b></td><td>${kindOf(r)}</td><td>${stOf(r.st)}</td><td><b>${r.n|0}</b>${t(' คน','')}<br><span class="names">${esc((r.names||[]).join(', '))}</span></td><td>${dataOf(r)}</td><td>${ago(s.now-r.since)}</td><td class="acts">${r.kind==='srv'?`<button type="button" data-ctl="${esc(r.c)}" data-ns="${esc(r.ns)}">${t('สั่งการ','Control')}</button> `:''}<button class="danger" type="button" data-ns="${esc(r.ns)}" data-c="${esc(r.c)}">${t('ปิดห้อง','Close room')}</button></td></tr>`).join('');
     $('noRooms').hidden=s.rooms.length>0;
+    drawCtl();
     $('days').innerHTML=s.days.map(d=>`<tr><td>${esc(d.day)}</td><td>${d.rooms}</td><td>${d.matches}</td><td>${d.joins}</td><td>${d.peak}</td></tr>`).join('');
     $('noDays').hidden=s.days.length>0;
     renderUsage(s);
@@ -188,14 +209,53 @@ function installAdminDash(o){
     catch(e){say('saveMsg',e.message,false)}};
   $('annBtn').onclick=async()=>{const text=$('annText').value.trim();if(!text)return say('annMsg',t('พิมพ์ข้อความก่อน','Type a message first'),false);
     try{const r=await o.call('announce',{text});say('annMsg',t('ส่งแล้ว ถึงผู้เล่น '+r.players+' คน','Sent to '+r.players+' players'),true);$('annText').value=''}catch(e){say('annMsg',e.message,false)}};
-  $('rooms').onclick=async e=>{const b=e.target.closest('button[data-c]');
+  $('rooms').onclick=async e=>{
+    const k=e.target.closest('button[data-ctl]');if(k){ctl={ns:k.dataset.ns,c:k.dataset.ctl};say('ctlMsg','');$('ctlText').value='';drawCtl();$('ctl').scrollIntoView({block:'nearest'});return}
+    const b=e.target.closest('button[data-c]');
     if(!b||!window.confirm(t('ปิดห้อง '+b.dataset.c+'? ผู้เล่นในห้องจะถูกส่งกลับเมนู','Close room '+b.dataset.c+'? Its players go back to the menu')))return;
     try{await o.call('close',{ns:b.dataset.ns,c:b.dataset.c});refresh(false)}catch(err){window.alert(err.message)}};
   $('hTableBtn').onclick=()=>{const tb=$('hTable'),on=tb.hidden;tb.hidden=!on;$('hTableBtn').textContent=on?t('ซ่อนตาราง','Hide the table'):t('ดูเป็นตาราง','Show as a table')};
   addEventListener('resize',()=>{if(last&&running){usageK='';renderUsage(last)}});
 
+  // ---- live controls of one server-run room (game manager part 4) ----
+  let ctl=null,banT=0;
+  function drawCtl(){
+    const card=$('ctl');card.hidden=!ctl;if(!ctl)return;
+    const r=last&&last.rooms.find(q=>q.ns===ctl.ns&&q.c===ctl.c),on=!!(r&&r.kind==='srv');
+    $('ctlRoom').textContent='· '+ctl.c+(r?' · '+(r.st==='play'?t('กำลังเล่น','playing'):r.st==='over'?t('จบแมตช์','match over'):t('รอในล็อบบี้','in the lobby')):' · '+t('ห้องนี้ปิดแล้ว','this room has closed'));
+    for(const b of card.querySelectorAll('button[data-cmd],#'+P+'ctlSay'))b.disabled=!on;
+    const tb=$('ctlPlayers');tb.replaceChildren();
+    for(const [cid,name] of (r&&r.pl)||[]){const tr=document.createElement('tr'),n=document.createElement('td'),a=document.createElement('td');
+      n.textContent=name;a.className='acts';
+      for(const [cmd,label,cls] of [['kick',t('เตะ','Kick'),''],['ban',t('แบน 24 ชม.','Ban 24 h'),'danger']]){const b=document.createElement('button');b.type='button';
+        b.textContent=label;if(cls)b.className=cls;b.dataset.kick=cmd;b.dataset.cid=cid;b.dataset.name=name;a.append(b,' ')}
+      tr.append(n,a);tb.append(tr)}
+    if(!tb.children.length){const tr=document.createElement('tr'),td=document.createElement('td');td.className='empty';td.textContent=t('ไม่มีผู้เล่นจริงเชื่อมต่ออยู่','No players connected');tr.append(td);tb.append(tr)}
+  }
+  async function command(body,okText){
+    if(!ctl)return;say('ctlMsg',t('กำลังส่ง…','Sending…'));
+    try{const r=await o.call('room',Object.assign({ns:ctl.ns,c:ctl.c},body));say('ctlMsg',r.msg||okText(r),true);refresh(false)}catch(e){say('ctlMsg',e.message,false)}
+  }
+  $('ctlClose').onclick=()=>{ctl=null;drawCtl()};
+  for(const b of $('ctl').querySelectorAll('button[data-cmd]'))b.onclick=()=>command({cmd:b.dataset.cmd},()=>t('สั่งแล้ว','Done'));
+  $('ctlSay').onclick=()=>{const text=$('ctlText').value.trim();if(!text)return say('ctlMsg',t('พิมพ์ข้อความก่อน','Type a message first'),false);
+    command({cmd:'announce',text},r=>t('ส่งแล้ว ถึงผู้เล่น '+r.players+' คน','Sent to '+r.players+' players')).then(()=>{$('ctlText').value=''})};
+  $('ctlPlayers').onclick=e=>{const b=e.target.closest('button[data-kick]');if(!b)return;const ban=b.dataset.kick==='ban',name=b.dataset.name;
+    if(!window.confirm(ban?t('แบน '+name+' 24 ชั่วโมง? เขาจะออกจากแมตช์นี้และเข้าจับคู่ด่วนไม่ได้','Ban '+name+' for 24 hours? They leave this match and cannot join quick match'):t('เตะ '+name+' ออกจากแมตช์นี้?','Kick '+name+' out of this match?')))return;
+    command({cmd:b.dataset.kick,cid:b.dataset.cid,hours:24},r=>ban?(r.banned?t(r.name+' ถูกแบน 24 ชั่วโมง',r.name+' is banned for 24 hours'):t(r.name+' ถูกเตะ (ไม่มีบัญชีให้แบน)',r.name+' was kicked (no account to ban)')):t(r.name+' ถูกเตะออกแล้ว',r.name+' was kicked')).then(()=>{banT=0;loadBans()})};
+  // the bans in force, with a way to lift each
+  const when=ms=>new Date(ms).toLocaleString(t('th-TH','en-GB'),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  async function loadBans(){if(Date.now()-banT<30000)return;banT=Date.now();
+    try{const r=await o.call('bans'),tb=$('bans');tb.replaceChildren();
+      for(const x of r.list){const tr=document.createElement('tr');for(const v of [x.name,when(x.at),when(x.until)]){const td=document.createElement('td');td.textContent=v;tr.append(td)}
+        const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.textContent=t('ยกเลิกแบน','Lift');b.dataset.acct=x.acct;b.dataset.name=x.name;td.append(b);tr.append(td);tb.append(tr)}
+      $('noBans').hidden=r.list.length>0}catch(e){}}
+  $('bans').onclick=async e=>{const b=e.target.closest('button[data-acct]');if(!b||!window.confirm(t('ยกเลิกแบน '+b.dataset.name+'?','Lift the ban on '+b.dataset.name+'?')))return;
+    try{await o.call('unban',{acct:b.dataset.acct});banT=0;loadBans()}catch(err){window.alert(err.message)}};
+
   async function refresh(first){
     if(vis('stats')){ranks();loadWeapons(first)}
+    if(vis('rooms'))loadBans();
     try{const s=await o.call('state');if(!running)return;render(s);if(first&&!cfgDirty)fillCfg(s.cfg);
       if(o.stamp)o.stamp(t('อัปเดต ','Updated ')+new Date().toLocaleTimeString(t('th-TH','en-GB')))}
     catch(e){if(o.failed&&o.failed(e))return stop();if(o.stamp)o.stamp(t('อัปเดตไม่ได้: ','Could not update: ')+e.message,'error')}

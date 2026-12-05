@@ -386,7 +386,7 @@ function clientOnData(d){if(!d||!d.t)return;
     case 'busy':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้กำลังเล่นอยู่ รอจบเกมก่อน');leaveNet();showMenu();break;
     case 'ver':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้ใช้เกมคนละเวอร์ชัน ให้ทุกคนอัปเดต');leaveNet();showMenu();break;
     case 'pw':menuMsg('รหัสผ่านห้องไม่ถูกต้อง');pwAsk(net.code);leaveNet();showMenu();break;
-    case 'kick':menuMsg('คุณถูกเชิญออกจากห้อง');leaveNet();showMenu();break;
+    case 'kick':menuMsg(d.why==='ban'?'คุณถูกแบนจากการจับคู่ด่วนชั่วคราว':d.why==='admin'?'คุณถูกนำออกจากแมตช์โดยผู้ดูแล':'คุณถูกเชิญออกจากห้อง');leaveNet();showMenu();break;
     case 'ch':if(Array.isArray(d.a)){net.chat=d.a.map(chatClean).filter(m=>m&&m.s);renderChat()}else{const m=chatClean(d.m);if(m&&m.s)chatAdd(m)}break;
     case 'start':clientStart(d);break;case 'S':if(state==='play')applySnap(d);else if(net.pendS)net.pendS.push(d);break}}
 // ---- events: per-client queues, compact array encoding ----
@@ -427,7 +427,7 @@ function snapFor(cid,c,budget){let F=evFocus(cid);F=F||{x:CX,y:CY};const R=1500;
   const me=units.find(u=>u.ctrl===cid);const sel=me&&!me.dead?me:F.hero?F:me;
   const mobs=units.filter(o=>o.mob&&!o.dead&&near(o)).sort((a,b)=>(Math.abs(a.x-F.x)+Math.abs(a.y-F.y))-(Math.abs(b.x-F.x)+Math.abs(b.y-F.y))).slice(0,56).map(mobRow);
   const S={t:'S',n:++net.snapN,g:f1(gameT),a:alive,z:[zone.x|0,zone.y|0,zone.r|0,zone.tx|0,zone.ty|0,zone.tr|0,['wait','shrink','done'].indexOf(zone.st),f1(zone.t),zone.ph],h,f,
-    me:sel?[sel.id,...selfRow(sel)]:null,m:mobs,p:projs.filter(p=>near(p)).slice(0,40).map(p=>{const a=[p.x|0,p.y|0,p.vx|0,p.vy|0,p.kind,p.r];if(p.el)a.push(EL.indexOf(p.el));return a}),o:aoes.filter(a=>near(a,a.r)).slice(0,24).map(aoeRow),e:[]};
+    ...(DN_OFF?{dn:+DN_OFF.toFixed(2)}:{}),me:sel?[sel.id,...selfRow(sel)]:null,m:mobs,p:projs.filter(p=>near(p)).slice(0,40).map(p=>{const a=[p.x|0,p.y|0,p.vx|0,p.vy|0,p.kind,p.r];if(p.el)a.push(EL.indexOf(p.el));return a}),o:aoes.filter(a=>near(a,a.r)).slice(0,24).map(aoeRow),e:[]};
   let size=jsonBytes(JSON.stringify(S));
   if(size>budget){S.m=S.m.slice(0,16);S.f=[];size=jsonBytes(JSON.stringify(S))}
   const ev=c.q.filter(q=>q[0]>(net.tr.kind==='room'?c.ea:0));
@@ -458,7 +458,7 @@ function setFlags(u,fl){u.dead=!!(fl&1);u.stunT=fl&2?1:0;u.slowT=fl&4?1:0;u.buff
   u.shieldHp=fl&8192?Math.max(1,u.shieldHp):0;u.spinT=fl&16384?1:0;u.lotusT=fl&32768?1:0;u.leap=fl&65536?(u.leap||{c:1}):null;u.invisT=fl&131072?1:0;u.burnT=fl&262144?1:0;u.aegis=!!(fl&524288);u.kb=fl&1048576?{}:null;u.rise=fl&2097152?1:0;u.spdPT=fl&4194304?1:0;u.fuseT=fl&8388608?1:0;u.ign=fl&16777216?3:0;u.ignT=u.ign?1:0;u.stat=fl&33554432?2:0;u.statT=u.stat?1:0;u.rotT=fl&67108864?1:0}
 function applySnap(d){
   if(d.n<=net.lastN)return;net.lastN=d.n;
-  gameT=d.g;alive=d.a;const z=d.z;Object.assign(zone,{x:z[0],y:z[1],r:z[2],tx:z[3],ty:z[4],tr:z[5],st:['wait','shrink','done'][z[6]],t:z[7],ph:z[8]});
+  gameT=d.g;alive=d.a;if(d.dn!==undefined)DN_OFF=d.dn;const z=d.z;Object.assign(zone,{x:z[0],y:z[1],r:z[2],tx:z[3],ty:z[4],tr:z[5],st:['wait','shrink','done'][z[6]],t:z[7],ph:z[8]});
   const first=!net.lastSnap;
   const pos=(u,x,y,snap)=>{u.tx=x;u.ty=y;if(snap||first||u.dead||Math.hypot(u.x-x,u.y-y)>300){u.x=x;u.y=y}};
   for(const r of d.h){const u=UMAP.get(r[0]);if(!u)continue;const wasDead=u.dead;setFlags(u,r[4]);pos(u,r[1],r[2],wasDead);u.hp=r[3];u.fx=r[5]/99;u.fy=r[6]/99;u.maxHp=r[7];
@@ -529,7 +529,7 @@ function draw2D(){
     else if(a.dot){ctx.fillStyle=hexA(col,.18);ctx.strokeStyle=hexA(col,.55);ctx.lineWidth=2;shape();ctx.fill();ctx.stroke()}
     else{const k=clamp(a.fxT/a.vis,0,1);if(k<=0)continue;ctx.fillStyle=hexA(col,.4*k);ctx.strokeStyle=hexA(col,k);ctx.lineWidth=5;shape();ctx.fill();ctx.stroke()}}
   for(const it of items){if(!vis(it.x,it.y))continue;if(it.house!==undefined&&WD.houses[it.house].roofA>.6)continue;if(it.cave!==undefined&&WD.caves[it.cave].roofA>.6)continue;drawItem2D(it,T)}
-  for(const b of boxes){if(!vis(b.x,b.y))continue;ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.a+Math.PI/2);ctx.fillStyle='#8a5a2e';ctx.fillRect(-17,-11,34,22);ctx.fillStyle=b.open?'#3a2614':'#5a3a1e';ctx.fillRect(-15,-9,30,b.open?18:8);ctx.fillStyle='#e8c050';ctx.fillRect(-3,7,6,5);ctx.restore()}
+  for(const b of boxes){if(b.gone||!vis(b.x,b.y))continue;ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.a+Math.PI/2);ctx.fillStyle='#8a5a2e';ctx.fillRect(-17,-11,34,22);ctx.fillStyle=b.open?'#3a2614':'#5a3a1e';ctx.fillRect(-15,-9,30,b.open?18:8);ctx.fillStyle='#e8c050';ctx.fillRect(-3,7,6,5);ctx.restore()}
   for(const p of WD.props){if(!vis(p.x,p.y))continue;ctx.fillStyle=p.t==='barrel'?'#7a5232':'#9a7444';if(p.t==='barrel'){ctx.beginPath();ctx.arc(p.x,p.y,15,0,7);ctx.fill()}else ctx.fillRect(p.x-14,p.y-14,28,28)}
   for(const h of WD.hay){if(!vis(h.x,h.y))continue;ctx.fillStyle='#d8b050';ctx.beginPath();ctx.arc(h.x,h.y,h.r,0,7);ctx.fill()}
   for(const l of WD.logs){if(!vis(l.x,l.y))continue;ctx.fillStyle='#7a5232';ctx.save();ctx.translate(l.x,l.y);ctx.rotate(l.a);ctx.fillRect(-34,-18,68,36);ctx.restore()}
@@ -835,9 +835,9 @@ function drawBtnAtk(B,me){const ring=me.wk&&me.wt>0?TIERS[me.wt].c:'#b4bcc6';con
   btnBase(B.x,B.y,B.r,pr,ring,me.wk&&FUSED[me.wk]?WEAPONS[me.wk].glow:'#59626e');ctx.fillStyle='#fff';
   const wi=wpIco(me);ctx.textAlign='center';ctx.textBaseline='middle';if(wi){const ir=B.r*(pr?.82:.87);ctx.save();ctx.beginPath();ctx.arc(B.x,B.y,ir,0,7);ctx.clip();ctx.drawImage(wi,B.x-ir,B.y-ir,ir*2,ir*2);ctx.restore()}else{ctx.font=`${B.r*.8}px sans-serif`;icoMono(1);ctx.fillText(me.wk?WEAPONS[me.wk].ic:'✊',B.x,B.y+2);icoMono(0)}ctx.textBaseline='alphabetic'}
 function drawSkillBtn(B,i,me){
-  const sk=me.wk?SK[me.wk][i]:null,L=me.skl[i],cd=Math.max(0,me.cd[i]),li=Math.max(0,L-1),cost=sk?sk.mp[li]:0,max=sk?sk.cd[li]*cdMul(me):1,noMana=sk&&L>0&&me.mp<cost;const pr=press[i+1]>0;
+  const sk=me.wk?skillOf(me.wk,i):null,L=me.skl[i],cd=Math.max(0,me.cd[i]),li=sk?slotLi(sk,L):0,cost=sk?sk.mp[li]:0,max=sk?sk.cd[li]*cdMul(me):1,noMana=sk&&L>0&&me.mp<cost;const pr=press[i+1]>0;
   {const off=L===0||!sk;btnBase(B.x,B.y,B.r,pr,off?'#4e5258':cd>0?'#5e636a':i===2?'#d9c48a':'#a9b1bb',off?'#2a2c30':i===2?'#c8641a':me.wk&&WEAPONS[me.wk].col||'#5a6068',off||cd>0);ctx.fillStyle='#fff'}
-  const icn=sk&&skIco(me.wk,i);ctx.textAlign='center';ctx.textBaseline='middle';
+  const icn=sk&&skIco(...slotOf(me.wk,i));ctx.textAlign='center';ctx.textBaseline='middle';
   if(icn){const ir=B.r*(pr?.82:.87);ctx.save();if(L===0&&ICO_F)ctx.filter='grayscale(.85) brightness(.8)';ctx.globalAlpha=L===0?.75:cd>0?.7:1;ctx.beginPath();ctx.arc(B.x,B.y,ir,0,7);ctx.clip();ctx.drawImage(icn,B.x-ir,B.y-ir,ir*2,ir*2);ctx.restore();ctx.fillStyle='#fff'}
   else{ctx.globalAlpha=L===0||!sk?.3:cd>0?.45:1;ctx.font=`${B.r*.85}px sans-serif`;icoMono(1);ctx.fillText(sk?sk.ic:['Q','W','R'][i],B.x,B.y+2);icoMono(0);ctx.globalAlpha=1}
   if(noMana&&cd<=0){ctx.fillStyle='rgba(30,60,200,.45)';ctx.beginPath();ctx.arc(B.x,B.y,B.r-2,0,7);ctx.fill()}
@@ -917,6 +917,16 @@ function recipeTxt(F){const M='🗡️🪓🔪⚔️',R='🏹🎯',S=k=>WEAPONS[
   return F.arch==='MM'?`${M} ประชิด 2 ชนิด`:F.arch==='MR'?`${M} ประชิด + ${R} ยิงไกล`:F.arch==='RR'?'🏹 ธนูยาว + 🎯 หน้าไม้':F.arch==='MS'?`${M} ประชิด + ${S(F.el)}`:F.arch==='RS'?`${R} ยิงไกล + ${S(F.el)}`:`${WEAPONS[F.el].ic} + ${WEAPONS[F.el2].ic} คทา 2 ธาตุ`}
 {const G=$('fuseGrid');for(const k of FK){const F=WEAPONS[k],el=document.createElement('div');el.className='fcard';if(ARX)el.dataset.weapon=k;el.style.borderColor=hexA(F.glow,.55);
   el.innerHTML=`<div class="fh2"><span class="ic">${F.ic}</span><div><b>${F.n}</b><div class="rc">${recipeTxt(F)}</div></div></div><small>${F.desc}</small><div class="sks">${SK[k].map((s,i)=>`<span>${s.ic} ${['Q','E','R'][i]} · ${s.n}</span>`).join('')}</div>`;G.appendChild(el)}}
+// a slot may run another weapon's skill (World Editor, a.js slotOf): the cards show what each slot does with the game data in use,
+// again whenever it changes (arena-project.js 'arenadata'), then the menu and fusion screens put their artwork back on
+function codexSkills(){
+  for(const sks of document.querySelectorAll('#codex .wcard[data-weapon] .sks')){const k=sks.parentNode.dataset.weapon;if(!SK[k])continue;
+    sks.innerHTML=[0,1,2].map(i=>{const s=skillOf(k,i);return `<span title="${s.n}">${s.ic}</span>`}).join(' ')}
+  for(const sks of document.querySelectorAll('#fuseGrid .fcard[data-weapon] .sks')){const k=sks.parentNode.dataset.weapon;if(!SK[k])continue;
+    sks.innerHTML=[0,1,2].map(i=>{const s=skillOf(k,i);return `<span>${s.ic} ${['Q','E','R'][i]} · ${s.n}</span>`}).join('')}
+  try{window.MoonfallMenuArt&&MoonfallMenuArt();window.MoonfallFuseArt&&MoonfallFuseArt()}catch(e){}
+}
+if(ARX)addEventListener('arenadata',codexSkills);
 $('fuseBtn').onclick=()=>{AU.init();AU.play('click');$('fuseOv').classList.remove('hidden')};
 // sound credits (CC BY works must be credited; CC0 listed as thanks)
 const CREDITS=[['ไอคอนสกิลและอาวุธ',[['Game-icons.net','Lorc, Delapouite และผู้ร่วมสร้าง','CC BY 3.0','https://game-icons.net']]],['เพลง',[

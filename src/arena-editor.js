@@ -146,13 +146,13 @@ const ArenaEditor=window.ArenaEditor=(()=>{
   }
   function prepareScene(sceneSeed,project=empty,strict=false){
     removeRing();seed=sceneSeed;
-    setupWorld(seed,undefined,{...empty,seed,layout:project.layout,tuning:project.tuning,encounters:project.encounters},strict);R3.sync();
+    setupWorld(seed,undefined,{...empty,seed,layout:project.layout,tuning:project.tuning,encounters:project.encounters,objects:project.objects},strict);R3.sync();
     spawnById=new Map(WD.mobs.map(m=>[m.id,m]));
     origins=new Map(WD.mobs.map(m=>[m.id,{x:m.x,y:m.y}]));
     if(!spawnById.has(selected))selected=WD.fort?.queen??WD.mobs[0].id;
     hero=mkHero(1,myName(),'host',chosenLook,1);myId=hero.id;
     hero.xs=SPX.indexOf(METEOR);hero.xl=Number($('edRank').value);
-    const center=WD.spawns.find(p=>!inWater(p.x,p.y)&&!blockedAt(p,35)&&REG.at(p.x,p.y)===0)||WD.spawns[0];
+    const center=WD.spawns.find(p=>!p.gone&&!inWater(p.x,p.y)&&!blockedAt(p,35)&&REG.at(p.x,p.y)===0)||WD.spawns[0];
     practice={x:center.x,y:center.y};
     const spot=nearSpot(center,50);
     dummy=mkMob({id:-71,kind:'golem',camp:-1,x:spot.x,y:spot.y});
@@ -172,7 +172,8 @@ const ArenaEditor=window.ArenaEditor=(()=>{
   }
   function worldSettings(p){
     const creatures=Object.entries(p.encounters).map(([id,t])=>[id,t.kind,t.count]);
-    return JSON.stringify([p.layout,creatures,Object.entries(p.tuning).filter(([k])=>k.startsWith('items.')&&k.endsWith('.w'))]);
+    // what the generated world depends on: placements, new monsters, item and loot weights, objects added or taken off
+    return JSON.stringify([p.layout,creatures,Object.entries(p.tuning).filter(([k])=>k.startsWith('items.')&&k.endsWith('.w')||k.startsWith('loot.')),p.objects||null]);
   }
   function edit(next,sceneSeed=next.seed??seed){
     next=ArenaProject.validate(next);
