@@ -121,8 +121,14 @@
 </dialog>
 
 <dialog id="edManager" aria-labelledby="edManagerTitle">
-  <header><h2 id="edManagerTitle">ตัวจัดการเกม</h2><output id="edManagerWho"></output><button type="button" id="edManagerClose" aria-label="ปิด">×</button></header>
-  <nav aria-label="ส่วนของตัวจัดการเกม"><button type="button" data-mtab="publish">เผยแพร่</button></nav>
+  <header><h2 id="edManagerTitle">ตัวจัดการเกม</h2><output id="edManagerWho"></output><button type="button" id="edManagerOut" hidden>ออกจากระบบ</button><button type="button" id="edManagerClose" aria-label="ปิดหน้าต่าง">×</button></header>
+  <nav aria-label="ส่วนของตัวจัดการเกม">
+    <button type="button" data-mtab="publish">เผยแพร่</button>
+    <button type="button" data-mtab="overview">ภาพรวม</button>
+    <button type="button" data-mtab="rooms">ห้องสด</button>
+    <button type="button" data-mtab="online">ตั้งค่าออนไลน์</button>
+    <button type="button" data-mtab="stats">สถิติ</button>
+  </nav>
   <section data-mpage="login" hidden>
     <h3>เข้าสู่ระบบเซิร์ฟเวอร์</h3>
     <p class="ed-note">ใช้รหัสผ่านแอดมินเดียวกับหน้าหลังบ้าน (secret ADMIN_PASSWORD ใน Cloudflare) ถ้าตั้งรหัส World Editor ให้ตรงกับรหัสนี้ เปิด Editor ครั้งเดียวก็เข้าระบบให้เลย</p>
@@ -140,5 +146,7 @@
     <h3>ประวัติเวอร์ชัน</h3>
     <div id="edVersions" class="ed-versions"></div>
   </section>
+  <!-- the back office (admin-dash.js fills it; the same views as admin.html): its own text follows the editor language -->
+  <section data-mpage="dash" hidden><div id="admDash" translate="no"></div></section>
   <footer><output id="edManagerStatus" role="status"></output></footer>
 </dialog>

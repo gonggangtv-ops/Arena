@@ -9,51 +9,20 @@
 :root{--bg:#080b16;--panel:#111729;--line:#232c47;--text:#e8ecf7;--dim:#8f9ab8;--gold:#f2c76b;--ok:#5fd39a;--bad:#ff7a7a;--blue:#7fb4ff}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,"Noto Sans Thai",sans-serif}
-header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(8,11,22,.94);backdrop-filter:blur(6px);z-index:2}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(8,11,22,.94);backdrop-filter:blur(6px);z-index:2;flex-wrap:wrap}
 header h1{font-size:18px;margin:0;letter-spacing:.02em}header h1 span{color:var(--gold)}
-header .sp{flex:1}header small{color:var(--dim)}
-main{max-width:1180px;margin:0 auto;padding:20px;display:grid;gap:18px}
+header .sp{flex:1}header small{color:var(--dim)}header a{color:var(--blue);font-size:14px}
+main{max-width:1180px;margin:0 auto;padding:20px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .card h2{font-size:15px;margin:0 0 12px;color:var(--gold);font-weight:600}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.kpi b{display:block;font-size:28px;font-variant-numeric:tabular-nums}.kpi span{color:var(--dim);font-size:13px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:820px){.two{grid-template-columns:1fr}}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--dim);font-weight:500;font-size:13px}
-td.names{color:var(--dim);font-size:13px;max-width:360px}
-.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line);white-space:nowrap}
-.tag.srv{color:var(--gold);border-color:#5a4a26}.tag.play{color:var(--ok);border-color:#24533d}.tag.over{color:var(--dim)}
 button{font:inherit;color:var(--text);background:#1c2541;border:1px solid #2f3b63;border-radius:8px;padding:7px 14px;cursor:pointer}
 button:hover{background:#25305a}button.primary{background:var(--gold);color:#1a1405;border-color:var(--gold);font-weight:600}
-button.danger{color:var(--bad);border-color:#5a2b33;background:transparent;padding:4px 10px;font-size:13px}
-input[type=text],input[type=password],input[type=number],textarea{width:100%;font:inherit;color:var(--text);background:#0b1020;border:1px solid #2f3b63;border-radius:8px;padding:8px 10px}
-textarea{min-height:64px;resize:vertical}
+input[type=password]{width:100%;font:inherit;color:var(--text);background:#0b1020;border:1px solid #2f3b63;border-radius:8px;padding:8px 10px}
 label{display:block;margin:10px 0 4px;color:var(--dim);font-size:13px}
 .row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
-.switch{display:flex;align-items:center;gap:10px;margin:8px 0}.switch input{width:18px;height:18px;accent-color:var(--gold)}
 .msg{min-height:20px;font-size:13px;color:var(--dim)}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
-.empty{color:var(--dim);padding:10px 0}
 #login{max-width:360px;margin:12vh auto}#app{display:none}
-/* usage charts: one series each (blue), recessive grid, the bar is the hover target */
-.viz{--series-1:#338ced;--track:#1b2a45;--grid:#232c47;--warn:#fbb315;--crit:#dc3c3d;position:relative}
-.viz h3{font-size:13px;font-weight:500;color:var(--text);margin:14px 0 6px}.viz h3:first-child{margin-top:0}
-.viz svg{display:block;width:100%;height:auto;overflow:visible}
-.viz .bar{fill:var(--series-1);pointer-events:none}.viz .hit:hover+.bar,.viz .hit:focus+.bar{fill:#5aa3f2}.viz .hit{fill:transparent;cursor:default;outline:none}
-.viz .ax{fill:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}.viz .gl{stroke:var(--grid);stroke-width:1}
-.tip{position:absolute;pointer-events:none;background:#0b1020;border:1px solid #2f3b63;border-radius:8px;padding:6px 10px;font-size:12px;color:var(--dim);white-space:nowrap;display:none;z-index:3}
-.tip b{display:block;color:var(--text);font-size:15px}
-.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
-.meter .top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.meter .top b{font-size:24px;font-weight:600}.meter .top span{color:var(--dim);font-size:13px}
-.meter .track{height:8px;border-radius:4px;background:var(--track);margin:8px 0 6px;overflow:hidden}.meter .fill{height:100%;border-radius:4px;background:var(--series-1);min-width:2px}
-.meter .st{font-size:13px;color:var(--dim)}.meter .st.warn{color:var(--warn)}.meter .st.crit{color:var(--crit)}
-.note{color:var(--dim);font-size:12px;line-height:1.6;margin-top:12px}
-select{font:inherit;color:var(--text);background:#0b1020;border:1px solid #2f3b63;border-radius:8px;padding:6px 10px}
-.wbar{display:flex;align-items:center;gap:8px;min-width:170px}.wbar .tr{position:relative;flex:0 0 110px;height:8px;border-radius:4px;background:var(--track)}
-.wbar .fl{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--series-1)}.wbar .ex{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--dim)}
-#wcard table{min-width:760px}tr.thin td{color:var(--dim)}td .ic{display:inline-block;width:22px;text-align:center}
-.linkbtn{background:none;border:0;color:var(--blue);padding:0;font-size:13px;text-decoration:underline;cursor:pointer}
+/*@admin-dash.css*/
 </style>
 </head>
 <body>
@@ -66,93 +35,17 @@ select{font:inherit;color:var(--text);background:#0b1020;border:1px solid #2f3b6
 </div>
 
 <div id="app">
-<header><h1>Muz<span>Cruor</span> · หลังบ้าน</h1><div class="sp"></div><small id="updated"></small><button id="logout">ออกจากระบบ</button></header>
-<main>
-  <section class="kpis">
-    <div class="kpi"><b id="kOnline">0</b><span>ผู้เล่นออนไลน์ตอนนี้</span></div>
-    <div class="kpi"><b id="kRooms">0</b><span>ห้องที่เปิดอยู่</span></div>
-    <div class="kpi"><b id="kMatches">0</b><span>แมตช์วันนี้</span></div>
-    <div class="kpi"><b id="kJoins">0</b><span>เข้าห้องวันนี้ (ครั้ง)</span></div>
-    <div class="kpi"><b id="kPeak">0</b><span>ออนไลน์พร้อมกันสูงสุดวันนี้</span></div>
-  </section>
-
-  <section class="card viz">
-    <h2>โควตา Cloudflare วันนี้ <span class="names" id="qInfo"></span></h2>
-    <div class="meters">
-      <div class="meter" id="mReq"></div>
-      <div class="meter" id="mGs"></div>
-    </div>
-    <div class="note">ตัวเลขเป็นค่าประมาณจากตัวนับของเซิร์ฟเวอร์เกมเอง (คำขอเข้า Durable Objects และข้อความ WebSocket ที่ผู้เล่นส่งมา คิด 20 ข้อความเป็น 1 คำขอ · เวลาทำงานนับเฉพาะแมตช์ที่เซิร์ฟเวอร์คำนวณ 128 MB ต่อวินาที) ไฟล์เกมไม่นับโควตา · ตัวเลขจริงดูที่ Cloudflare dashboard → Workers &amp; Pages → arena → Metrics · ถ้าคำขอเกิน 100,000 ต่อวัน ห้องใหม่จะกลับไปใช้ PeerJS จนรีเซ็ต · แผน Workers Paid ($5 ต่อเดือน) ได้ 1 ล้านคำขอต่อเดือน</div>
-  </section>
-
-  <section class="card viz" id="hourly">
-    <h2>รายชั่วโมง · 48 ชั่วโมงล่าสุด (เวลาไทย) <button class="linkbtn" id="hTableBtn" type="button">ดูเป็นตาราง</button></h2>
-    <h3>ผู้เล่นออนไลน์พร้อมกันสูงสุดในแต่ละชั่วโมง</h3>
-    <div id="cOnline"></div>
-    <h3>คำขอ Durable Objects ต่อชั่วโมง (ประมาณ)</h3>
-    <div id="cReq"></div>
-    <div id="hTable" style="display:none;max-height:360px;overflow:auto;margin-top:12px"><table><thead><tr><th>ชั่วโมง</th><th>ออนไลน์สูงสุด</th><th>เข้าห้อง</th><th>แมตช์</th><th>คำขอ (ประมาณ)</th><th>GB-วินาที</th></tr></thead><tbody id="hRows"></tbody></table></div>
-    <div class="tip" id="tip"></div>
-  </section>
-
-  <section class="card">
-    <h2>ห้องและผู้เล่นตอนนี้</h2>
-    <table><thead><tr><th>รหัส</th><th>แบบ</th><th>สถานะ</th><th>ผู้เล่น</th><th>เปิดมาแล้ว</th><th></th></tr></thead><tbody id="rooms"></tbody></table>
-    <div class="empty" id="noRooms">ยังไม่มีห้องเปิดอยู่</div>
-  </section>
-
-  <div class="two">
-    <section class="card">
-      <h2>ประกาศถึงผู้เล่น</h2>
-      <label for="annText">ข้อความขึ้นจอทุกคนที่อยู่ในห้องตอนนี้ (ไม่เกิน 200 ตัวอักษร)</label>
-      <textarea id="annText" maxlength="200" placeholder="เช่น อีก 10 นาทีเซิร์ฟเวอร์จะปิดปรับปรุง"></textarea>
-      <div class="row"><button class="primary" id="annBtn">ส่งประกาศ</button></div>
-      <div class="msg" id="annMsg"></div>
-      <label for="motd">ข้อความต้อนรับ ขึ้นที่เมนูเมื่อเปิดเกม (เว้นว่างเพื่อปิด · บันทึกด้วยปุ่มบันทึกการตั้งค่า)</label>
-      <input id="motd" type="text" maxlength="200">
-    </section>
-
-    <section class="card">
-      <h2>ตั้งค่า</h2>
-      <div class="switch"><input id="sQm" type="checkbox"><label for="sQm" style="margin:0;color:var(--text)">เปิดจับคู่ด่วน</label></div>
-      <label for="qmMsg">ข้อความเมื่อปิดจับคู่ด่วน</label>
-      <input id="qmMsg" type="text" maxlength="120" placeholder="ปิดจับคู่ด่วนชั่วคราว">
-      <div class="switch"><input id="sSrv" type="checkbox"><label for="sSrv" style="margin:0;color:var(--text)">ให้ Cloudflare คำนวณแมตช์จับคู่ด่วน (ปิด = ผู้เล่นคนแรกเป็นโฮสต์)</label></div>
-      <label for="wait">นับถอยหลังก่อนเริ่มจับคู่ด่วน (วินาที, 10–120)</label>
-      <input id="wait" type="number" min="10" max="120" step="5">
-      <div class="row"><button class="primary" id="saveBtn">บันทึกการตั้งค่า</button></div>
-      <div class="msg" id="saveMsg"></div>
-    </section>
-  </div>
-
-  <section class="card">
-    <h2>อันดับสัปดาห์นี้ <span class="names" id="rankInfo"></span></h2>
-    <table><thead><tr><th>#</th><th>ชื่อ</th><th>คะแนน</th><th>ชนะ</th><th>คิล</th><th>แมตช์</th></tr></thead><tbody id="ranks"></tbody></table>
-    <div class="empty" id="noRanks">สัปดาห์นี้ยังไม่มีใครได้คะแนน</div>
-  </section>
-
-  <section class="card viz" id="wcard">
-    <h2>สถิติอาวุธ <span class="names" id="wInfo"></span></h2>
-    <div class="row" style="margin:0 0 12px">
-      <select id="wDays" aria-label="ช่วงเวลา"><option value="7">7 วันล่าสุด</option><option value="30">30 วันล่าสุด</option><option value="90">90 วันล่าสุด</option></select>
-      <select id="wWho" aria-label="ใคร"><option value="1">ผู้เล่นจริง</option><option value="0">บอท</option><option value="all">ทั้งหมด</option></select>
-    </div>
-    <div style="overflow-x:auto"><table><thead><tr><th>อาวุธที่ถือตอนจบ</th><th>จำนวน</th><th>ติด 5 อันดับแรก</th><th>ชนะ</th><th>อันดับเฉลี่ย</th><th>คิลต่อคน</th><th>คิลที่ทำด้วยอาวุธนี้</th><th>เลเวลเฉลี่ย</th></tr></thead><tbody id="wRows"></tbody></table></div>
-    <div class="empty" id="noW">ยังไม่มีแมตช์ที่เซิร์ฟเวอร์คำนวณในช่วงนี้</div>
-    <div class="note">นับเฉพาะจับคู่ด่วนที่เซิร์ฟเวอร์ Cloudflare คำนวณ ทุกฮีโร่ในแมตช์นับกับอาวุธที่ถืออยู่ตอนตายหรือตอนจบ · เส้นเทาในแถบคือค่าที่ควรเป็นถ้าทุกอาวุธเท่ากัน (5 จากจำนวนฮีโร่ต่อแมตช์) · อาวุธที่สูงกว่าเส้นมากอาจแรงเกิน ต่ำกว่ามากอาจอ่อนเกิน · แถวสีจางมีข้อมูลน้อยกว่า 20 ครั้ง ยังเชื่อไม่ได้ · คิลที่ทำด้วยอาวุธนี้ นับตอนฆ่าฮีโร่ด้วยอาวุธในมือ</div>
-  </section>
-
-  <section class="card">
-    <h2>สถิติรายวัน (เวลาไทย)</h2>
-    <table><thead><tr><th>วันที่</th><th>ห้องที่เปิด</th><th>แมตช์</th><th>เข้าห้อง (ครั้ง)</th><th>ออนไลน์พร้อมกันสูงสุด</th></tr></thead><tbody id="days"></tbody></table>
-    <div class="empty" id="noDays">ยังไม่มีข้อมูล</div>
-  </section>
-</main>
+<header><h1>Muz<span>Cruor</span> · หลังบ้าน</h1><div class="sp"></div><small id="updated"></small>
+  <a href="editor.html" title="ปรับค่าในเกมแล้วเผยแพร่ให้ผู้เล่นทุกคน (World Editor → ตัวจัดการเกม)">ตัวจัดการเกม</a><button id="logout">ออกจากระบบ</button></header>
+<main id="admDash"></main>
 </div>
 
+<script>/*@admin-dash.js*/</script>
 <script>
+// The back office page (built from src/admin.html: build.py puts admin-dash.css/js in). The World Editor's game manager shows
+// the same views as tabs; this page shows every part at once and works on a phone.
 const $=id=>document.getElementById(id);
-let pw=sessionStorage.getItem('arAdmin')||'',timer=0,last=null;
+let pw=sessionStorage.getItem('arAdmin')||'';
 async function api(path,body){
   const r=await fetch('/mp/admin/'+path,{method:body?'POST':'GET',headers:Object.assign({Authorization:'Bearer '+pw},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined,cache:'no-store'});
   let j={};try{j=await r.json()}catch(e){}
@@ -160,119 +53,15 @@ async function api(path,body){
   return j;
 }
 function say(id,text,ok){const m=$(id);m.textContent=text;m.className='msg'+(ok===true?' ok':ok===false?' bad':'')}
-const ago=ms=>{const s=Math.max(0,Math.round(ms/1000));return s<60?s+' วิ':s<3600?Math.floor(s/60)+' นาที':Math.floor(s/3600)+' ชม. '+Math.floor(s%3600/60)+' นาที'};
-const kindOf=r=>r.kind==='srv'?'<span class="tag srv">จับคู่ด่วน · เซิร์ฟเวอร์</span>':r.qm?'<span class="tag">จับคู่ด่วน · ผู้เล่นโฮสต์</span>':r.pub?'<span class="tag">ห้องสาธารณะ</span>':'<span class="tag">ห้องส่วนตัว</span>';
-const stOf=st=>st==='play'?'<span class="tag play">กำลังเล่น</span>':st==='over'?'<span class="tag over">จบแมตช์</span>':'<span class="tag">รอในล็อบบี้</span>';
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function render(s){
-  last=s;const today=s.days[0]&&s.days[0].day===new Date(s.now+7*3600e3).toISOString().slice(0,10)?s.days[0]:{matches:0,joins:0,peak:0};
-  $('kOnline').textContent=s.online;$('kRooms').textContent=s.rooms.length;$('kMatches').textContent=today.matches;$('kJoins').textContent=today.joins;$('kPeak').textContent=today.peak;
-  $('rooms').innerHTML=s.rooms.map(r=>`<tr><td><b>${esc(r.c)}</b></td><td>${kindOf(r)}</td><td>${stOf(r.st)}</td><td><b>${r.n}</b> คน<br><span class="names">${esc((r.names||[]).join(', '))}</span></td><td>${ago(s.now-r.since)}</td><td><button class="danger" data-ns="${esc(r.ns)}" data-c="${esc(r.c)}">ปิดห้อง</button></td></tr>`).join('');
-  $('noRooms').style.display=s.rooms.length?'none':'';
-  $('days').innerHTML=s.days.map(d=>`<tr><td>${esc(d.day)}</td><td>${d.rooms}</td><td>${d.matches}</td><td>${d.joins}</td><td>${d.peak}</td></tr>`).join('');
-  $('noDays').style.display=s.days.length?'none':'';
-  $('updated').textContent='อัปเดต '+new Date().toLocaleTimeString('th-TH');
-  renderUsage(s);
-}
-// ---- usage: quota meters and the hourly charts ----
-const nf=n=>Math.round(n).toLocaleString('en-US');
-const thHour=h=>{const d=new Date(Date.parse(h+':00:00Z')+7*3600e3);return{hh:String(d.getUTCHours()).padStart(2,'0'),day:d.getUTCDate()+'/'+(d.getUTCMonth()+1)}};
-function meter(el,label,v,lim,unit,pace){
-  const r=v/lim,cls=r>=.9?'crit':r>=.7?'warn':'',col=cls==='crit'?'var(--crit)':cls==='warn'?'var(--warn)':'var(--series-1)';
-  el.innerHTML=`<div class="top"><b></b><span></span></div><div class="track" role="meter" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${Math.round(v)}"><div class="fill"></div></div><div class="st"></div>`;
-  el.querySelector('b').textContent=nf(v);el.querySelector('.top span').textContent=`/ ${nf(lim)} ${unit} · ${label}`;
-  el.querySelector('.track').setAttribute('aria-label',label);
-  const f=el.querySelector('.fill');f.style.width=Math.min(100,r*100).toFixed(1)+'%';f.style.background=col;
-  const st=el.querySelector('.st');st.className='st '+cls;
-  st.textContent=(r>=1?'⛔ เกินโควตาแล้ว · ':cls==='crit'?'⛔ เกือบเต็มแล้ว · ':cls==='warn'?'⚠️ ใกล้เต็ม · ':'')+`ใช้ไป ${(r*100).toFixed(r<.1?1:0)}%`+(pace?` · ถ้าใช้แบบนี้ทั้งวัน ≈ ${nf(pace)} (${Math.round(pace/lim*100)}%)`:'');
-}
-// one series of hourly bars: 4px rounded tops on the baseline, 2px gaps, 3 recessive gridlines, a tooltip per bar
-function hourBars(box,hours,val,tipOf){
-  const W=Math.max(320,box.clientWidth||640),H=150,L=36,B=22,T=8,n=hours.length,step=(W-L)/n,bw=Math.max(2,step-2);
-  const mx=Math.max(1,...hours.map(val)),nice=(()=>{const p=Math.pow(10,Math.floor(Math.log10(mx))),m=mx/p;return(m<=1?1:m<=2?2:m<=5?5:10)*p})();
-  const y=v=>T+(H-T-B)*(1-v/nice),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
-  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('role','img');
-  const el=(t,a,txt)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;svg.appendChild(e);return e};
-  for(const g of[0,.5,1]){const v=nice*g;el('line',{class:'gl',x1:L,x2:W,y1:y(v),y2:y(v)});el('text',{class:'ax',x:L-6,y:y(v)+4,'text-anchor':'end'},v>=1000?(v/1000)+'K':String(+v.toFixed(1)))}
-  hours.forEach((h,i)=>{const v=val(h),x=L+i*step+1,top=y(v),bh=Math.max(0,y(0)-top),t=thHour(h.h);
-    const hit=el('rect',{class:'hit',x:L+i*step,y:T,width:step,height:H-T-B,tabindex:0});
-    if(bh>0){const r=Math.min(4,bh,bw/2);el('path',{class:'bar',d:`M${x},${y(0)}V${top+r}Q${x},${top} ${x+r},${top}H${x+bw-r}Q${x+bw},${top} ${x+bw},${top+r}V${y(0)}Z`})}
-    else el('rect',{class:'bar',x,y:y(0),width:0,height:0});
-    // hour labels every 6 hours (12 on a narrow screen), the date at midnight; the first bar's date only if no midnight is near
-    const every=step*6>=46?6:12,room=Math.ceil(46/step),nearMid=hours.slice(1,room+1).some(q=>thHour(q.h).hh==='00');
-    if(t.hh==='00'||i===0&&!nearMid)el('text',{class:'ax',x:x+bw/2,y:H-6,'text-anchor':i===0?'start':'middle'},t.day);
-    else if(+t.hh%every===0&&!(i<room&&!nearMid))el('text',{class:'ax',x:x+bw/2,y:H-6,'text-anchor':'middle'},t.hh+':00');
-    const show=()=>{const tip=$('tip'),[a,b]=tipOf(h,t);tip.replaceChildren();const s=document.createElement('b');s.textContent=a;tip.append(s,document.createTextNode(b));
-      tip.style.display='block';const sec=$('hourly').getBoundingClientRect(),r=hit.getBoundingClientRect(),sv=svg.getBoundingClientRect(),sc=sv.height/H;
-      tip.style.left=Math.min(sec.width-tip.offsetWidth-8,Math.max(8,r.left-sec.left+r.width/2-tip.offsetWidth/2))+'px';
-      tip.style.top=Math.max(sv.top-sec.top-tip.offsetHeight-4,sv.top-sec.top+top*sc-tip.offsetHeight-8)+'px'};
-    const hide=()=>{$('tip').style.display='none'};
-    hit.addEventListener('pointerenter',show);hit.addEventListener('focus',show);hit.addEventListener('pointerleave',hide);hit.addEventListener('blur',hide)});
-  box.replaceChildren(svg);
-}
-let usageK='';
-function renderUsage(s){
-  if(!s.hours||!s.quota)return;
-  const q=s.quota;
-  $('qInfo').textContent=`· แผนฟรี · เริ่มนับใหม่ 07:00 น. (อีก ${ago(q.reset-s.now)})`;
-  meter($('mReq'),'คำขอ Durable Objects',q.req,q.lim.rq,'คำขอ',q.pace&&q.pace.req);
-  meter($('mGs'),'เวลาทำงาน',q.gs,q.lim.gs,'GB-วินาที',q.pace&&q.pace.gs);
-  const k=JSON.stringify(s.hours)+'|'+$('cOnline').clientWidth;if(k===usageK)return;usageK=k;
-  const label=t=>`${t.day} ${t.hh}:00–${t.hh}:59`;
-  hourBars($('cOnline'),s.hours,h=>h.on,(h,t)=>[`${h.on} คน`,`${label(t)} · เข้าห้อง ${h.j} ครั้ง · แมตช์ ${h.m}`]);
-  hourBars($('cReq'),s.hours,h=>h.req,(h,t)=>[`${nf(h.req)} คำขอ`,`${label(t)} · ข้อความ WebSocket ${nf(h.wm)} · ${h.gs} GB-วินาที`]);
-  $('hRows').innerHTML=s.hours.slice().reverse().map(h=>{const t=thHour(h.h);return`<tr><td>${esc(label(t))}</td><td>${h.on}</td><td>${h.j}</td><td>${h.m}</td><td>${nf(h.req)}</td><td>${h.gs}</td></tr>`}).join('');
-}
-// ---- weapons: how each weapon does in the server-run matches ----
-let wData=null,wT=0;
-async function loadWeapons(force){if(!force&&Date.now()-wT<60000)return;wT=Date.now();
-  try{wData=await api('weapons?days='+$('wDays').value);renderWeapons()}catch(e){$('wInfo').textContent='· โหลดไม่ได้: '+e.message}}
-function renderWeapons(){const d=wData;if(!d)return;const who=$('wWho').value,by=new Map();
-  for(const r of d.rows){if(who!=='all'&&String(r.h)!==who)continue;const o=by.get(r.w)||{w:r.w,name:r.name||r.w,ic:r.ic||'',n:0,wins:0,top5:0,psum:0,kills:0,lsum:0,kw:0};
-    for(const k of['n','wins','top5','psum','kills','lsum','kw'])o[k]+=r[k]|0;by.set(r.w,o)}
-  const L=[...by.values()].filter(o=>o.n>0||o.kw>0),all=d.rows.reduce((a,r)=>a+(r.n|0),0),hpm=d.matches?all/d.matches:32,exp=hpm?Math.min(1,5/hpm):0;   // heroes a match: players and bots together
-  $('wInfo').textContent=`· ${nf(d.matches)} แมตช์ · ตั้งแต่ ${d.since}`;$('noW').style.display=L.length?'none':'';
-  const rate=o=>o.n?o.top5/o.n:0;L.sort((a,b)=>(b.n>=20)-(a.n>=20)||rate(b)-rate(a));
-  const mx=Math.max(exp*1.6,...L.map(rate),.01),pct=v=>(v*100).toFixed(v<.1?1:0)+'%';
-  const tb=$('wRows');tb.replaceChildren();
-  for(const o of L){const tr=document.createElement('tr');if(o.n<20)tr.className='thin';
-    const cell=(t,cls)=>{const td=document.createElement('td');if(cls)td.className=cls;td.textContent=t;tr.appendChild(td);return td};
-    const c0=cell('');const ic=document.createElement('span');ic.className='ic';ic.textContent=o.ic;c0.append(ic,document.createTextNode(o.name+(o.n<20?' (ข้อมูลน้อย)':'')));
-    cell(nf(o.n));
-    const c2=cell('');const bar=document.createElement('div');bar.className='wbar';bar.innerHTML='<div class="tr"><div class="fl"></div><div class="ex"></div></div><span></span>';
-    bar.querySelector('.fl').style.width=(rate(o)/mx*100).toFixed(1)+'%';bar.querySelector('.ex').style.left=(exp/mx*100).toFixed(1)+'%';bar.querySelector('span').textContent=o.n?pct(rate(o)):'–';
-    bar.title=`ติด 5 อันดับแรก ${o.top5} จาก ${o.n} ครั้ง · ถ้าเท่ากันหมดควรได้ราว ${pct(exp)}`;c2.appendChild(bar);
-    cell(o.n?pct(o.wins/o.n):'–');cell(o.n?(o.psum/o.n).toFixed(1):'–');cell(o.n?(o.kills/o.n).toFixed(1):'–');cell(nf(o.kw));cell(o.n?(o.lsum/o.n).toFixed(1):'–');
-    tb.appendChild(tr)}}
-$('wDays').onchange=()=>loadWeapons(true);$('wWho').onchange=renderWeapons;
-addEventListener('resize',()=>{if(last){usageK='';renderUsage(last)}});
-function fillCfg(c){$('sQm').checked=!!c.qm;$('sSrv').checked=!!c.srv;$('wait').value=c.wait;$('motd').value=c.motd||'';$('qmMsg').value=c.qmMsg||''}
-let rankT=0;
-async function ranks(){   // public leaderboard (same as the game's), every 30 s
-  if(Date.now()-rankT<30000)return;rankT=Date.now();
-  try{const r=await (await fetch('/mp/rank',{cache:'no-store'})).json();
-    $('ranks').innerHTML=r.top.slice(0,10).map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.name)}</td><td><b>${x.pts}</b></td><td>${x.wins}</td><td>${x.kills}</td><td>${x.matches}</td></tr>`).join('');
-    $('noRanks').style.display=r.top.length?'none':'';$('rankInfo').textContent=`· สัปดาห์เริ่ม ${r.week} · บัญชีที่เคยเล่น ${r.players} บัญชี`}
-  catch(e){$('rankInfo').textContent='· โหลดอันดับไม่ได้'}
-}
-async function refresh(first){
-  ranks();loadWeapons(first);
-  try{const s=await api('state');render(s);if(first)fillCfg(s.cfg)}
-  catch(e){if(e.status===401||e.status===429)return logout(e.message);$('updated').textContent='อัปเดตไม่ได้: '+e.message}
-}
+const dash=installAdminDash({root:$('admDash'),call:api,rank:async()=>(await fetch('/mp/rank',{cache:'no-store'})).json(),
+  stamp:text=>{$('updated').textContent=text},failed:e=>{if(e.status!==401&&e.status!==429)return false;logout(e.message);return true}});
 async function login(){
   pw=$('pw').value;say('loginMsg','กำลังตรวจรหัส…');
   try{await api('login',{});sessionStorage.setItem('arAdmin',pw);start()}catch(e){pw='';say('loginMsg',e.message,false)}
 }
-function start(){$('login').style.display='none';$('app').style.display='block';refresh(true);clearInterval(timer);timer=setInterval(()=>refresh(false),5000)}
-function logout(msg){clearInterval(timer);pw='';sessionStorage.removeItem('arAdmin');$('app').style.display='none';$('login').style.display='';$('pw').value='';say('loginMsg',typeof msg==='string'?msg:'',false)}
+function start(){$('login').style.display='none';$('app').style.display='block';dash.start()}
+function logout(msg){dash.stop();pw='';sessionStorage.removeItem('arAdmin');$('app').style.display='none';$('login').style.display='';$('pw').value='';say('loginMsg',typeof msg==='string'?msg:'',false)}
 $('loginBtn').onclick=login;$('pw').onkeydown=e=>{if(e.key==='Enter')login()};$('logout').onclick=()=>logout('');
-$('annBtn').onclick=async()=>{const text=$('annText').value.trim();if(!text)return say('annMsg','พิมพ์ข้อความก่อน',false);
-  try{const r=await api('announce',{text});say('annMsg','ส่งแล้ว ถึงผู้เล่น '+r.players+' คน',true);$('annText').value=''}catch(e){say('annMsg',e.message,false)}};
-$('saveBtn').onclick=async()=>{try{const r=await api('settings',{qm:$('sQm').checked,srv:$('sSrv').checked,wait:+$('wait').value||30,motd:$('motd').value,qmMsg:$('qmMsg').value});fillCfg(r.cfg);say('saveMsg','บันทึกแล้ว (มีผลกับห้องใหม่ภายใน 15 วินาที)',true)}catch(e){say('saveMsg',e.message,false)}};
-$('rooms').onclick=async e=>{const b=e.target.closest('button[data-c]');if(!b||!confirm('ปิดห้อง '+b.dataset.c+'? ผู้เล่นในห้องจะถูกส่งกลับเมนู'))return;
-  try{await api('close',{ns:b.dataset.ns,c:b.dataset.c});refresh(false)}catch(err){alert(err.message)}};
-$('hTableBtn').onclick=()=>{const t=$('hTable'),on=t.style.display==='none';t.style.display=on?'':'none';$('hTableBtn').textContent=on?'ซ่อนตาราง':'ดูเป็นตาราง'};
 if(pw)start();
 </script>
 </body>

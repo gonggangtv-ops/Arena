@@ -154,9 +154,13 @@ if arena and not web:
           '  const room = (function () {']
     host=open(os.path.join(D,'server','game-host.js'),encoding='utf-8').read()
     gen='\n'.join(head)+'\n'+js+'\n'+host+'\n  })();\n  room.dispose = G.dispose;\n  return room;\n}\n'
-    # the back office page (served by the Worker; its API needs the ADMIN_PASSWORD secret)
-    import shutil as _sh
-    _sh.copy(os.path.join(D,'admin.html'),os.path.join(D,'..','app','src','main','assets','admin.html'))
+    # the back office page (served by the Worker; its API needs the ADMIN_PASSWORD secret). Its views (admin-dash.css/js) are
+    # the same the World Editor's game manager shows as tabs: they go into the page here
+    adm=open(os.path.join(D,'admin.html'),encoding='utf-8').read()
+    for mark,name in (('/*@admin-dash.css*/','admin-dash.css'),('/*@admin-dash.js*/','admin-dash.js')):
+        assert adm.count(mark)==1, mark
+        adm=adm.replace(mark,open(os.path.join(D,name),encoding='utf-8').read())
+    open(os.path.join(D,'..','app','src','main','assets','admin.html'),'w',encoding='utf-8').write(adm)
     os.makedirs(os.path.join(D,'server','gen'),exist_ok=True)
     gp=os.path.join(D,'server','gen','arena-game.js')
     open(gp,'w',encoding='utf-8').write(gen)
