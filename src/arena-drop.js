@@ -51,7 +51,7 @@ DROP.toFall=function(){const taken=[],L=new Map(),heroes=units.filter(u=>u.hero&
   const me=ME();if(me&&typeof cam!=='undefined'){cam.x=me.x-W/2/Z;cam.y=me.y-H/2/Z}};
 DROP.skip=function(){if(this.st!=='pick'&&this.st!=='fall'&&this.st!=='wait')return;if(net.mode==='client'){this.st='off';this.fall=null;return}if(this.st==='pick')this.toFall();
   if(this.fall)for(const q of this.fall.L.values())q.d=-9;this.st='done';this.bcast()};
-{const _nb=hostNewGame;hostNewGame=function(players,seed,cfg){const r=_nb.apply(this,arguments);try{if(typeof simMode!=='undefined'&&simMode)DROP.st='off';else DROP.start()}catch(e){DROP.st='off'}return r}}
+{const _nb=hostNewGame;hostNewGame=function(players,seed,cfg){const r=_nb.apply(this,arguments);try{if(typeof simMode!=='undefined'&&simMode||MC.hunt/* the Boss Hunt starts in a village (arena-hunt.js) */)DROP.st='off';else DROP.start()}catch(e){DROP.st='off'}return r}}
 {const _hu=hostUpdate;hostUpdate=function(dt){if(DROP.st!=='pick'&&DROP.st!=='fall')return _hu(dt);
   DROP.t-=dt;DROP.bc-=dt;
   if(DROP.st==='pick'){for(const u of units)if(u.hero&&!isHuman(u)&&u.dropAt!==undefined&&DROP.tot-DROP.t>=u.dropAt&&!DROP.picks.has(u.id)){const p=dropRandomLand();if(MC.ts===1)DROP.picks.set(u.id,clampZ(p))}

@@ -113,6 +113,16 @@ function createArenaCatalog(){
     each(add('loot','odds','โอกาสดรอป|Drop chances'),LOOT_ODDS,[['chest',unit,'oddsChest'],['vaultWeaponSsr',unit,'oddsVaultWeapon'],
       ['vaultArmorSsr',unit,'oddsVaultArmor'],['wardenSsr',unit,'oddsWarden'],['zombieSsr',[0,.09],'oddsZombie']]);
   }
+  // the Boss Hunt (arena-hunt.js, owner 2026-12-07): its rules, and each boss's name, recommended level and strength
+  // read through window: a catalog built while the page is still loading (a published project with tuning) skips it instead of
+  // touching the const before arena-hunt.js has run
+  const HUNT=window.HUNT;
+  if(HUNT){
+    each(add('hunt','rules','กติกาโหมดล่าบอส|Boss Hunt rules'),HUNT,[['MAXL',[18,60,1],'huntMaxLevel'],['XP',[.01,5],'huntXp'],['MOB',[.2,5],'huntMob'],
+      ['REVIVE',[1,60],'huntRevive'],['BOSSWAIT',[10,3600,1],'huntBossWait'],['SAVE',[5,300],'huntSave']]);
+    const english={magma:'Lava Titan',zlord:'Zombie King',titan:'Ancient Lava Titan',overlord:'Celestial Overlord',queen:'Snow Queen'};
+    for(const B of HUNT.BOSS)each(add('hunt',B.key,B.n+'|'+(english[B.key]||B.key)),B,[['n',null,'huntBossName'],['rec',[1,60,1],'huntBossRec'],['k',[.2,9],'huntBossK']]);
+  }
   if(typeof BOTX!=='undefined')each(add('bots','behavior','พฤติกรรมบอท|Bot behaviour'),BOTX,
     [['think',[.3,4],'botThink'],['skill',[0,4],'botSkill'],['grace',[0,900,1],'botGrace'],['engage',unit,'botEngage'],['far',unit,'botFar'],
      ['near',[100,3000,1],'botNear'],['huntMax',[1,180],'botHunt'],['chestR',[0,8000,1],'botChest'],['shopGold',[0,100000,1],'botShopGold'],['shopEvery',[5,900],'botShopEvery']]);

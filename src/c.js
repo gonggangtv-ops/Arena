@@ -438,14 +438,16 @@ function broadcastSnaps(){for(const cid in net.cl){const c=net.cl[cid];try{net.t
 function withLoading(fn){$('loading').classList.remove('hidden');setTimeout(()=>{try{fn()}finally{$('loading').classList.add('hidden')}},40)}
 function hostStartMatch(){if(net.starting)return;net.starting=true;withLoading(()=>{try{hostStartMatch2()}finally{net.starting=false}})}
 function hostStartMatch2(){
-  const players=net.mode==='host'?net.lobby.slice(0,MAX_HUMANS):[{ctrl:'host',name:myName(),look:chosenLook}];
-  let ms;if(typeof R3!=='undefined'&&R3.menuReady&&!R3.menuUsed&&view3D){ms=R3.menuSeed;R3.menuUsed=true}
-  let cfg={n:TOTAL_HEROES,size:'L'};
+  const hunt=ARX&&net.mode!=='host'&&!!window.ArenaHunt?.pending();   // the Boss Hunt, alone: the kept hero on its own world (arena-hunt.js)
+  const players=net.mode==='host'?net.lobby.slice(0,MAX_HUMANS):hunt?ArenaHunt.players():[{ctrl:'host',name:myName(),look:chosenLook}];
+  // the menu's world is ready to play: a battle royale or a new hunt hero takes it; a kept hunt hero goes back to its own world
+  let ms;if(!(hunt&&ArenaHunt.hasSeed())&&typeof R3!=='undefined'&&R3.menuReady&&!R3.menuUsed&&view3D){ms=R3.menuSeed;R3.menuUsed=true}
+  let cfg=hunt?ArenaHunt.cfg(players.length):{n:TOTAL_HEROES,size:'L'};
   if(net.mode==='host'&&net.qm)cfg={n:Math.max(QM_TOTAL,players.length),size:'A'};
   else if(net.mode==='host'){if(!(net.cfg.fill|0)&&players.length<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 คน — รอเพื่อนหรือเปิดบอท');return}
     fixTeams();if((net.cfg.ts|0)>1&&!(net.cfg.fill|0)&&new Set(players.map(p=>p.team|0)).size<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 ทีม');return}cfg=cfgGame(net.cfg,players.length)}
   const project=ARX?ArenaProject.forMatch():null;net.pv=ARX?ArenaProject.lastVersion():0;   // the game data version: players load the same
-  const seed=hostNewGame(players,project?.seed??ms,cfg,project);if(view3D&&has3D()&&R3.ok)R3.sync();
+  const seed=hostNewGame(players,project?.seed??(hunt?ArenaHunt.seed(ms):ms),cfg,project);if(view3D&&has3D()&&R3.ok)R3.sync();
   // building the world can freeze a slow device for many seconds: nobody is dropped for silence while the match loads
   for(const cid in net.cl){const c=net.cl[cid];c.q=[];c.seq=0;c.ea=0;if(c.seen)c.seen=Math.max(c.seen,performance.now()+30000);const u=units.find(u=>u.ctrl===cid);net.tr.send(cid,{t:'start',seed,...(WD.lootSeed===undefined?{}:{lootSeed:WD.lootSeed}),...(net.pv?{pv:net.pv}:{}),cfg:MC,you:u?u.id:0,heroes:units.filter(u=>u.hero).map(u=>[u.id,u.name,u.look,u.ctrl?1:0,u.team])})}
   enterPlay();if(net.tr)net.tr.setState('play');
@@ -649,8 +651,10 @@ function drawHUD(){
   // match status sits under the minimap: players left · clock · kills, then the zone and fusion lines
   {const x=mmR.x-2,st=(t,y,f,c,al)=>{ctx.font=f;ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.8)';ctx.globalAlpha=al===undefined?1:al;ctx.strokeText(t,x,y);ctx.fillStyle=c;ctx.fillText(t,x,y);ctx.globalAlpha=1};let y=mmR.y+mmR.h+15*s;
     ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.lineJoin='round';
-    st(`${MC.ts>1?'🛡️ '+teamsLeft()+' ทีม':'👥 '+alive}   ${isNight()?'🌙':'☀️'} ${fmtT(gameT)}   💀 ${me.kills}`,y,`bold ${12.5*s}px system-ui,sans-serif`,'#e8e4d8');y+=15*s;
-    const zt=zone.st==='wait'?`⏳ วงหดใน ${Math.ceil(zone.t)} วิ`:zone.st==='shrink'?'⚠️ วงกำลังหด':'🔥 วงสุดท้าย';st(zt,y,`bold ${11*s}px system-ui,sans-serif`,zone.st==='shrink'?'#ffb0f0':'#d8d8d8');y+=14*s;
+    // the Boss Hunt (arena-hunt.js) has no circle and nobody left to count: bosses beaten and the boss being tracked instead
+    const hunt=MC.hunt&&typeof ArenaHunt!=='undefined';
+    st(hunt?ArenaHunt.status(me):`${MC.ts>1?'🛡️ '+teamsLeft()+' ทีม':'👥 '+alive}   ${isNight()?'🌙':'☀️'} ${fmtT(gameT)}   💀 ${me.kills}`,y,`bold ${12.5*s}px system-ui,sans-serif`,'#e8e4d8');y+=15*s;
+    const zt=hunt?ArenaHunt.line(me):zone.st==='wait'?`⏳ วงหดใน ${Math.ceil(zone.t)} วิ`:zone.st==='shrink'?'⚠️ วงกำลังหด':'🔥 วงสุดท้าย';st(zt,y,`bold ${11*s}px system-ui,sans-serif`,hunt?'#ffd9a0':zone.st==='shrink'?'#ffb0f0':'#d8d8d8');y+=14*s;
     const fl=fuseLine(me);if(fl&&!me.dead){const parts=fl.t.split(' · ');for(const p of parts){st(p,y,`bold ${10*s}px system-ui,sans-serif`,fl.c,fl.p?.65+.35*Math.sin(performance.now()/150):.92);y+=12.5*s}}}
   drawTarget(me,s,fr);drawCombo(s);drawFury(me,s);
   if(scrFl.a>0){ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.1,W/2,H/2,Math.max(W,H)*.7);g.addColorStop(0,hexA(scrFl.c,0));g.addColorStop(1,hexA(scrFl.c,scrFl.a));ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.restore()}
