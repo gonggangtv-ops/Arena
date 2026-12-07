@@ -153,10 +153,11 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
   host(code,h){this.reset();this.gone=false;this.role='h';this.code=code;this.key=cfId(20);this.h=h;this.connect()},
   // srv: a quick-match room the server itself runs (it is the host; every player is a client)
   // cid: the id this browser had in a match it is coming back to (arena-rejoin.js); the room then gives the hero back
-  join(code,hello,h,quick,srv,cid){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cid||cfId(12);this.rj=!!cid;this.hello=srv?Object.assign({},hello,{acct:this.acct()}):hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.connect()},
+  // world: a channel of the online world (arena-mmo.js), which the server starts for the first player in
+  join(code,hello,h,quick,srv,cid,world){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cid||cfId(12);this.rj=!!cid;this.hello=srv?Object.assign({},hello,{acct:this.acct()}):hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.world=!!world;this.connect()},
   // the player's guest account for the leaderboard: made once, kept in this browser; only server-run rooms receive it
   acct(){let a=null;try{a=JSON.parse(lsGet('ar_acct','null'))}catch(e){}if(!a||!/^[a-z0-9]{16}$/.test(a.id||'')||!/^[a-z0-9]{32}$/.test(a.tok||'')){a={id:cfId(16),tok:cfId(32)};lsSet('ar_acct',JSON.stringify(a))}return a.id+'.'+a.tok},
-  connect(){const p=this.role==='h'?'r=h&c='+this.code+'&k='+this.key+'&qm='+(net.qm?1:0):'r=c&c='+this.code+'&i='+this.cid+(this.srv?'&s=1&q=1':this.qw?'&w=1&q=1':'')+(this.opened||this.rj?'&re=1':'');
+  connect(){const p=this.role==='h'?'r=h&c='+this.code+'&k='+this.key+'&qm='+(net.qm?1:0):'r=c&c='+this.code+'&i='+this.cid+(this.srv?'&s=1&q=1':this.qw?'&w=1&q=1':'')+(this.world?'&m=w':'')+(this.opened||this.rj?'&re=1':'');
     let ws;try{ws=new WebSocket(this.base.replace(/^http/,'ws')+'/mp/ws?ns='+encodeURIComponent(NET_PREFIX)+'&'+p)}catch(e){this.lost(0);return}
     this.ws=ws;ws.onmessage=e=>{if(this.ws===ws&&typeof e.data==='string')this.recv(e.data)};ws.onclose=e=>{if(this.ws===ws)this.lost(e.code)};ws.onerror=()=>{}},
   sendable(){const ws=this.ws;return this.up&&!!ws&&ws.readyState===1},
@@ -197,7 +198,7 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
     if(role==='h'){if(!opened)h.error(code===4003?'unavailable-id':'network');else if(h.lost)h.lost()}
     else if(!opened)h.error(code===4004?'peer-unavailable':'network');else h.close()},
   reset(){clearTimeout(this.rt);this.rt=0;const ws=this.ws;this.ws=null;if(ws){ws.onmessage=ws.onclose=ws.onerror=null;try{ws.close(1000,'bye')}catch(e){}}
-    this.role='';this.srv=false;this.qw=false;this.rj=false;this.up=false;this.opened=false;this.gone=true;this.away=false;this.h=null;this.hello=null;this.known=new Set();this.lines=[];this.ctl=[];this.snaps=new Map();
+    this.role='';this.srv=false;this.qw=false;this.rj=false;this.world=false;this.up=false;this.opened=false;this.gone=true;this.away=false;this.h=null;this.hello=null;this.known=new Set();this.lines=[];this.ctl=[];this.snaps=new Map();
     this.retry=0;this.lostAt=0;this.ri='';this.riT=0;this.inp=null;this.outQ=[]},
   // host side: everything sent in one turn of the event loop leaves as one frame
   send(cid,m){const s=this.snaps.get(cid);if(s){this.snaps.delete(cid);this.lines.push(cid,JSON.stringify(s))}   // keeps this player's order

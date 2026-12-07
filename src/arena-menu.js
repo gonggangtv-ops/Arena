@@ -45,8 +45,8 @@ window.installArenaMenuUX=function(){
     menu.querySelector('.moonfall-cloak')?.remove();
     for(const [id,graphic,label,description] of [
       ['soloBtn','sword','เข้าสู่สนาม','เล่นคนเดียว · ฝึกฝนกับบอท'],
-      // the Boss Hunt (arena-hunt.js): the description shows the kept hero once there is one
-      ['huntBtn','skull','ล่าบอส','เก็บเวล · ตัวละครถาวร · บอส 5 ตัว'],
+      // the online world (arena-mmo.js) and the Boss Hunt (arena-hunt.js): the description shows the character once there is one
+      ['huntBtn','skull','โลกออนไลน์','MMORPG · เก็บเวลไปเรื่อยๆ · บอส 5 ตัว'],
       ['qmBtn','people','จับคู่ด่วน','ออนไลน์ · ผู้เล่นจริง'],
       ['roomsBtn','gate','ห้องออนไลน์','สร้างห้อง · เล่นกับเพื่อน']
     ]){

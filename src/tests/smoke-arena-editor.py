@@ -254,6 +254,14 @@ def run(browser, url, pictures, password, gate):
     tiers=page.evaluate("[...document.querySelectorAll('#edDataFields label')].map(l=>l.textContent.trim())")
     assert tiers[:5]==['ธรรมดา','หายาก','มหากาพย์','ตำนาน','SSR'], tiers
     assert page.evaluate("SUP.AT[3]===600 && BTY.G0===90 && BOTX.think===1.5 && LOOT.chest[4]===40 && BTY.gold(2)===150")
+    # the online world (MMORPG part M1): its level cap, channel size and the dungeon's level band
+    assert page.locator('#edCategory option[value=mmo]').inner_text()=='โลกออนไลน์ (MMORPG)'
+    setting('mmo','mmo.world','MAXL',70)
+    setting('mmo','mmo.world','CAP',24)
+    setting('mmo','mmo.dungeon','hi',26)
+    names=page.evaluate("[...document.querySelectorAll('#edDataFields legend')].map(l=>l.textContent.trim())")
+    assert names==['เลเวลดันเจี้ยนใกล้ทางเข้า','เลเวลดันเจี้ยนลึกสุด'], names
+    assert page.evaluate("MMO.MAXL===70 && MMO.CAP===24 && MMO.DG[0]===10 && MMO.DG[1]===26"), page.evaluate('JSON.stringify(MMO)')
     # a slot that runs another weapon's skill (part 3b): the axe's E runs the storm staff's R
     page.locator('#edCategory').select_option('skills')
     page.locator('#edDataList').select_option('skills.axe.1')
