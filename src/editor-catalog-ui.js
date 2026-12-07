@@ -37,7 +37,16 @@ function installEditorLibrary(api){
     mmoMaxLevel:'เลเวลสูงสุดในโลกออนไลน์|Online world level cap',mmoCap:'ผู้เล่นต่อช่อง|Players per channel',mmoZoneMax:'เลเวลพื้นที่ไกลสุด|Farthest land level',
     mmoZoneNear:'ระยะจากเมืองที่เริ่มยากขึ้น|Distance from town where levels start rising',mmoZoneFar:'ระยะจากเมืองที่ยากสุด|Distance from town of the hardest land',
     mmoGrey:'มอนสเตอร์ต่ำกว่ากี่เลเวลจึงได้ EXP น้อยลง|Levels below the hero before monsters give less XP',
-    mmoDgLow:'เลเวลดันเจี้ยนใกล้ทางเข้า|Dungeon level by the stairs',mmoDgHigh:'เลเวลดันเจี้ยนลึกสุด|Dungeon level at its deepest'};
+    mmoDgLow:'เลเวลดันเจี้ยนใกล้ทางเข้า|Dungeon level by the stairs',mmoDgHigh:'เลเวลดันเจี้ยนลึกสุด|Dungeon level at its deepest',
+    clsHyb:'เลเวลที่ปลดล็อกนักดาบเวท (ตัวละครใดก็ได้ในบัญชี)|Level that unlocks the Spellblade (any character on the account)',clsReset:'ทองต่อเลเวลเพื่อคืนแต้ม (ฟรีถึง Lv 10)|Gold a level to take points back (free to Lv 10)',
+    clsLamDmg:'ส่วนที่เลเวลยังให้: ดาเมจ|Share a level still gives: damage',clsLamHp:'ส่วนที่เลเวลยังให้: เลือด|Share a level still gives: HP',clsLamMp:'ส่วนที่เลเวลยังให้: มานา|Share a level still gives: mana',
+    clsLamArmor:'ส่วนที่เลเวลยังให้: ป้องกัน|Share a level still gives: armour',clsLamAs:'ส่วนที่เลเวลยังให้: ความเร็วโจมตี|Share a level still gives: attack speed',clsLamSp:'ส่วนที่เลเวลยังให้: พลังสกิล|Share a level still gives: skill power',
+    clsBase:'ค่าเริ่มต้น STR AGI VIT ENE|Base STR AGI VIT ENE',clsPpl:'แต้มต่อเลเวล|Points a level',clsHpK:'ตัวคูณเลือดของอาชีพ|Class HP multiplier',clsMpK:'ตัวคูณมานาของอาชีพ|Class mana multiplier',
+    clsAsK:'ตัวคูณความเร็วโจมตีของอาชีพ|Class attack speed multiplier',clsMoveK:'ตัวคูณความเร็วเดินของอาชีพ|Class move speed multiplier',clsArmor:'ป้องกันเพิ่มของอาชีพ|Class bonus armour',
+    clsCrit:'คริติคอลเพิ่มของอาชีพ|Class bonus critical chance',clsSp:'พลังสกิลเพิ่มของอาชีพ|Class bonus skill power',
+    clsDmgStr:'ดาเมจต่อ 1 พลัง (ส่วนของการเติบโตต่อเลเวล)|Damage per STR point (share of a level\'s growth)',clsDmgAgi:'ดาเมจต่อ 1 ว่องไว|Damage per AGI point',clsDmgEne:'ดาเมจต่อ 1 พลังเวท|Damage per ENE point',
+    clsAsAgi:'ความเร็วโจมตีต่อ 1 ว่องไว|Attack speed per AGI point',clsArmorAgi:'ป้องกันต่อ 1 ว่องไว|Armour per AGI point',clsHpVit:'เลือดต่อ 1 พลังชีวิต|HP per VIT point',
+    clsMpEne:'มานาต่อ 1 พลังเวท|Mana per ENE point',clsSpEne:'พลังสกิลต่อ 1 พลังเวท|Skill power per ENE point',clsCritAgi:'คริติคอลต่อ 1 ว่องไว|Critical chance per AGI point'};
   function option(node,value,label){node.add(new Option(label,value))}
   for(const [key,title] of Object.entries(groups))option(category,key,pair(title));
   for(const [key,title] of Object.entries(mapGroups))option(group,key,pair(title));
@@ -96,7 +105,7 @@ function installEditorLibrary(api){
         current=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent=fieldName(entry,f);current.append(legend);fragment.append(current);previous=key;
       }
       const label=document.createElement('label'),input=document.createElement(f.kind==='choice'?'select':'input'),mult=scale(entry,f);
-      if(f.rank)label.textContent=['gain','lift'].includes(f.caption)?'RGB'[f.rank-1]:f.caption==='tierWeights'?ArenaLanguage.text(TIERS[f.rank-1]?.n||String(f.rank)):String(f.rank);
+      if(f.rank)label.textContent=['gain','lift'].includes(f.caption)?'RGB'[f.rank-1]:f.caption==='clsBase'?['STR','AGI','VIT','ENE'][f.rank-1]:f.caption==='tierWeights'?ArenaLanguage.text(TIERS[f.rank-1]?.n||String(f.rank)):String(f.rank);
       input.setAttribute('aria-label',fieldName(entry,f)+(f.rank?' '+f.rank:''));input.dataset.setting=f.path;if(f.kind!=='choice')input.type=f.kind;input.required=true;
       const v=tuning[f.path]??f.initial;
       // a slot's skill: every weapon's Q / E / R, its own first

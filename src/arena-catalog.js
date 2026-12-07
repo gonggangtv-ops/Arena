@@ -135,6 +135,18 @@ function createArenaCatalog(){
     if(MMO){each(add('mmo','world','โลกออนไลน์|Online world'),MMO,[['MAXL',[18,999,1],'mmoMaxLevel'],['CAP',[2,40,1],'mmoCap'],['ZMAX',[2,999,1],'mmoZoneMax'],
         ['Z0',[0,20000,1],'mmoZoneNear'],['Z1',[500,30000,1],'mmoZoneFar'],['GREY',[0,99,1],'mmoGrey']]);
       const dg=add('mmo','dungeon','ดันเจี้ยนในโลกออนไลน์|Dungeon in the online world');bind(dg,MMO.DG,0,'lo',[1,999,1],'mmoDgLow');bind(dg,MMO.DG,1,'hi',[1,999,1],'mmoDgHigh')}
+    // the online world's classes (arena-class.js, MMORPG phase 1): what a level still gives, the hybrid's unlock, and each class's
+    // base stats, points a level, own multipliers and what one point of each stat gives (a share of one level's old growth)
+    const CLS=window.CLS;
+    if(CLS){const g=add('mmo','classRules','อาชีพ: กติการวม|Classes: shared rules');
+      each(g,CLS,[['HYB',[1,999,1],'clsHyb'],['RESET',[0,10000],'clsReset']]);
+      each(g,CLS.LAM,[['dmg',unit,'clsLamDmg'],['hp',unit,'clsLamHp'],['mp',unit,'clsLamMp'],['armor',unit,'clsLamArmor'],['as',unit,'clsLamAs'],['sp',unit,'clsLamSp']]);
+      const EN={knight:'Knight',wizard:'Wizard',elf:'Elf',assassin:'Assassin',spellblade:'Spellblade'},per=[0,5];
+      for(const [k,C] of Object.entries(CLS.K)){const e=add('mmo','class.'+k,'อาชีพ '+C.n+'|Class: '+(EN[k]||k));
+        bind(e,C,'base','base',[1,999,1],'clsBase');
+        each(e,C,[['ppl',[1,20,1],'clsPpl'],['hpK',[.2,5],'clsHpK'],['mpK',[.2,5],'clsMpK'],['asK',[.2,5],'clsAsK'],['moveK',[.5,2],'clsMoveK'],
+          ['armor',[0,50],'clsArmor'],['crit',[0,.5],'clsCrit'],['sp',[0,5],'clsSp'],['dmgStr',per,'clsDmgStr'],['dmgAgi',per,'clsDmgAgi'],['dmgEne',per,'clsDmgEne'],
+          ['asAgi',per,'clsAsAgi'],['armorAgi',per,'clsArmorAgi'],['hpVit',per,'clsHpVit'],['mpEne',per,'clsMpEne'],['spEne',per,'clsSpEne'],['critAgi',[0,.01],'clsCritAgi']])}}
   }
   if(typeof BOTX!=='undefined')each(add('bots','behavior','พฤติกรรมบอท|Bot behaviour'),BOTX,
     [['think',[.3,4],'botThink'],['skill',[0,4],'botSkill'],['grace',[0,900,1],'botGrace'],['engage',unit,'botEngage'],['far',unit,'botFar'],

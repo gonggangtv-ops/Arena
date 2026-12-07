@@ -262,6 +262,13 @@ def run(browser, url, pictures, password, gate):
     names=page.evaluate("[...document.querySelectorAll('#edDataFields legend')].map(l=>l.textContent.trim())")
     assert names==['เลเวลดันเจี้ยนใกล้ทางเข้า','เลเวลดันเจี้ยนลึกสุด'], names
     assert page.evaluate("MMO.MAXL===70 && MMO.CAP===24 && MMO.DG[0]===10 && MMO.DG[1]===26"), page.evaluate('JSON.stringify(MMO)')
+    # the online world's classes (phase 1): the hybrid's unlock level, a class's base stats (labelled STR AGI VIT ENE) and a point's worth
+    setting('mmo','mmo.classRules','HYB',35)
+    setting('mmo','mmo.class.knight','base.0',30)
+    labels=page.evaluate("[...document.querySelectorAll('#edDataFields label')].map(l=>l.textContent.trim()).filter(Boolean)")
+    assert labels[:4]==['STR','AGI','VIT','ENE'], labels
+    setting('mmo','mmo.class.wizard','spEne',.25)
+    assert page.evaluate("CLS.HYB===35 && CLS.K.knight.base[0]===30 && CLS.K.wizard.spEne===.25"), page.evaluate('JSON.stringify(CLS.K.knight)')
     # a slot that runs another weapon's skill (part 3b): the axe's E runs the storm staff's R
     page.locator('#edCategory').select_option('skills')
     page.locator('#edDataList').select_option('skills.axe.1')

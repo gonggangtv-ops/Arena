@@ -1443,7 +1443,7 @@ const isHuman=u=>!!u.ctrl;
 const armorRed=a=>.06*a/(1+.06*Math.abs(a));
 // the Boss Hunt's kept heroes (arena-hunt.js) climb past 18, each level a quarter harder than the last
 const needXp=L=>(90+45*L)*(MC.hunt&&L>=18?1+(L-17)*.25:1);
-const spellAmp=u=>u.hero?(.012*u.lvl+(u.wk&&u.wt>=0?TIERS[u.wt].sa:0)+u.dmgB):0;
+const spellAmp=u=>u.hero?(.012*u.lvl+(u.wk&&u.wt>=0?TIERS[u.wt].sa:0)+u.dmgB+(u.spA||0)):0;   // spA: the online world's class and ENE (arena-class.js)
 const cdMul=u=>u.wk&&u.wt>=3?(u.wt===4?.78:.85):1;
 function speedOf(u){let s=u.spdBase*(1+u.spdB);if(u.spdPT>0)s*=1.35;if(u.mob&&!u.zombie&&isNight())s*=1.15;if(u.slowT>0)s*=1-u.slowAmt;if(u.atkSlowT>0)s*=.5;if(u.buffT>0)s*=1.3;if(u.invisT>0)s*=1+u.invisSpd;if(u.spinT>0)s*=.85;if(u.wet)s*=.72;return s}
 function canLearn(u,i){if(!u||!u.hero||u.pts<=0)return false;const L=u.skl[i];if(i<2)return L<4&&L<Math.ceil(u.lvl/2);return L<3&&u.lvl>=[6,11,16][L]}
@@ -1586,7 +1586,7 @@ function basic(u,ft){
   let nx=u.fx,ny=u.fy;if(t){const d=dist(u,t)||1;nx=(t.x-u.x)/d;ny=(t.y-u.y)/d;u.fx=nx;u.fy=ny}
   if(u.invisT>0){u.invisT=0;u.bsReady=true}
   u.revealT=1;u.atkAnim=.28;
-  let dmg=u.atkDmg*(1+FURY_DMG*(u.fury||0)),crit=false;if(u.critNext||Math.random()<(Wp.crit||0)+CRIT_BASE){dmg*=(Wp.critM||1.6)+CRIT_BONUS+.02*u.lvl;crit=true;u.critNext=false}
+  let dmg=u.atkDmg*(1+FURY_DMG*(u.fury||0)),crit=false;if(u.critNext||Math.random()<(Wp.crit||0)+CRIT_BASE+(u.crB||0)){dmg*=(Wp.critM||1.6)+CRIT_BONUS+.02*u.lvl;crit=true;u.critNext=false}
   if(u.bonusNext){dmg+=u.bonusNext;u.bonusNext=0}
   if(u.bsReady&&t){dmg+=u.bsDmg;u.bsReady=false;crit=true;fxE('stab',{x:t.x|0,y:t.y|0})}
   if(!u.melee)u.atkSlowT=.25;
@@ -12158,6 +12158,18 @@ function createArenaCatalog(){
     if(MMO){each(add('mmo','world','โลกออนไลน์|Online world'),MMO,[['MAXL',[18,999,1],'mmoMaxLevel'],['CAP',[2,40,1],'mmoCap'],['ZMAX',[2,999,1],'mmoZoneMax'],
         ['Z0',[0,20000,1],'mmoZoneNear'],['Z1',[500,30000,1],'mmoZoneFar'],['GREY',[0,99,1],'mmoGrey']]);
       const dg=add('mmo','dungeon','ดันเจี้ยนในโลกออนไลน์|Dungeon in the online world');bind(dg,MMO.DG,0,'lo',[1,999,1],'mmoDgLow');bind(dg,MMO.DG,1,'hi',[1,999,1],'mmoDgHigh')}
+    // the online world's classes (arena-class.js, MMORPG phase 1): what a level still gives, the hybrid's unlock, and each class's
+    // base stats, points a level, own multipliers and what one point of each stat gives (a share of one level's old growth)
+    const CLS=window.CLS;
+    if(CLS){const g=add('mmo','classRules','อาชีพ: กติการวม|Classes: shared rules');
+      each(g,CLS,[['HYB',[1,999,1],'clsHyb'],['RESET',[0,10000],'clsReset']]);
+      each(g,CLS.LAM,[['dmg',unit,'clsLamDmg'],['hp',unit,'clsLamHp'],['mp',unit,'clsLamMp'],['armor',unit,'clsLamArmor'],['as',unit,'clsLamAs'],['sp',unit,'clsLamSp']]);
+      const EN={knight:'Knight',wizard:'Wizard',elf:'Elf',assassin:'Assassin',spellblade:'Spellblade'},per=[0,5];
+      for(const [k,C] of Object.entries(CLS.K)){const e=add('mmo','class.'+k,'อาชีพ '+C.n+'|Class: '+(EN[k]||k));
+        bind(e,C,'base','base',[1,999,1],'clsBase');
+        each(e,C,[['ppl',[1,20,1],'clsPpl'],['hpK',[.2,5],'clsHpK'],['mpK',[.2,5],'clsMpK'],['asK',[.2,5],'clsAsK'],['moveK',[.5,2],'clsMoveK'],
+          ['armor',[0,50],'clsArmor'],['crit',[0,.5],'clsCrit'],['sp',[0,5],'clsSp'],['dmgStr',per,'clsDmgStr'],['dmgAgi',per,'clsDmgAgi'],['dmgEne',per,'clsDmgEne'],
+          ['asAgi',per,'clsAsAgi'],['armorAgi',per,'clsArmorAgi'],['hpVit',per,'clsHpVit'],['mpEne',per,'clsMpEne'],['spEne',per,'clsSpEne'],['critAgi',[0,.01],'clsCritAgi']])}}
   }
   if(typeof BOTX!=='undefined')each(add('bots','behavior','พฤติกรรมบอท|Bot behaviour'),BOTX,
     [['think',[.3,4],'botThink'],['skill',[0,4],'botSkill'],['grace',[0,900,1],'botGrace'],['engage',unit,'botEngage'],['far',unit,'botFar'],
@@ -14277,11 +14289,13 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     for(const B of HUNT.BOSS){if(o.beat&&o.beat[B.key])s.beat[B.key]=1;if(o.seen&&o.seen[B.key])s.seen[B.key]=1;const k=int(o.kills&&o.kills[B.key],0,1e6,0);if(k)s.kills[B.key]=k}
     if(typeof o.track==='string'&&byKey(o.track))s.track=o.track;
     s.mk=int(o.mk,0,1e9,0);s.home=int(o.home,-1,999,-1);s.play=num(o.play,0,1e10,0);s.made=num(o.made,0,1e15,Date.now());s.saved=num(o.saved,0,1e15,0);
+    if(window.ArenaClass)ArenaClass.checkSave(o,s);   // the online world's class and stat points
     return s}
   function load(){try{return check(JSON.parse(lsGet(KEY,'null')))}catch(e){return null}}
   function put(u,s){
     s.lvl=u.lvl;s.xp=Math.round(u.xp);s.pts=u.pts|0;s.skl=u.skl.slice(0,3);s.b=[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB].map(v=>+(+v||0).toFixed(4));
-    s.wk=u.wk;s.wt=u.wt;s.wv=u.wv|0;s.wk2=u.wk2;s.wt2=u.wt2;s.wv2=u.wv2|0;s.at=u.at;s.bag=u.bag.slice(0,4);s.gold=Math.floor(u.gold||0);s.xs=u.xs|0;s.xl=u.xl|0}
+    s.wk=u.wk;s.wt=u.wt;s.wv=u.wv|0;s.wk2=u.wk2;s.wt2=u.wt2;s.wv2=u.wv2|0;s.at=u.at;s.bag=u.bag.slice(0,4);s.gold=Math.floor(u.gold||0);s.xs=u.xs|0;s.xl=u.xl|0;
+    if(u.cls&&Array.isArray(u.st)){s.cls=u.cls;s.st=u.st.slice(0,4)}}   // the online world's class and stat points (arena-class.js)
   function save(){
     if(!S||!MC.hunt||state!=='play')return false;
     // a friend's browser keeps the hero as the host sent it last (its own copy of the unit lacks what snapshots leave out)
@@ -14290,7 +14304,7 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     for(const v of units)if(v.hero&&v.hs)sendBack(v);
     saveT=0;return!!(u&&u.hero)}
   // in the online world (arena-mmo.js) this browser keeps only a copy of its character, for the menu (MMO.KEY), never the offline hero
-  function keep(){S.saved=Date.now();lsSet(MC.mmo&&window.MMO?MMO.KEY:KEY,JSON.stringify(S))}
+  function keep(){S.saved=Date.now();if(MC.mmo&&window.ArenaMMO){ArenaMMO.keep(S);return}lsSet(KEY,JSON.stringify(S))}
   // one hero's save after something it did (a fall, getting up, a level, a boss): this browser's own, or a friend's sent back
   function saveHero(u){if(!S||!MC.hunt||state!=='play'||!u||!u.hero)return;
     if(u.id===myId){if(net.mode==='client'){keep();return}put(u,S);if(!u.dead)S.home=nearVillage(u);keep();return}
@@ -14299,6 +14313,7 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   function give(u,s){
     u.lvl=Math.min(s.lvl,MAXL);u.xp=u.lvl>=MAXL?0:s.xp;u.pts=s.pts;u.skl=s.skl.slice();[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB]=s.b;
     u.wk=s.wk;u.wt=s.wt;u.wv=s.wv;u.wk2=s.wk2;u.wt2=s.wt2;u.wv2=s.wv2;u.at=s.at;u.bag=s.bag.slice();u.gold=s.gold;u.xs=s.xs;u.xl=s.xl;
+    u.cls=s.cls&&window.CLS&&Object.hasOwn(CLS.K,s.cls)?s.cls:null;u.st=u.cls&&Array.isArray(s.st)?s.st.slice(0,4):null;
     u.xcd=0;u.sta=100;u.blkT=0;u.rollT=0;u.erT=6+Math.random()*6;recalc(u,true)}
 
   // ---------------------------------------------------------------- villages ----------------------------------------------------------------
@@ -14493,31 +14508,29 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   // the card: the online world's character (arena-mmo.js), else the hero kept in this browser, else what the mode is
   function card(){const d=huntBtn&&huntBtn.querySelector&&huntBtn.querySelector('.arena-action-description');if(!d)return;
     const w=window.ArenaMMO&&ArenaMMO.cached(),s=load();
-    if(w)d.replaceChildren('ออนไลน์ · ',who(w),` · Lv ${w.lvl} · บอส ${beatOf(w)}/${HUNT.BOSS.length}`);
+    if(w)d.replaceChildren('ออนไลน์ · ',...(w.cls&&window.CLS&&CLS.K[w.cls]?[CLS.K[w.cls].ic+' ']:[]),who(w),` · Lv ${w.lvl} · บอส ${beatOf(w)}/${HUNT.BOSS.length}`);
     else if(s)d.replaceChildren('ออฟไลน์ · ',who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length}`);
     else d.textContent='MMORPG · เก็บเวลไปเรื่อยๆ · บอส 5 ตัว'}
   let dlg=null,sure=false;
-  // the dialog: the online world first (the server keeps that character), then the hero kept in this browser: alone, or with friends
+  // the dialog: the online world first (its character window, arena-mmo-chars.js: the server keeps those characters), then the hero
+  // kept in this browser: alone, or with friends
   function dialog(){
     if(!dlg){dlg=el('dialog','hunt-dialog');dlg.id='huntDialog';dlg.setAttribute('aria-labelledby','huntDialogTitle');
       const h=el('h2','','🌍 โลกออนไลน์');h.id='huntDialogTitle';
-      const wsub=el('p','hunt-dialog-sub','MMORPG · ผู้เล่นทุกคนอยู่ในโลกเดียวกัน · ตัวละครเก็บบนเซิร์ฟเวอร์'),winfo=el('div','hunt-save hunt-world-save');winfo.id='huntWorldSave';
-      const wgo=el('button','go hunt-world','🌍 เข้าโลกออนไลน์');wgo.id='huntWorld';
+      const wsub=el('p','hunt-dialog-sub','MMORPG · ผู้เล่นทุกคนอยู่ในโลกเดียวกัน · ตัวละครเก็บบนเซิร์ฟเวอร์'),wbox=el('div','hunt-world-box');wbox.id='huntWorldBox';
       const off=el('h3','hunt-dialog-part','เล่นออฟไลน์ · ตัวละครในเครื่องนี้'),info=el('div','hunt-save');info.id='huntSave';
       const go=el('button','go ghost hunt-go','เล่นคนเดียว'),fr=el('button','go ghost hunt-friends','👥 เล่นกับเพื่อน'),nw=el('button','go ghost hunt-new','เริ่มตัวละครใหม่'),no=el('button','go ghost small hunt-cancel','ยกเลิก');
-      go.id='huntGo';fr.id='huntFriends';nw.id='huntNew';no.id='huntCancel';for(const b of [wgo,go,fr,nw,no])b.type='button';const warn=el('p','hunt-warn');warn.id='huntWarn';
-      wgo.onclick=()=>{dlg.close();if(window.ArenaMMO)ArenaMMO.enter()};
+      go.id='huntGo';fr.id='huntFriends';nw.id='huntNew';no.id='huntCancel';for(const b of [go,fr,nw,no])b.type='button';const warn=el('p','hunt-warn');warn.id='huntWarn';
       go.onclick=()=>{dlg.close();start(false)};fr.onclick=()=>{dlg.close();room()};no.onclick=()=>dlg.close();
       nw.onclick=()=>{if(!sure){sure=true;warn.textContent='แตะอีกครั้งเพื่อยืนยัน · ตัวละครเดิมจะถูกแทนที่';nw.classList.add('sure');return}dlg.close();start(true)};
       dlg.addEventListener('close',()=>{sure=false;warn.textContent='';nw.classList.remove('sure')});
       const row=el('div','hunt-offline');row.append(go,fr,nw);
-      dlg.append(h,wsub,winfo,wgo,off,info,row,warn,no);document.body.append(dlg)}
-    const world=w=>$('huntWorldSave').replaceChildren(...(w?[who(w),` · Lv ${w.lvl} · บอส ${beatOf(w)}/${HUNT.BOSS.length} · ${played(w)}`]:['ยังไม่มีตัวละครออนไลน์ · สร้างให้เมื่อเข้าโลก']));
-    world(window.ArenaMMO?ArenaMMO.cached():null);if(window.ArenaMMO)ArenaMMO.info(w=>{if(dlg.open)world(w)});   // the copy first, the server's word when it comes
+      dlg.append(h,wsub,wbox,off,info,row,warn,no);document.body.append(dlg)}
+    if(window.ArenaChars)ArenaChars.mount($('huntWorldBox'),()=>dlg.close());   // the copy first, the server's list when it comes
     const s=load();
     $('huntSave').replaceChildren(...(s?[who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length} · ${played(s)}`]:['ยังไม่มีตัวละครในเครื่อง · เล่นคนเดียวเพื่อเริ่มตัวใหม่']));
     $('huntGo').textContent=s?'เล่นคนเดียว':'เล่นคนเดียว (ตัวใหม่)';$('huntNew').classList.toggle('hidden',!s);
-    if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');$('huntWorld').focus()}
+    if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');const f=$('huntWorld');if(f)f.focus()}
   function start(anew){
     if(state!=='menu')return;let s=anew?null:load();
     if(anew){const old=lsGet(KEY,null);if(old)lsSet(PREV,old)}
@@ -14535,7 +14548,7 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     hasSeed:()=>!!req&&Number.isInteger(req.seed),
     down,power,status,line,save,load,leave,start,tracked,goal,bossFight,forRoom,saveOf,check,room,
     // for the online world (arena-mmo.js)
-    fresh,give,place,sendBack,nearVillage,card,get state(){return S}};
+    fresh,give,place,sendBack,nearVillage,card,openDialog:()=>dialog(),get state(){return S}};
 })();
 
 // ===================== BOSS HUNT · the boss fights (part 2): cutscene, a wall of mist and a Souls-style fight (owner 2026-12-07) =====================
@@ -14787,7 +14800,7 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
 //  · monsters by zone: a camp is as strong as the land it stands in, set by its distance from the starting town (MMO.Z0–Z1 →
 //    level 1–MMO.ZMAX); the dungeon is MMO.DG; night zombies take the level of where they rise. A monster far below a hero gives
 //    little (MMO.GREY). Levels go to MMO.MAXL.
-const MMO=window.MMO={MAXL:60,CAP:40,SEED:12345,ZMAX:40,Z0:1200,Z1:11000,DG:[10,20],GREY:5,KEY:'ar_mmo'};
+const MMO=window.MMO={MAXL:60,CAP:40,SEED:12345,ZMAX:40,Z0:1200,Z1:11000,DG:[10,20],GREY:5,KEY:'ar_mmo',SLOTS:5};
 const ArenaMMO=window.ArenaMMO=(()=>{
   'use strict';
   let err=0,nextId=600000,zWD=null,zMain=null,cap=MMO.CAP;
@@ -14820,20 +14833,24 @@ const ArenaMMO=window.ArenaMMO=(()=>{
   function open(n){const pj=ARX?ArenaProject.forMatch():null;net.pv=ARX?ArenaProject.lastVersion():0;
     hostNewGame([],pj&&pj.seed!=null?pj.seed:MMO.SEED,{n:0,size:'L',ts:1,hunt:1,mmo:1},pj);enterPlay();
     cap=Math.max(1,Math.min(n||MMO.CAP,MMO.CAP|0||n||40))}
-  // a player's hero comes in: their character as their account keeps it (ch, checked like any save) or a new one
-  function join(cid,d,ch){
+  // a player's hero comes in: their character as their account keeps it (ch, checked like any save) or a new one.
+  // ex.top: the account's highest level on the server (the hybrid class needs CLS.HYB). Every hero has a class (arena-class.js):
+  // a new one takes the class the player picked, an old one without a class takes it now; none (or one not unlocked) turns them away
+  function join(cid,d,ch,ex){
     const tr=net.tr;if(!tr||state!=='play'||net.cl[cid])return;
     if(!d||d.v!==VER){tr.send(cid,{t:'ver'});tr.kick(cid);return}
     if(units.filter(u=>u.hero).length>=cap){tr.send(cid,{t:'full'});tr.kick(cid);return}
-    const kept=ArenaHunt.check(ch),look=clamp(d.look|0,0,LOOKS.length-1),
-      name=kept?kept.name:cleanName(d.name).slice(0,12)||'นักผจญภัย',s=kept||Object.assign(ArenaHunt.fresh(),{name,look,made:Date.now()});
+    const kept=ArenaHunt.check(ch),look=clamp(d.look|0,0,LOOKS.length-1),C=window.ArenaClass,top=Math.max((ex&&ex.top)|0,kept?kept.lvl:0);
+    if(C&&!(kept&&kept.cls)&&!C.allowed(d.cls,top)){tr.send(cid,{t:'cls',top});tr.kick(cid);return}
+    const name=kept?kept.name:cleanName(d.name).slice(0,12)||'นักผจญภัย',s=kept||Object.assign(ArenaHunt.fresh(),{name,look,made:Date.now()});
+    if(C&&!s.cls){if(kept)C.adopt(s,d.cls);else C.create(s,d.cls)}
     const u=mkHero(nextId++,name,cid,kept?kept.look:look,1);addUnit(u);u.hs=s;
     ArenaHunt.give(u,s);ArenaHunt.place(u,s.home,units.filter(q=>q.hero).length%7);u.hsL=u.lvl;
     net.cl[cid]={q:[],seq:0,ea:0,seen:performance.now()+30000};net.lobby.push({ctrl:cid,name,look:u.look,team:1});
     tr.send(cid,{t:'start',seed:net.rjSeed,...(WD.lootSeed===undefined?{}:{lootSeed:WD.lootSeed}),...(net.pv?{pv:net.pv}:{}),cfg:MC,you:u.id,ch:net.code,
-      heroes:units.filter(q=>q.hero).map(q=>[q.id,q.name,q.look,q.ctrl?1:0,q.team]),rj:window.ArenaRejoin&&ArenaRejoin.state?ArenaRejoin.state():undefined});
-    for(const o in net.cl)if(o!==cid)tr.send(o,{t:'hj',h:[u.id,u.name,u.look,1,1]});
-    emit({t:'f',s:`🌍 ${u.name} เข้าสู่โลก`});
+      heroes:units.filter(q=>q.hero).map(q=>[q.id,q.name,q.look,q.ctrl?1:0,q.team,C?C.idx(q.cls):-1]),rj:window.ArenaRejoin&&ArenaRejoin.state?ArenaRejoin.state():undefined});
+    for(const o in net.cl)if(o!==cid)tr.send(o,{t:'hj',h:[u.id,u.name,u.look,1,1,C?C.idx(u.cls):-1]});
+    emit({t:'f',s:`🌍 ${C&&u.cls?CLS.K[u.cls].ic+' ':''}${u.name} เข้าสู่โลก`});
     ArenaHunt.sendBack(u)}   // the first save: a new character is on the account from its first moment
   // a player leaves: what the hero carries goes back to their account, and the hero leaves the world (every other screen told)
   {const hd=hostDrop;hostDrop=function(cid){
@@ -14847,19 +14864,21 @@ const ArenaMMO=window.ArenaMMO=(()=>{
     delete net.inputs[cid];delete net.cl[cid];delete net.spec[cid];net.lobby=net.lobby.filter(p=>p.ctrl!==cid)}}
 
   // ---------------------------------------------------------------- a player's screen ----------------------------------------------------------------
-  let code='';   // the channel this screen is in
-  // the menu's world button: the lobby names the channel, then the server checks the account and brings the hero in
-  function enter(){
-    if(state!=='menu')return;AU.init();AU.play('click');lsSet('ar_name',myName());
-    if(CfT.hold(()=>enter()))return;
+  let code='',slot=0;   // the channel this screen is in, and the character slot it plays
+  // the menu's world button: the lobby names the channel, then the server checks the account and brings the hero in.
+  // opt: {slot: the account's character slot 0–4, cls: the class for a new character (or an old one that has none), name: a new one's}
+  function enter(opt){
+    if(state!=='menu')return;opt=opt||{};AU.init();AU.play('click');lsSet('ar_name',myName());
+    if(CfT.hold(()=>enter(opt)))return;
     if(!CfT.ok()){menuMsg('โลกออนไลน์ต้องต่อเซิร์ฟเวอร์ของเกม ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง');return}
     menuMsg('กำลังเข้าโลกออนไลน์…','#9fb6b8');
     CfT.api('/mp/world?v='+encodeURIComponent(String(VER)),r=>{
       if(state!=='menu')return;
       if(!r||typeof r.code!=='string'){menuMsg(r&&r.err==='version'?'เกมในเครื่องนี้ไม่ใช่เวอร์ชันล่าสุด โหลดหน้าใหม่แล้วลองอีกครั้ง':'เข้าโลกออนไลน์ไม่ได้ ลองอีกครั้ง');return}
-      leaveNet();net.qm=false;net.tr=CfT;net.mode='client';net.code=r.code;net.jw=true;net.chat=[];net.rname='';
+      leaveNet();net.qm=false;net.tr=CfT;net.mode='client';net.code=r.code;net.jw=true;net.chat=[];net.rname='';slot=clamp(opt.slot|0,0,MMO.SLOTS-1);
       const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw&&state!=='play'){menuMsg('เข้าโลกออนไลน์ไม่สำเร็จ ลองอีกครั้ง');leaveNet();showMenu()}},30000);
-      CfT.join(r.code,{t:'hello',v:VER,name:myName(),look:chosenLook,mmo:1},clientHandlers(r.code,fail),true,true,undefined,true)})}
+      const hello={t:'hello',v:VER,name:cleanName(opt.name||myName()).slice(0,12)||myName(),look:chosenLook,mmo:1,slot};if(opt.cls)hello.cls=opt.cls;
+      CfT.join(r.code,hello,clientHandlers(r.code,fail),true,true,undefined,true)})}
   // the start: this screen is in the world (no rejoin ticket: the hero is kept on the account, not in a match to come back to)
   {const cs=clientStart2;clientStart2=function(d){const r=cs.apply(this,arguments);
     try{if(MC.mmo){code=String(d&&d.ch||net.code||'');net.jw=false;if(window.ArenaRejoin&&ArenaRejoin.clear)ArenaRejoin.clear();
@@ -14868,24 +14887,341 @@ const ArenaMMO=window.ArenaMMO=(()=>{
   // heroes coming and going (the server's join/leave above)
   {const co=clientOnData;clientOnData=function(d){
     if(d&&MC.mmo&&state==='play'&&net.mode==='client')try{
-      if(d.t==='hj'&&Array.isArray(d.h)){const h=d.h;if(!UMAP.get(h[0]))addUnit(mkHero(h[0]|0,cleanName(h[1]).slice(0,12)||'?',h[3]?'remote':null,h[2]|0,h[4]|0||1));return}
+      if(d.t==='hj'&&Array.isArray(d.h)){const h=d.h;if(!UMAP.get(h[0])){const u=mkHero(h[0]|0,cleanName(h[1]).slice(0,12)||'?',h[3]?'remote':null,h[2]|0,h[4]|0||1);
+          if(window.ArenaClass&&h.length>5)u.cls=ArenaClass.fromIdx(h[5]);addUnit(u)}return}
       if(d.t==='hl'){const u=UMAP.get(d.id|0);if(u&&u.hero&&u.id!==myId){units=units.filter(q=>q!==u);UMAP.delete(u.id)}return}}catch(e){warn('net',e)}
     return co.apply(this,arguments)}}
   // why the world turned this player away
   {const co=clientOnData;clientOnData=function(d){
     if(d&&d.t==='kick'&&(d.why==='twice'||d.why==='acct')){leaveNet();showMenu();
       menuMsg(d.why==='twice'?'ตัวละครนี้เข้าโลกจากอีกที่หนึ่ง จึงออกจากที่นี่':'ยืนยันบัญชีของเครื่องนี้ไม่ได้ ลองอีกครั้ง');return}
+    // the character needs a class first (or the one picked is not unlocked yet): back to the menu's character window
+    if(d&&d.t==='cls'&&net.mode==='client'&&net.jw){leaveNet();showMenu();menuMsg('เลือกอาชีพก่อนเข้าโลก','#ffd08a');
+      try{const c=readCache();c.top=Math.max(c.top|0,d.top|0);writeCache(c);if(window.ArenaHunt&&ArenaHunt.openDialog)ArenaHunt.openDialog()}catch(e){}return}
     return co.apply(this,arguments)}}
-  // the menu: this account's character in the world (the server's answer, or the copy this browser kept)
-  function cached(){try{const s=JSON.parse(lsGet(MMO.KEY,'null'));return s&&typeof s==='object'&&s.v===1?s:null}catch(e){return null}}
-  function info(cb){const c=cached();cb(c);
+  // the menu: this account's characters in the world (the server's answer, or the copy this browser kept: MMO.KEY, v2
+  // {slots:{n:{name,lvl,cls,beatN,play,saved}}, top}; a v1 copy was the one character before slots, slot 0)
+  function summary(s){return{name:String(s.name||'').slice(0,12),lvl:s.lvl|0,cls:s.cls||null,beatN:s.beatN!==undefined?s.beatN|0:s.beat&&typeof s.beat==='object'?Object.keys(s.beat).length:0,
+    play:+s.play||0,saved:+s.saved||0}}
+  function readCache(){let o=null;try{o=JSON.parse(lsGet(MMO.KEY,'null'))}catch(e){}
+    if(o&&o.v===1&&o.lvl)return{v:2,slots:{0:summary(o)},top:o.lvl|0};
+    if(o&&o.v===2&&o.slots&&typeof o.slots==='object')return o;return{v:2,slots:{},top:0}}
+  function writeCache(c){c.v=2;lsSet(MMO.KEY,JSON.stringify(c))}
+  // the character being played, as the world last sent it back (arena-hunt.js keep)
+  function keep(s){const c=readCache();c.slots[slot]=summary(Object.assign({},s,{saved:Date.now()}));c.top=Math.max(c.top|0,s.lvl|0);writeCache(c)}
+  // the menu card: the character played last
+  function cached(){const c=readCache();let b=null;for(const k in c.slots){const x=c.slots[k];if(x&&(!b||(x.saved||0)>(b.saved||0)))b=x}return b}
+  const authed=()=>({Authorization:'Bearer '+CfT.acct()});
+  // the list: the copy at once, then the server's (cb(list) twice)
+  function info(cb){const c=readCache();cb(c);
     if(!CfT.base||typeof fetch!=='function')return;
-    try{fetch(CfT.base+'/mp/char?ns='+encodeURIComponent(NET_PREFIX),{headers:{Authorization:'Bearer '+CfT.acct()}}).then(r=>r.json()).then(j=>{
-      if(j&&j.lvl){const s=Object.assign(c||{v:1},{name:j.name,lvl:j.lvl,beatN:j.beat,play:j.play});cb(s)}else if(j&&j.none&&c)cb(null)}).catch(()=>{})}catch(e){}}
+    try{fetch(CfT.base+'/mp/char?ns='+encodeURIComponent(NET_PREFIX),{headers:authed()}).then(r=>r.json()).then(j=>{
+      if(!j||j.err)return;const n={v:2,slots:{},top:j.top|0};
+      for(const x of Array.isArray(j.slots)?j.slots:[]){const i=x.slot|0;if(i>=0&&i<MMO.SLOTS)n.slots[i]=summary(Object.assign({},x,{beatN:x.beat|0}))}
+      writeCache(n);cb(n)}).catch(()=>{})}catch(e){}}
+  // a character taken off the account for good
+  function del(i,cb){if(!CfT.base||typeof fetch!=='function'){cb(false);return}
+    try{fetch(CfT.base+'/mp/char/del?slot='+(i|0)+'&ns='+encodeURIComponent(NET_PREFIX),{method:'POST',headers:authed()}).then(r=>r.json()).then(j=>{
+      if(j&&j.ok){const c=readCache();delete c.slots[i|0];writeCache(c)}cb(!!(j&&j.ok))}).catch(()=>cb(false))}catch(e){cb(false)}}
 
   // who is in this channel, for the status line
   const here=()=>units.filter(u=>u.hero).length;
-  return{MMO,open,join,enter,zoneLv,zonePow,campPow,xpK,info,cached,here,get code(){return code},get cap(){return cap}};
+  return{MMO,open,join,enter,zoneLv,zonePow,campPow,xpK,info,cached,readCache,writeCache,keep,del,summary,here,get code(){return code},get cap(){return cap},get slot(){return slot}};
+})();
+
+// ===================== CLASSES & STATS · อาชีพ + ค่าสเตตัส (MMORPG phase 1, owner 2026-12-07) =====================
+// Owner: "อยากปรับการเล่น ให้เป็นเกม คล้ายๆ Mu online มีระบบเลือกอาชีพ อัพค่าสเตตัส ..." — chose five classes with a hybrid that a
+// high level unlocks, and MU's four stats with 5 points a level. Only in the online world (MC.mmo, arena-mmo.js): the battle royale and
+// the offline Boss Hunt keep their heroes as they are.
+//  · a character has a class (u.cls, CLS.K): the weapons it can hold (its own, and the fused weapons two of them make), the weapon it
+//    starts with, its base stats and what each stat point gives it
+//  · every level gives CLS.K[c].ppl stat points (5; the hybrid 7) to put in STR / AGI / VIT / ENE. u.st holds the points spent; the
+//    free points are what the level allows minus those, so a level from anywhere, a lowered level cap and an old character all count
+//  · a level now gives a share of what it used to (CLS.LAM), the points the rest: a hero who spends the way the class usually does
+//    ends where a hero of that level used to be (the online world's monsters are set for that); one who puts everything in one stat
+//    goes further there and less elsewhere
+//  · drops: a weapon a hero's kill, chest or loot bag brings is one the hero's class can hold (the world's own items stay as they are)
+//  · the server keeps cls and st with the character (arena-hunt.js put/give/check); the screen gets its own numbers in the snapshot (cs)
+const CLS=window.CLS={
+  // the share of a level's old growth the level still gives; stat points give the rest
+  LAM:{dmg:.3,hp:.45,mp:.45,armor:.4,as:.4,sp:.4},
+  HYB:40,        // a character at this level on the account unlocks the hybrid class (the server checks)
+  RESET:40,      // gold a level to take every point back (free up to level 10)
+  // per stat point, the share of one level's old growth it gives (dmg ← STR/AGI/ENE, attack speed and armor ← AGI, HP ← VIT,
+  // MP and skill power ← ENE); hpK/mpK/asK/moveK the class's own multipliers, armor/crit/sp its own bonuses
+  K:{
+    knight:{n:'อัศวิน',ic:'🛡️',w:['sword','gsword','axe'],start:'sword',base:[28,20,25,10],ppl:5,
+      tip:'นักรบแนวหน้า เลือดหนา ป้องกันสูง ดาเมจจากพลัง',build:'พลังเป็นหลัก · ว่องไวและชีวิตรอง',
+      hpK:1.15,mpK:.9,asK:1,moveK:1,armor:1.5,crit:0,sp:0,dmgStr:.28,dmgAgi:0,dmgEne:0,asAgi:.6,armorAgi:.6,hpVit:.55,mpEne:.55,spEne:.6,critAgi:0},
+    wizard:{n:'จอมเวท',ic:'🔮',w:['fire','frost','storm','soul'],start:'fire',base:[18,18,15,30],ppl:5,
+      tip:'นักเวทระยะไกล ดาเมจและสกิลแรงจากพลังเวท เลือดบาง',build:'พลังเวทเป็นหลัก · ชีวิตและว่องไวรอง',
+      hpK:.85,mpK:1.3,asK:1,moveK:1,armor:0,crit:0,sp:.1,dmgStr:.1,dmgAgi:0,dmgEne:.2333,asAgi:.6,armorAgi:.6,hpVit:.55,mpEne:.1833,spEne:.2,critAgi:0},
+    elf:{n:'เอลฟ์',ic:'🏹',w:['bow','xbow'],start:'bow',base:[22,25,20,15],ppl:5,
+      tip:'นักธนูคล่องแคล่ว ยิงไว ดาเมจจากความว่องไว',build:'ว่องไวเป็นหลัก · พลังและชีวิตรอง',
+      hpK:.95,mpK:1,asK:1.08,moveK:1.03,armor:0,crit:0,sp:0,dmgStr:.2,dmgAgi:.2,dmgEne:0,asAgi:.24,armorAgi:.24,hpVit:.55,mpEne:.55,spEne:.6,critAgi:0},
+    assassin:{n:'นักฆ่า',ic:'🗡️',w:['dagger','xbow'],start:'dagger',base:[24,28,18,10],ppl:5,
+      tip:'มีดคู่ฉับไว คริติคอลสูง เดินเร็ว',build:'พลังและว่องไวพอกัน · ชีวิตรอง',
+      hpK:.92,mpK:1,asK:1,moveK:1.05,armor:0,crit:.05,sp:0,dmgStr:.25,dmgAgi:.1,dmgEne:0,asAgi:.3,armorAgi:.3,hpVit:.55,mpEne:.55,spEne:.6,critAgi:.0004},
+    spellblade:{n:'นักดาบเวท',ic:'⚔️',w:['sword','gsword','fire','frost','storm'],start:'sword',base:[26,26,26,26],ppl:7,lock:1,
+      tip:'ใช้ได้ทั้งดาบและคทา หลอมดาบธาตุได้ ได้ 7 แต้มต่อเลเวล',build:'พลังและพลังเวทพอกัน · ว่องไวและชีวิตรอง',
+      hpK:1,mpK:1.1,asK:1,moveK:1,armor:.5,crit:0,sp:0,dmgStr:.14,dmgAgi:0,dmgEne:.14,asAgi:.6,armorAgi:.6,hpVit:.55,mpEne:.22,spEne:.24,critAgi:0}
+  }
+};
+const ArenaClass=window.ArenaClass=(()=>{
+  'use strict';
+  const KEYS=['knight','wizard','elf','assassin','spellblade'];   // append only: the index travels in messages and snapshots
+  const STAT=[['💪','พลัง','STR'],['🏃','ความว่องไว','AGI'],['❤️','พลังชีวิต','VIT'],['✨','พลังเวท','ENE']];
+  let err=0;const warn=(k,e)=>{if(!err){err=1;console.warn('class '+k,e)}};
+  const valid=c=>typeof c==='string'&&Object.hasOwn(CLS.K,c);
+  const on=u=>!!(u&&u.hero&&MC.mmo&&valid(u.cls)&&Array.isArray(u.st));
+  const D=u=>CLS.K[u.cls];
+  const ppl=c=>valid(c)?Math.max(1,CLS.K[c].ppl|0):5;
+  const cap=(c,lvl)=>ppl(c)*Math.max(0,(lvl|0)-1);
+  const spent=u=>u&&u.st?(u.st[0]|0)+(u.st[1]|0)+(u.st[2]|0)+(u.st[3]|0):0;
+  const free=u=>on(u)?Math.max(0,cap(u.cls,u.lvl)-spent(u)):0;
+  const total=(u,i)=>(D(u).base[i]|0)+(u.st[i]|0);
+
+  // ---------------------------------------------------------------- weapons ----------------------------------------------------------------
+  // the fused weapons two of the class's weapons make (fuseKey with every wrapper on it: the Spirit Tome's tomes too)
+  const reach=new Map();
+  function fusedOf(c){if(reach.has(c))return reach.get(c);const W=CLS.K[c].w,s=new Set();
+    for(const a of W)for(const b of W){if(a===b)continue;let k=null;try{k=fuseKey(a,b)}catch(e){}if(k)s.add(k)}reach.set(c,s);return s}
+  function wields(c,k){if(!valid(c)||!k)return true;return CLS.K[c].w.includes(k)||!!(FUSED[k]&&fusedOf(c).has(k))}
+  const canWield=(u,k)=>!on(u)||wields(u.cls,k);
+  // a weapon for this hero's class: one that fuses with what it holds when the backup slot is empty, else any of its own
+  function pickFor(u){const W=D(u).w.filter(k=>!FUSED[k]&&WEAPONS[k]);if(!W.length)return D(u).start;
+    if(u.wk&&!u.wk2&&!FUSED[u.wk]){const f=W.filter(k=>k!==u.wk);if(f.length)return f[Math.floor(Math.random()*f.length)]}
+    return W[Math.floor(Math.random()*W.length)]}
+
+  // ---------------------------------------------------------------- the numbers ----------------------------------------------------------------
+  // after the hero's usual numbers (b.js recalc): the level's growth comes down to its share, the points add theirs
+  function apply(u){const K=D(u),L=Math.max(0,u.lvl-1),p=u.st,M=CLS.LAM,Wp=wdef(u);
+    u.maxHp=Math.max(1,Math.round(u.maxHp+(HB.hp*(K.hpK-1)+HG.hp*((M.hp-1)*L+K.hpVit*p[2]))*(1+(u.hpB||0))));
+    u.maxMp=Math.max(0,Math.round(u.maxMp+HB.mp*(K.mpK-1)+HG.mp*((M.mp-1)*L+K.mpEne*p[3])));
+    u.hpRegen=Math.max(0,u.hpRegen+HG.hpR*((M.hp-1)*L+K.hpVit*p[2]));
+    u.mpRegen=Math.max(0,u.mpRegen+HG.mpR*((M.mp-1)*L+K.mpEne*p[3])*(1+(Wp.mpR||0)));
+    u.armorV+=K.armor+HG.armor*((M.armor-1)*L+K.armorAgi*p[1]);
+    const g0=HB.dmg+HG.dmg*L,g1=HB.dmg+HG.dmg*(M.dmg*L+K.dmgStr*p[0]+K.dmgAgi*p[1]+K.dmgEne*p[3]);u.atkDmg*=Math.max(.05,g1/Math.max(1,g0));
+    const a0=1+HG.as*L,a1=1+HG.as*(M.as*L+K.asAgi*p[1]);u.atkCdBase*=a0/Math.max(.2,a1*(K.asK||1));
+    u.spA=.012*((M.sp-1)*u.lvl+K.spEne*p[3])+(K.sp||0);   // b.js spellAmp adds it
+    u.crB=(K.crit||0)+(K.critAgi||0)*p[1];                  // b.js crit chance adds it
+    u.spdBase*=K.moveK||1}
+  {const rc=recalc;recalc=function(u,full){
+    if(!on(u)){if(u&&u.hero){u.spA=0;u.crB=0}return rc.apply(this,arguments)}
+    const hr=u.maxHp>1?u.hp/u.maxHp:1,mr=u.maxMp>0?u.mp/u.maxMp:1;rc.apply(this,arguments);
+    try{apply(u)}catch(e){warn('recalc',e)}
+    if(full){u.hp=u.maxHp;u.mp=u.maxMp}else{u.hp=Math.max(1,Math.min(u.maxHp,u.maxHp*hr));u.mp=Math.min(u.maxMp,u.maxMp*mr)}}}
+  // what the stat window shows (the host's numbers; a screen reads them from its snapshot)
+  const atkRate=u=>1/Math.max(AS_MIN||.18,u.atkCdBase||1);
+  const critOf=u=>{const W=u.wk?wdef(u):null;return Math.min(1,((W&&W.crit)||0)+CRIT_BASE+(u.crB||0))};
+
+  // ---------------------------------------------------------------- the host ----------------------------------------------------------------
+  function spend(u,k,n){if(!on(u)||!(k>=0&&k<4))return 0;n=Math.min(Math.max(1,n|0),free(u),999);if(n<=0)return 0;
+    u.st[k]+=n;recalc(u);if(isHuman(u))emit({t:'s',n:'learn',x:u.x|0,y:u.y|0,g:1,v:[u.id]});return n}
+  const resetCost=u=>u.lvl<=10?0:Math.round(CLS.RESET*u.lvl);
+  function reset(u){if(!on(u)||!spent(u))return false;const c=resetCost(u);
+    if((u.gold|0)<c){if(isHuman(u))fxTextFor(u.x,u.y-84,`🪙 คืนแต้มต้องใช้ ${c} ทอง`,'#ffcf8a',1.6,[u.id]);return false}
+    u.gold-=c;u.st=[0,0,0,0];recalc(u);if(isHuman(u))fxTextFor(u.x,u.y-84,'↺ คืนแต้มสเตตัสแล้ว','#bfe3ff',1.6,[u.id]);return true}
+  {const ho=hostOnData;hostOnData=function(cid,d){
+    if(d&&(d.t==='st'||d.t==='sr')&&MC.mmo){const u=units.find(q=>q.ctrl===cid);if(u&&state==='play'&&!u.dead){
+        try{if(d.t==='st')spend(u,d.k|0,d.n|0);else reset(u)}catch(e){warn('spend',e)}}return}
+    return ho.apply(this,arguments)}}
+  // every new level: the points it brings, said once
+  {const gx=gainXp;gainXp=function(u,x){const L0=u&&u.lvl;const r=gx.apply(this,arguments);
+    try{if(on(u)&&u.lvl>L0&&isHuman(u))fxTextFor(u.x,u.y-96,`+${ppl(u.cls)*(u.lvl-L0)} แต้มสเตตัส · กด U`,'#9fe3ff',1.8,[u.id])}catch(e){}return r}}
+
+  // ---------------------------------------------------------------- weapons the class cannot hold ----------------------------------------------------------------
+  const noText=(u,k)=>`🚫 ${D(u).n} ใช้อาวุธนี้ไม่ได้`+(WEAPONS[k]?` · ${WEAPONS[k].ic} ${WEAPONS[k].n}`:'');
+  {const ws=wSlot;wSlot=function(u,it){if(on(u)&&it&&!canWield(u,it.wk))return'no';return ws.apply(this,arguments)}}
+  {const ew=equipWeapon;equipWeapon=function(u,it){
+    if(on(u)&&it&&!canWield(u,it.wk)){if(isHuman(u)&&gameT-(u._noT||-9)>1){u._noT=gameT;fxTextFor(u.x,u.y-84,noText(u,it.wk),'#ffb6a6',1.5,[u.id])}return}
+    return ew.apply(this,arguments)}}
+  // the pick-up button skips them (b.js swapCandidate, read by the screen's 🔄 prompt)
+  {const sc=swapCandidate;swapCandidate=function(u){const it=sc.apply(this,arguments);if(!it||!on(u)||canWield(u,it.wk))return it;
+    let best=null,bd=1e9;for(const i of items){if(i.dead||i.k!=='w'||!canWield(u,i.wk)||(i.wk===u.wk||i.wk===u.wk2)&&!(CURSED&&i.wk===u.wk&&i.tier>=u.wt&&itWV(i)!==(u.wv|0)))continue;
+      const d=dist(u,i);if(d>u.r+52||d>=bd)continue;best=i;bd=d}return best}}
+
+  // ---------------------------------------------------------------- drops for the class ----------------------------------------------------------------
+  let looter=null;
+  function lootFor(u,f,self,args){const was=looter;looter=on(u)?u:was;try{return f.apply(self,args)}finally{looter=was}}
+  {const di=dropItem;dropItem=function(it){
+    if(looter&&it&&it.k==='w'&&it.wk&&!FUSED[it.wk]&&!canWield(looter,it.wk))try{it.wk=pickFor(looter)}catch(e){warn('drop',e)}
+    return di.apply(this,arguments)}}
+  {const k=kill;kill=function(t,src){return lootFor(src&&src.hero?src:null,k,this,arguments)}}
+  {const o=openBox;openBox=function(u){return lootFor(u,o,this,arguments)}}
+  // walking over a weapon the class cannot hold: said once (instead of b.js's "press 🔄 to take it")
+  {const tp=tryPickup;tryPickup=function(u){
+    if(on(u)&&isHuman(u))for(const it of items){if(it.dead||Math.abs(it.x-u.x)>60||Math.abs(it.y-u.y)>60||it.k!=='w'||canWield(u,it.wk)||dist(u,it)>u.r+20)continue;
+      it.hint=it.hint||{};if(!it.hint[u.id]){it.hint[u.id]=1;fxTextFor(it.x,it.y-34,noText(u,it.wk),'#ffb6a6',1.4,[u.id])}}
+    return lootFor(u,tp,this,arguments)}}
+
+  // ---------------------------------------------------------------- the character (arena-hunt.js save) ----------------------------------------------------------------
+  // a save's class and points, checked like any field: points past what the level allows are all handed back
+  function checkSave(o,s){if(!o||!valid(o.cls))return;s.cls=o.cls;
+    const st=[0,1,2,3].map(i=>{const v=o.st&&o.st[i];return Number.isInteger(v)&&v>=0&&v<=99999?v:0});
+    s.st=st.reduce((a,b)=>a+b,0)<=cap(s.cls,s.lvl)?st:[0,0,0,0]}
+  // a character that had no class takes one: no points spent yet (the free ones are every level's), and what the class cannot hold
+  // becomes the class's own weapon of the same grade, traits and runes kept
+  function adopt(s,c){s.cls=c;s.st=[0,0,0,0];const K=CLS.K[c],own=K.w.filter(k=>!FUSED[k]&&WEAPONS[k]);
+    const fit=(k,other)=>{if(!k||wields(c,k))return k;if(FUSED[k]){const f=[...fusedOf(c)];return f.length?f[0]:K.start}return own.find(w=>w!==other)||K.start};
+    s.wk=fit(s.wk,s.wk2);s.wk2=fit(s.wk2,s.wk);
+    if(s.wk2&&s.wk2===s.wk){const o=own.find(w=>w!==s.wk);if(o)s.wk2=o;else{s.wk2=null;s.wt2=-1;s.wv2=0}}
+    if(!s.wk){s.wk=K.start;s.wt=Math.max(0,s.wt|0);s.wv=s.wv|0}return s}
+  // a new character: its class's weapon in hand
+  function create(s,c){s.cls=c;s.st=[0,0,0,0];s.wk=CLS.K[c].start;s.wt=0;s.wv=0;s.wk2=null;s.wt2=-1;s.wv2=0;return s}
+  // may this account make (or turn an old character into) this class: top = its highest level on the server
+  const allowed=(c,top)=>valid(c)&&(!CLS.K[c].lock||(top|0)>=CLS.HYB);
+
+  // ---------------------------------------------------------------- the network ----------------------------------------------------------------
+  const idx=c=>valid(c)?KEYS.indexOf(c):-1;
+  const fromIdx=i=>KEYS[i|0]||null;
+  // the host: each screen's own hero numbers (its class, points and what they make)
+  {const sf=snapFor;snapFor=function(cid,c,budget){const S=sf.call(this,cid,c,MC.mmo?budget-90:budget);
+    try{if(MC.mmo){const u=units.find(q=>q.ctrl===cid);if(on(u))S.cs=[idx(u.cls),u.st[0],u.st[1],u.st[2],u.st[3],free(u),Math.round(atkRate(u)*100),
+        Math.round(spellAmp(u)*100),Math.round(critOf(u)*100),Math.round(u.hpRegen*10),Math.round(u.mpRegen*10),resetCost(u)]}}catch(e){warn('snap',e)}
+    return S}}
+  // a screen: its own hero's numbers; a point just pressed keeps showing until the host has it
+  {const as=applySnap;applySnap=function(d){const fresh=d&&d.n>net.lastN;const r=as.apply(this,arguments);
+    try{if(fresh&&d.cs){const me=UMAP.get(myId),c=d.cs;if(me){me.cls=fromIdx(c[0]);const st=c.slice(1,5).map(v=>v|0);
+        if(me.stT&&performance.now()<me.stT&&me.st)for(let i=0;i<4;i++)st[i]=Math.max(st[i],me.st[i]|0);
+        me.st=st;me.clsN={rate:c[6]/100,sp:c[7]/100,crit:c[8]/100,hpR:c[9]/10,mpR:c[10]/10,reset:c[11]|0};ui.dirty=1}}}catch(e){warn('apply',e)}
+    return r}}
+  // the heroes in the start (arena-mmo.js adds each one's class to its row)
+  {const cs=clientStart2;clientStart2=function(d){const r=cs.apply(this,arguments);
+    try{if(MC.mmo&&d&&Array.isArray(d.heroes))for(const h of d.heroes){const u=UMAP.get(h[0]);if(u&&h.length>5)u.cls=fromIdx(h[5])}}catch(e){warn('start',e)}
+    return r}}
+  // a point pressed on this screen
+  function press(k,n){const me=ME();if(!on(me)||me.dead)return;n=Math.min(Math.max(1,n|0),free(me));if(n<=0)return;
+    if(net.mode==='client'){netSend({t:'st',k,n});me.st[k]+=n;me.stT=performance.now()+600;AU.play('learn')}else spend(me,k,n);ui.dirty=1}
+  function askReset(){const me=ME();if(!on(me))return;if(net.mode==='client')netSend({t:'sr'});else reset(me);ui.dirty=1}
+  // others' names carry their class
+  {const dn=arenaDisplayName;arenaDisplayName=function(u){const n=dn.apply(this,arguments);return u&&MC.mmo&&u.hero&&valid(u.cls)?CLS.K[u.cls].ic+' '+n:n}}
+
+  // ---------------------------------------------------------------- the stat window (U) ----------------------------------------------------------------
+  const ui={root:null,btn:null,open:false,dirty:1,step:1,t:0};
+  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+  // what a point in each stat gives this class (the main ones first)
+  function effects(c){const K=CLS.K[c],out=[[],[],[],[]],add=(i,v,t)=>{if(v>0)out[i].push([v,t])};
+    add(0,K.dmgStr,'ดาเมจ');add(1,K.dmgAgi,'ดาเมจ');add(1,K.asAgi,'ความเร็วโจมตี');add(1,K.armorAgi,'ป้องกัน');if(K.critAgi)add(1,.01,'คริติคอล');
+    add(2,K.hpVit,'เลือด');add(3,K.dmgEne,'ดาเมจ');add(3,K.mpEne,'มานา');add(3,K.spEne,'พลังสกิล');
+    return out.map(a=>a.length?a.map(x=>x[1]).join(' · '):'—')}
+  function build(){
+    const root=el('section','cls-panel');root.id='clsPanel';root.setAttribute('aria-label','ค่าสเตตัส');
+    const head=el('div','cls-head'),ic=el('span','cls-ic'),who=el('div','cls-who'),nm=el('b','cls-nm'),sub=el('small','cls-sub'),x=el('button','cls-x','✕');
+    nm.setAttribute('translate','no');x.type='button';x.setAttribute('aria-label','ปิดหน้าต่างสเตตัส');who.append(nm,sub);head.append(ic,who,x);
+    const freeRow=el('div','cls-free'),freeL=el('span','','แต้มเหลือ'),freeN=el('b','cls-free-n'),steps=el('span','cls-steps');
+    const stepBtns=[1,10].map(n=>{const b=el('button','cls-step','+'+n);b.type='button';b.dataset.n=n;b.onclick=e=>{e.stopPropagation();ui.step=n;ui.dirty=1};return b});
+    steps.append(...stepBtns);freeRow.append(freeL,freeN,steps);
+    const rows=STAT.map((S,k)=>{const row=el('div','cls-row'),name=el('span','cls-name',`${S[0]} ${S[1]} (${S[2]})`),val=el('b','cls-val'),plus=el('button','cls-plus','+'),eff=el('small','cls-eff');
+      plus.type='button';plus.setAttribute('aria-label',`เพิ่ม${S[1]}`);plus.onclick=e=>{e.stopPropagation();press(k,ui.step)};
+      row.append(name,val,plus,eff);return{row,val,plus,eff}});
+    const list=el('div','cls-rows');list.append(...rows.map(r=>r.row));
+    const der=el('div','cls-derived'),foot=el('div','cls-foot'),rs=el('button','cls-reset'),hint=el('small','cls-hint','ปุ่มลัด U');rs.type='button';
+    rs.onclick=e=>{e.stopPropagation();if(!ui.sure){ui.sure=1;ui.dirty=1;return}ui.sure=0;askReset()};foot.append(rs,hint);
+    x.onclick=e=>{e.stopPropagation();toggle(false)};
+    for(const ev of['pointerdown','touchstart','mousedown'])root.addEventListener(ev,e=>e.stopPropagation());
+    root.append(head,freeRow,list,der,foot);document.body.append(root);
+    return Object.assign(ui,{root,ic,nm,sub,freeN,stepBtns,rows,der,rs})}
+  function button(){const head=document.querySelector('#huntPanel .hunt-head');if(!head)return null;
+    if(ui.btn&&ui.btn.isConnected)return ui.btn;const b=el('button','cls-btn');b.type='button';b.id='clsBtn';
+    b.addEventListener('pointerdown',e=>e.stopPropagation());b.onclick=e=>{e.preventDefault();e.stopPropagation();toggle()};head.prepend(b);
+    document.getElementById('huntPanel').classList.add('mmo');return ui.btn=b}
+  function toggle(v){ui.open=v===undefined?!ui.open:!!v;ui.sure=0;ui.dirty=1;try{AU.play('click')}catch(e){}paint()}
+  const fmt=v=>Math.round(v).toLocaleString('en-US');
+  function paint(){
+    const me=ME(),live=!!(MC.mmo&&state==='play'&&on(me));
+    if(!live){if(ui.root)ui.root.classList.remove('on');ui.open=false;return}
+    const b=button(),f=free(me);
+    if(b){const t=f>0?`📊 +${f}`:'📊 สเตตัส';if(b.textContent!==t)b.textContent=t;b.classList.toggle('pts',f>0)}
+    if(!ui.open){if(ui.root)ui.root.classList.remove('on');return}
+    if(!ui.root)build();ui.root.classList.add('on');
+    const now=performance.now();if(!ui.dirty&&now-ui.t<250)return;ui.dirty=0;ui.t=now;
+    const K=D(me),N=me.clsN||{rate:atkRate(me),sp:spellAmp(me),crit:critOf(me),hpR:me.hpRegen,mpR:me.mpRegen,reset:resetCost(me)},eff=effects(me.cls);
+    ui.ic.textContent=K.ic;ui.nm.textContent=me.name;ui.sub.textContent=`${K.n} · Lv ${me.lvl}`;ui.freeN.textContent=f;
+    for(const s of ui.stepBtns)s.classList.toggle('on',(+s.dataset.n)===ui.step);
+    ui.rows.forEach((r,k)=>{r.val.textContent=total(me,k);r.plus.disabled=f<=0||me.dead;r.eff.textContent=eff[k]});
+    // damage and health at the HUD's scale (a.js DS, fmtN), as the portrait shows them
+    ui.der.replaceChildren(...[['ดาเมจ',fmtN(me.atkDmg)],['ความเร็วโจมตี',N.rate.toFixed(2)+'/วิ'],['ป้องกัน',(+me.armorV||0).toFixed(1)],
+      ['เลือด',fmtN(me.maxHp)],['มานา',fmt(me.maxMp)],['พลังสกิล','+'+Math.round(N.sp*100)+'%'],['คริติคอล',Math.round(N.crit*100)+'%'],
+      ['ฟื้นเลือด',fmtN(N.hpR)+'/วิ']].map(([a,v])=>{const d=el('div','cls-d'),k=el('span','',a),b2=el('b','',v);d.append(k,b2);return d}));
+    const sp=spent(me);ui.rs.disabled=!sp;
+    ui.rs.textContent=ui.sure?(N.reset?`แตะอีกครั้ง · ใช้ ${fmt(N.reset)} ทอง`:'แตะอีกครั้งเพื่อคืนแต้ม'):(N.reset?`↺ คืนแต้ม (${fmt(N.reset)} ทอง)`:'↺ คืนแต้ม (ฟรีถึง Lv 10)')}
+  {const dh=drawHUD;drawHUD=function(){const r=dh.apply(this,arguments);try{paint()}catch(e){warn('hud',e)}return r}}
+  addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT'||state!=='play'||e.repeat||!MC.mmo)return;
+    if(e.code==='KeyU'){if(on(ME()))toggle()}else if(e.code==='Escape'&&ui.open)toggle(false)});
+
+  return{KEYS,STAT,valid,on,ppl,cap,free,spent,total,canWield,wields,fusedOf,pickFor,apply,spend,reset,resetCost,checkSave,adopt,create,allowed,
+    idx,fromIdx,press,toggle,effects,atkRate,critOf,get open(){return ui.open}};
+})();
+
+// ===================== THE ONLINE WORLD'S CHARACTER WINDOW · หน้าเลือกตัวละคร (MMORPG phase 1, owner 2026-12-07) =====================
+// The menu dialog's online part (arena-hunt.js dialog → mount), like MU's character select: the account's characters on the server
+// (up to MMO.SLOTS), making a new one (a name and a class, arena-class.js), giving an old one that has no class its class, deleting one
+// (tapped twice), and entering the world with the one picked. The copy this browser kept shows at once, the server's list when it comes.
+// The hybrid class shows locked until one of the account's characters reaches CLS.HYB (the server checks again).
+const ArenaChars=window.ArenaChars=(()=>{
+  'use strict';
+  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+  const btn=(cls,text,fn)=>{const b=el('button',cls,text);b.type='button';b.onclick=e=>{e.preventDefault();fn(e)};return b};
+  const noTr=(tag,cls,text)=>{const e=el(tag,cls,text);e.setAttribute('translate','no');return e};
+  // a line that names a character: the words and the name apart, so a translation never touches the name
+  const named=(e,before,nm,after)=>{e.replaceChildren(before,noTr('span','',nm),after||'');return e};
+  let box=null,done=null,list=null,mode='',sel=-1,pick=null,sure=-1,touched=false,name='',msg='';
+  const slots=()=>{const out=[];if(list)for(let i=0;i<MMO.SLOTS;i++)if(list.slots[i])out.push(Object.assign({slot:i},list.slots[i]));return out};
+  const freeSlot=()=>{for(let i=0;i<MMO.SLOTS;i++)if(!list||!list.slots[i])return i;return -1};
+  const top=()=>Math.max((list&&list.top)|0,...slots().map(s=>s.lvl|0),0);
+  const K=c=>CLS.K[c];
+  // the window opens: the last one played picked (none: straight to making one)
+  function mount(b,onDone){box=b;done=onDone;list=null;mode='';sel=-1;pick=null;sure=-1;touched=false;name=myName();msg='';
+    ArenaMMO.info(c=>{list=c;const S=slots();
+      if(!touched||!S.some(s=>s.slot===sel)){if(S.length){let best=S[0];for(const s of S)if((s.saved||0)>(best.saved||0))best=s;sel=best.slot;mode='list'}else{sel=-1;mode='create'}}
+      if(box&&box.isConnected)render()})}
+  function go(opt){if(done)done();ArenaMMO.enter(opt)}
+  function classGrid(){const g=el('div','mmo-classes');g.setAttribute('role','radiogroup');g.setAttribute('aria-label','อาชีพ');const T=top();
+    for(const c of ArenaClass.KEYS){const D=K(c),locked=D.lock&&T<CLS.HYB,b=btn('mmo-cls'+(pick===c?' sel':'')+(locked?' locked':''),'',()=>{if(locked)return;touched=true;pick=c;render()});
+      b.dataset.c=c;b.setAttribute('role','radio');b.setAttribute('aria-checked',pick===c?'true':'false');if(locked)b.setAttribute('aria-disabled','true');
+      b.append(el('span','mmo-cls-ic',D.ic),el('b','mmo-cls-n',D.n),el('small','mmo-cls-w',locked?`🔒 ต้องมีตัวละคร Lv ${CLS.HYB}`:D.w.filter(k=>WEAPONS[k]).map(k=>WEAPONS[k].ic).join(' ')));
+      g.append(b)}
+    return g}
+  function classInfo(c){const D=K(c),i=el('div','mmo-cls-info');
+    const head=el('div','mmo-cls-head');head.append(el('b','',`${D.ic} ${D.n}`),el('span','mmo-cls-tip',D.tip));
+    const w=el('div','mmo-cls-row');w.append(el('span','mmo-k','อาวุธที่ใช้ได้'),el('span','',D.w.filter(k=>WEAPONS[k]).map(k=>WEAPONS[k].ic+' '+WEAPONS[k].n).join(' · ')));
+    const st=el('div','mmo-cls-row');st.append(el('span','mmo-k','ค่าเริ่มต้น'),el('span','',ArenaClass.STAT.map((S,k)=>`${S[0]} ${D.base[k]}`).join('  ')+`  · +${D.ppl} แต้มต่อเลเวล`));
+    const bd=el('div','mmo-cls-row');bd.append(el('span','mmo-k','แนวทางแจกแต้ม'),el('span','',D.build));
+    i.append(head,w,st,bd);return i}
+  function render(){if(!box)return;const S=slots(),cur=S.find(s=>s.slot===sel),parts=[];
+    if(mode==='list'){
+      const head=el('div','mmo-chars-head');head.append(el('span','','ตัวละครของคุณ'),el('span','mmo-count',`${S.length}/${MMO.SLOTS}`));
+      const ul=el('div','mmo-list');ul.setAttribute('role','listbox');ul.setAttribute('aria-label','ตัวละครของคุณ');
+      for(const s of S){const D=s.cls&&K(s.cls),r=btn('mmo-char'+(s.slot===sel?' sel':''),'',()=>{touched=true;sel=s.slot;sure=-1;msg='';render()});
+        r.dataset.slot=s.slot;r.setAttribute('role','option');r.setAttribute('aria-selected',s.slot===sel?'true':'false');
+        r.append(el('span','mmo-ic',D?D.ic:'❔'),noTr('span','mmo-nm',s.name),
+          el('span','mmo-meta',D?`${D.n} · Lv ${s.lvl} · บอส ${s.beatN|0}/${HUNT.BOSS.length}`:`Lv ${s.lvl} · ยังไม่ได้เลือกอาชีพ`));ul.append(r)}
+      if(S.length<MMO.SLOTS)ul.append(btn('mmo-char mmo-new','＋ สร้างตัวละครใหม่',()=>{touched=true;mode='create';pick=null;sure=-1;msg='';name=myName();render()}));
+      parts.push(head,ul);
+      if(cur){const D=cur.cls&&K(cur.cls),enter=btn('go hunt-world','',()=>{
+          if(D)go({slot:cur.slot});else{touched=true;mode='class';pick=null;msg='';render()}});enter.id='huntWorld';
+        named(enter,D?'🌍 เข้าโลกด้วย ':'เลือกอาชีพให้ ',cur.name);
+        const del=btn('go ghost small mmo-del'+(sure===cur.slot?' sure':''),'',()=>{
+          if(sure!==cur.slot){sure=cur.slot;msg='ลบแล้วกู้คืนไม่ได้';render();return}
+          sure=-1;msg='กำลังลบ…';render();ArenaMMO.del(cur.slot,ok=>{msg=ok?'':'ลบไม่สำเร็จ ลองอีกครั้ง';if(ok){touched=false;mount(box,done)}else render()})});
+        del.id='mmoDel';if(sure===cur.slot)named(del,'แตะอีกครั้งเพื่อลบ ',cur.name,' ถาวร');else named(del,'🗑 ลบตัวละคร ',cur.name);parts.push(enter,del)}}
+    else{
+      const cls=mode==='class',head=el('div','mmo-chars-head');head.append(cls&&cur?named(el('span'),'เลือกอาชีพให้ ',cur.name):el('span','','สร้างตัวละครใหม่'));parts.push(head);
+      if(cls&&cur)parts.push(el('p','mmo-note',`ตัวละครนี้มาจากก่อนมีอาชีพ · แต้มสเตตัสตามเลเวล ${ArenaClass.cap(pick||'knight',cur.lvl)} แต้มให้แจกเอง · อาวุธที่อาชีพใช้ไม่ได้เปลี่ยนเป็นของอาชีพระดับเดียวกัน`));
+      if(!cls){const lab=el('label','mmo-name'),inp=el('input');inp.id='mmoName';inp.maxLength=12;inp.value=name;inp.autocomplete='off';inp.setAttribute('translate','no');
+        inp.oninput=()=>{touched=true;name=inp.value};lab.append(el('span','','ชื่อตัวละคร'),inp);parts.push(lab)}
+      parts.push(classGrid());
+      if(pick)parts.push(classInfo(pick));else parts.push(el('p','mmo-note','เลือกอาชีพ · อาวุธที่ใช้ได้และค่าเริ่มต้นต่างกัน · เปลี่ยนอาชีพภายหลังไม่ได้'));
+      const ok=btn('go hunt-world',pick?(cls?`🌍 เข้าโลกเป็น${K(pick).n}`:`🌍 สร้างตัวละครและเข้าโลก · ${K(pick).ic} ${K(pick).n}`):'เลือกอาชีพก่อน',()=>{
+        if(!pick)return;if(cls&&cur){go({slot:cur.slot,cls:pick});return}
+        const i=freeSlot();if(i<0){msg='ช่องตัวละครเต็มแล้ว ลบตัวเก่าก่อน';render();return}
+        const n=cleanName(name).slice(0,12);if(!n){msg='ตั้งชื่อตัวละครก่อน';render();return}go({slot:i,cls:pick,name:n})});
+      ok.id='huntWorld';ok.disabled=!pick;parts.push(ok);
+      if(S.length)parts.push(btn('go ghost small mmo-back','‹ กลับไปรายชื่อตัวละคร',()=>{mode='list';msg='';render()}))}
+    const m=el('p','hunt-warn mmo-warn',msg);m.setAttribute('aria-live','polite');parts.push(m);
+    box.replaceChildren(...parts)}
+  return{mount,render,get mode(){return mode},get sel(){return sel}};
 })();
 
 // Skill slots (owner 2026-12-05: "ปรับระยะสกิว เปลี่ยนสกิว"): a weapon's Q / E / R running another weapon's skill, as the World
@@ -15679,7 +16015,8 @@ return {
   // the version the match plays (0 = the build's own) and why a published one was turned down
   project() { return { v: ArenaProject.liveVersion(), err: projErr } },
   // ch: in the online world, the player's character as their account keeps it (null: a new one)
-  join(cid, hello, ch) { if (world) ArenaMMO.join(cid, hello, ch); else hostJoin(cid, hello) },
+  // ex: what the room knows of the player's account (top: its highest level, for the online world's hybrid class)
+  join(cid, hello, ch, ex) { if (world) ArenaMMO.join(cid, hello, ch, ex); else hostJoin(cid, hello) },
   msg(cid, d) { hostOnData(cid, d) },
   knows(cid) { return !!net.cl[cid] },
   // a player whose hero is still in the match: worth keeping the room for when they leave (arena-rejoin.js brings them back)
@@ -15726,7 +16063,9 @@ return {
     if (!world || !WD) return null;
     const t = WD.villages.find(v => v.main) || WD.villages[0];
     const heroes = units.filter(u => u.hero).map(u => ({ name: u.name, lvl: u.lvl, wt: u.wt, gold: u.gold | 0, village: ArenaHunt.nearVillage(u),
-      town: Math.round(Math.hypot(u.x - t.x, u.y - t.y)) }));
+      town: Math.round(Math.hypot(u.x - t.x, u.y - t.y)), id: u.id, ctrl: u.ctrl, cls: u.cls || null, st: u.st ? u.st.slice() : null, free: ArenaClass.free(u),
+      wk: u.wk, wk2: u.wk2 || null, hp: u.maxHp, mp: u.maxMp, dmg: +u.atkDmg.toFixed(1), armor: +u.armorV.toFixed(2), cd: +u.atkCdBase.toFixed(3),
+      sp: +spellAmp(u).toFixed(3), spd: +u.spdBase.toFixed(1), x: u.x | 0, y: u.y | 0 }));
     let near = null, far = null, off = 0;
     for (const c of WD.camps) {
       if (c.tier === 'boss') continue;
@@ -15744,6 +16083,22 @@ return {
     return { heroes, maxl: MAXL, wk: WK[0], zones: { near, far, off: +off.toFixed(3), greyXp: m0 ? +ArenaMMO.xpK(m0, { lvl: 30 }).toFixed(2) : null, fairXp: m0 ? ArenaMMO.xpK(m0, { lvl: 4 }) : null } };
   },
   // the day/night clock's shift, for the tests
+  // the online world's class rules, for the tests (the room never calls this): put a weapon of kind arg at a hero's feet, give it XP,
+  // or have it beat the arg nearest monsters (what they drop comes back)
+  mmoDo(cid, what, arg) {
+    const u = units.find(q => q.hero && q.ctrl === cid);
+    if (!world || !u) return null;
+    if (what === 'item') { dropItem({ k: 'w', x: u.x + 12, y: u.y, wk: arg, tier: 1 }); return items[items.length - 1].id }
+    if (what === 'xp') { gainXp(u, arg); return u.lvl }
+    if (what === 'kill') {
+      const n0 = nextItemId, got = [];
+      const mobs = units.filter(q => q.mob && !q.dead && !q.hb && !q.pet && q.camp >= 0).sort((a, b) => dist(a, u) - dist(b, u)).slice(0, arg | 0);
+      for (const m of mobs) kill(m, u);
+      for (const i of items) if (i.id >= n0 && i.k === 'w') got.push(i.wk);
+      return got;
+    }
+    return null;
+  },
   clock() { return { night: isNight(), off: DN_OFF, zone: zone.st, zt: zone.t } },
   // the numbers this match runs with that the World Editor sets (match events, loot, bots), for the tests
   tuning() {

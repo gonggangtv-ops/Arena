@@ -1,0 +1,75 @@
+/* The online world's classes (arena-class.js: the stat window) and its character window in the menu dialog (arena-mmo-chars.js) */
+.hunt-world-box{margin:0 0 6px}
+.mmo-chars-head{display:flex;align-items:baseline;gap:8px;margin:2px 0 6px;color:#f0deb0;font-weight:700;letter-spacing:.02em}
+.mmo-count{margin-left:auto;color:#a99a76;font-weight:600;font-variant-numeric:tabular-nums}
+.mmo-list{display:grid;gap:4px;margin:0 0 10px}
+.mmo-char{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:8px 10px;
+  border:1px solid #8a7a5a55;border-radius:2px;background:#0d151fcc;color:#e6dfcc;font:600 14px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer}
+.mmo-char:hover,.mmo-char:focus-visible{border-color:#cdb27a;outline:none;background:#152130}
+.mmo-char.sel{border-color:#e8c26e;background:linear-gradient(90deg,#e8c26e1f,#0d151fcc 70%);box-shadow:inset 3px 0 #e8c26e}
+.mmo-ic{font-size:20px;text-align:center}
+.mmo-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff1cf}
+.mmo-meta{color:#b8ad93;font-size:12px;font-weight:500;white-space:nowrap}
+.mmo-new{grid-template-columns:1fr;justify-items:center;color:#cfe3f2;border-style:dashed;border-color:#7fb3d977;background:#0b1620aa}
+.hunt-dialog .mmo-del{margin-top:2px}
+.hunt-dialog .mmo-del.sure{border-color:#e08a8a;color:#ffd0c8}
+.mmo-name{display:grid;gap:4px;margin:0 0 10px;color:#cdbf9c;font-size:12px}
+.mmo-name input{box-sizing:border-box;width:100%;padding:8px 10px;border:1px solid #8a7a5a88;border-radius:2px;background:#0b121b;color:#fff1cf;font:600 15px system-ui,sans-serif}
+.mmo-name input:focus{outline:none;border-color:#e8c26e}
+.mmo-classes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:0 0 8px}
+.mmo-cls{display:grid;justify-items:center;align-content:start;gap:2px;min-height:86px;padding:8px 4px 6px;box-sizing:border-box;border:1px solid #8a7a5a55;border-radius:2px;
+  background:#0d151fcc;color:#e6dfcc;font:600 12px/1.25 system-ui,sans-serif;cursor:pointer;text-align:center}
+.mmo-cls:hover,.mmo-cls:focus-visible{border-color:#cdb27a;outline:none}
+.mmo-cls.sel{border-color:#e8c26e;background:linear-gradient(180deg,#e8c26e26,#0d151fcc);box-shadow:0 0 0 1px #e8c26e55}
+.mmo-cls.locked{opacity:.55;cursor:not-allowed}
+.mmo-cls-ic{font-size:24px;line-height:1.1}
+.mmo-cls-n{color:#fff1cf;font-size:13px}
+.mmo-cls-w{color:#b8ad93;font-size:11px;font-weight:500}
+.mmo-cls-info{display:grid;gap:4px;margin:0 0 10px;padding:9px 11px;border:1px solid #e8c26e44;background:#101a26cc;font-size:12px;color:#d8ceb6}
+.mmo-cls-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
+.mmo-cls-head b{color:#ffe7b0;font-size:15px}
+.mmo-cls-tip{color:#c9bfa6}
+.mmo-cls-row{display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px}
+.mmo-k{color:#9f9378}
+.mmo-note{margin:0 0 8px;color:#a9b8c6;font-size:12px}
+.mmo-warn{min-height:1.2em}
+@media(max-width:520px){.mmo-classes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-height:500px){.mmo-cls{min-height:70px;padding:5px 3px}.mmo-cls-ic{font-size:20px}.mmo-char{padding:6px 9px}}
+
+/* the stat window (U) and its button in the tracker's head */
+.hunt-panel.mmo .hunt-title,.hunt-panel.mmo .hunt-count{display:none}
+.cls-btn{padding:4px 8px;border:1px solid #7fb3d9aa;border-radius:2px;background:#0f1d2a;color:#d6ecff;font:700 11px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.cls-btn:hover,.cls-btn:focus-visible{border-color:#cfe8ff;outline:none}
+.cls-btn.pts{border-color:#ffd77a;color:#fff0c6;background:#2a2412;animation:clsPulse 1.2s ease-in-out infinite}
+@keyframes clsPulse{50%{box-shadow:0 0 0 3px #ffd77a33}}
+.cls-panel{position:fixed;left:max(12px,env(safe-area-inset-left));top:96px;z-index:8;display:none;width:300px;max-height:calc(100vh - 110px);overflow-y:auto;box-sizing:border-box;padding:10px 12px;
+  background:linear-gradient(150deg,#1d2936,#080f18);border:1px solid #b29b6f;border-radius:3px;box-shadow:0 6px 24px #000a,inset 0 1px #f4e5bf1a;
+  color:#e6dfcc;font:12px/1.4 system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.cls-panel.on{display:block}
+.cls-head{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:8px;margin-bottom:8px}
+.cls-ic{font-size:24px;text-align:center}
+.cls-who{display:grid;min-width:0}
+.cls-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff1cf;font-size:14px}
+.cls-sub{color:#c9b98c}
+.cls-x{width:28px;height:28px;border:1px solid #8f7d58;border-radius:2px;background:#121b26;color:#e9dcbc;font:700 13px system-ui,sans-serif;cursor:pointer}
+.cls-free{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:6px 8px;border:1px solid #ffd77a44;background:#2a24121f}
+.cls-free-n{color:#ffe08a;font-size:16px;font-variant-numeric:tabular-nums}
+.cls-steps{margin-left:auto;display:flex;gap:3px}
+.cls-step{padding:3px 7px;border:1px solid #6d6450;border-radius:2px;background:#0f1720;color:#cfc6ae;font:600 11px system-ui,sans-serif;cursor:pointer}
+.cls-step.on{border-color:#e8c26e;color:#fff1cf;background:#2b2516}
+.cls-rows{display:grid;gap:5px;margin-bottom:8px}
+.cls-row{display:grid;grid-template-columns:minmax(0,1fr) 44px 30px;grid-template-areas:'n v p' 'e e e';align-items:center;column-gap:6px;padding:5px 6px;border-left:2px solid #e8c26e55;background:#ffffff08}
+.cls-name{grid-area:n;font-weight:700;color:#f0e3c0;white-space:nowrap}
+.cls-val{grid-area:v;text-align:right;color:#fff;font-size:14px;font-variant-numeric:tabular-nums}
+.cls-plus{grid-area:p;width:30px;height:26px;border:1px solid #e8c26e;border-radius:2px;background:#2b2516;color:#ffe7a6;font:800 15px system-ui,sans-serif;cursor:pointer}
+.cls-plus:disabled{border-color:#4d4637;background:#14110b;color:#6d6550;cursor:default}
+.cls-eff{grid-area:e;color:#a99f88;font-size:11px}
+.cls-derived{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin-bottom:8px;padding:6px 8px;border:1px solid #6d7d8f44;background:#0b121bcc}
+.cls-d{display:flex;justify-content:space-between;gap:6px}
+.cls-d span{color:#9fb0c0}
+.cls-d b{color:#eaf3ff;font-variant-numeric:tabular-nums}
+.cls-foot{display:flex;align-items:center;gap:8px}
+.cls-reset{padding:4px 8px;border:1px solid #8f7d58;border-radius:2px;background:#121b26;color:#e9dcbc;font:600 11px system-ui,sans-serif;cursor:pointer}
+.cls-reset:disabled{opacity:.45;cursor:default}
+.cls-hint{margin-left:auto;color:#7f8a96}
+@media(max-height:500px){.cls-panel{top:52px;width:270px;max-height:calc(100vh - 60px);padding:7px 9px}.cls-rows{gap:3px}.cls-row{padding:3px 5px}.cls-derived{font-size:11px}}

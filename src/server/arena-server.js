@@ -42,7 +42,9 @@ const RJ_HOLD = 360000;              // a server-run match with nobody left wait
 const CL_MAX = 40;                   // sockets per room (the game allows 32 players)
 // the online world (MMORPG, arena-mmo.js): channels WRL01–WRL99 the server runs, WORLD_CAP heroes each. Their codes hold L, 0 and 1,
 // which code5() never makes, so a player's room can never take one. A character is kept in ArenaStats (chars), at most CHAR_MAX
-const WORLD_RE = /^WRL\d\d$/, WORLD_CAP = 40, CHAR_MAX = 16384;
+const WORLD_RE = /^WRL\d\d$/, WORLD_CAP = 40, CHAR_MAX = 16384, CHAR_SLOTS = 5;
+// a character's row: slot 0 is the account id itself (the one character before slots), slots 1-4 'id#n'
+const charKey = (id, slot) => (slot | 0) > 0 ? id + '#' + (slot | 0) : id;
 const BUF_TTL = 15000, BUF_CID = 1500000, BUF_ALL = 8000000;   // host messages kept for a client that is reconnecting
 const LIST_TTL = 45000, WAIT_TTL = 8000, HOLD_MS = 10000;      // room cards expire unless the host refreshes them
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
@@ -143,7 +145,15 @@ export default {
     const url = new URL(req.url), p = url.pathname;
     if (!p.startsWith('/mp/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
     if (p.startsWith('/mp/admin/')) return adminApi(req, env, p);
-    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Max-Age': '86400' } });
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Max-Age': '86400' } });
+    if (p === '/mp/char/del' && req.method === 'POST') {
+      // a character of the online world taken off the account for good (the menu asks twice first)
+      const [id, tok] = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').split('.');
+      if (!ACCT_RE.test(id || '') || !TOK_RE.test(tok || '')) return json({ err: 'account' }, 400);
+      const slot = Number(url.searchParams.get('slot'));
+      if (!Number.isInteger(slot) || slot < 0 || slot >= CHAR_SLOTS) return json({ err: 'slot' }, 400);
+      return json(await env.STATS.get(env.STATS.idFromName('stats')).charDel(id, tok, slot));
+    }
     if (req.method !== 'GET') return json({ err: 'method' }, 405);
     if (p === '/mp/char') {
       // the online world's character of the account in the Authorization header (the menu shows it), or nothing
@@ -219,7 +229,7 @@ export class ArenaRoom extends DurableObject {
     this.joins = 0; this.st = 'lobby'; this.pub = 0; this.hostName = ''; this.censusT = 0;
     this.rl = new WeakMap();
     // the online world (startWorld): a player's hero comes in once their account is checked and their character read
-    this.world = false; this.authP = new Map(); this.joining = new Set(); this.charSave = new Map();
+    this.world = false; this.authP = new Map(); this.joining = new Set(); this.charSave = new Map(); this.slots = new Map();
     // what this room costs on the Durable Objects quota since its last report (the back office's usage graph):
     // rq requests to Durable Objects (into this room, and its calls to the lobby and the leaderboard), wm WebSocket
     // messages it received (billed 20:1), s seconds the server-run match kept it awake
@@ -509,28 +519,30 @@ export class ArenaRoom extends DurableObject {
         const o = this.cl.get(c);
         send(o, JSON.stringify({ t: 'kick', why: 'twice' })); this.cl.delete(c); this.forget(c); this.run(() => this.game.leave(c)); shut(o, 4001, 'twice');
       }
-      let ch = null;
-      this.use.rq++;
-      try { ch = await this.stats().charGet(id) } catch (e) {}
+      let ch = null, top = 0;
+      const slot = int(d && d.slot, 0, CHAR_SLOTS - 1);
+      this.use.rq += 2;
+      try { ch = await this.stats().charGet(id, slot); top = await this.stats().charTop(id) } catch (e) {}
       if (!this.game || this.cl.get(cid) !== ws) return;
-      this.run(() => this.game.join(cid, d, ch));
+      this.slots.set(cid, slot);
+      this.run(() => this.game.join(cid, d, ch, { top }));
       this.touch();
     } finally { this.joining.delete(cid); this.authP.delete(cid) }
   }
 
   // the game sends each hero back as it stands (arena-hunt.js {t:'hs'}): kept on their account, one write at a time per account
   keepChar(cid, s) {
-    const id = this.accts.get(cid);
+    const id = this.accts.get(cid), slot = this.slots.get(cid) | 0;
     if (!id || !s || typeof s !== 'object') return;
     const text = JSON.stringify(s);
     if (text.length > CHAR_MAX) return;
-    const w = this.charSave.get(id);
+    const key = charKey(id, slot), w = this.charSave.get(key);
     if (w) { w.next = text; return }
     const run = t => {
       const o = { next: null };
-      this.charSave.set(id, o);
+      this.charSave.set(key, o);
       this.use.rq++;
-      this.stats().charPut(id, t).catch(() => {}).finally(() => { if (o.next) run(o.next); else this.charSave.delete(id) });
+      this.stats().charPut(id, t, slot).catch(() => {}).finally(() => { if (o.next) run(o.next); else this.charSave.delete(key) });
     };
     run(text);
   }
@@ -1035,28 +1047,55 @@ export class ArenaStats extends DurableObject {
       CREATE TABLE IF NOT EXISTS chars(id TEXT PRIMARY KEY, data TEXT, lvl INTEGER, at INTEGER);`);
   }
 
-  // ---- the online world's characters (arena-mmo.js): one per guest account, as the world's game last sent it ----
-  charGet(id) {
+  // ---- the online world's characters (arena-mmo.js): up to CHAR_SLOTS per guest account, as the world's game last sent them ----
+  charGet(id, slot = 0) {
     if (!ACCT_RE.test(id || '')) return null;
-    const r = this.sql.exec('SELECT data FROM chars WHERE id = ?', id).toArray()[0];
+    const r = this.sql.exec('SELECT data FROM chars WHERE id = ?', charKey(id, slot)).toArray()[0];
     try { return r ? JSON.parse(r.data) : null } catch (e) { return null }
   }
-  charPut(id, text) {
+  charPut(id, text, slot = 0) {
     if (!ACCT_RE.test(id || '') || typeof text !== 'string' || text.length > CHAR_MAX) return false;
     let lvl = 1;
     try { lvl = int(JSON.parse(text).lvl, 1, 999) } catch (e) { return false }
-    this.sql.exec('INSERT INTO chars(id, data, lvl, at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, lvl = excluded.lvl, at = excluded.at', id, text, lvl, Date.now());
+    this.sql.exec('INSERT INTO chars(id, data, lvl, at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, lvl = excluded.lvl, at = excluded.at',
+      charKey(id, int(slot, 0, CHAR_SLOTS - 1)), text, lvl, Date.now());
     return true;
   }
-  // the menu's line for this account's character (its token must match)
+  // every character of an account: [{slot, c}] (the row's slot from its key)
+  charRows(id) {
+    if (!ACCT_RE.test(id || '')) return [];
+    const out = [];
+    for (const r of this.sql.exec('SELECT id, data FROM chars WHERE id = ? OR id LIKE ?', id, id + '#%').toArray()) {
+      const slot = r.id === id ? 0 : Number(r.id.slice(id.length + 1));
+      if (!Number.isInteger(slot) || slot < 0 || slot >= CHAR_SLOTS) continue;
+      try { out.push({ slot, c: JSON.parse(r.data) }) } catch (e) {}
+    }
+    return out.sort((a, b) => a.slot - b.slot);
+  }
+  // the account's highest level (a hybrid class needs one character this far)
+  charTop(id) {
+    if (!ACCT_RE.test(id || '')) return 0;
+    const r = this.sql.exec('SELECT MAX(lvl) AS m FROM chars WHERE id = ? OR id LIKE ?', id, id + '#%').toArray()[0];
+    return r && r.m ? r.m | 0 : 0;
+  }
+  async owns(id, tok) {
+    const p = this.sql.exec('SELECT tok FROM players WHERE id = ?', id).toArray()[0];
+    return !!p && p.tok === await sha(tok);
+  }
+  // the menu's character window: this account's characters (its token must match)
   async charInfo(id, tok) {
     meter(this, this.env);
-    const p = this.sql.exec('SELECT tok FROM players WHERE id = ?', id).toArray()[0];
-    if (!p || p.tok !== await sha(tok)) return { none: 1 };
-    const c = this.charGet(id);
-    if (!c) return { none: 1 };
-    const beat = c.beat && typeof c.beat === 'object' ? Object.keys(c.beat).length : 0;
-    return { name: str(c.name, 12), lvl: int(c.lvl, 1, 999), beat, play: Math.max(0, +c.play || 0) | 0, saved: +c.saved || 0 };
+    if (!await this.owns(id, tok)) return { none: 1 };
+    const slots = this.charRows(id).map(({ slot, c }) => ({ slot, name: str(c.name, 12), lvl: int(c.lvl, 1, 999), cls: typeof c.cls === 'string' ? str(c.cls, 16) : null,
+      beat: c.beat && typeof c.beat === 'object' ? Object.keys(c.beat).length : 0, play: Math.max(0, +c.play || 0) | 0, saved: +c.saved || 0 }));
+    if (!slots.length) return { none: 1, slots: [], top: 0 };
+    return { slots, top: Math.max(...slots.map(x => x.lvl)) };
+  }
+  async charDel(id, tok, slot) {
+    meter(this, this.env);
+    if (!await this.owns(id, tok)) return { err: 'account' };
+    this.sql.exec('DELETE FROM chars WHERE id = ?', charKey(id, int(slot, 0, CHAR_SLOTS - 1)));
+    return { ok: 1 };
   }
 
   // one server-run match: every hero's weapon at the end (n), its place (wins, top 5, place sum), the hero's kills and level,
