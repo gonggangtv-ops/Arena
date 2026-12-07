@@ -173,7 +173,9 @@ const LOOKS=[{n:'แดง',c:'#b8322e'},{n:'น้ำเงิน',c:'#2e5cb8'}
 // Arena Royale (owner 2026-11-21, ARX = index only): the map grows north by one step, an old town on a plateau above the waterfall.
 // The world square is 22000 there with the valley moved 2000 south (CY) to make room; The Cursed Realm and classic keep 20000.
 const ARX=CURSED&&!MOON;
-const MS=2,WORLD=ARX?22000:20000,CX=WORLD/2,CY=ARX?12000:10000,MAXL=18,TOTAL_HEROES=32,MAX_HUMANS=32,WL=-5;
+const MS=2,WORLD=ARX?22000:20000,CX=WORLD/2,CY=ARX?12000:10000,TOTAL_HEROES=32,MAX_HUMANS=32,WL=-5;
+// the level cap: 18 in a match; the Boss Hunt (arena-hunt.js) raises it for its kept heroes (setupWorld sets it per match)
+let MAXL=18;
 let DAY=150,NIGHT=100;
 const PHASES=[{w:165,s:84,r:6600},{w:110,s:70,r:4900},{w:88,s:62,r:3500},{w:72,s:55,r:2400},{w:60,s:47,r:1520},{w:50,s:39,r:840},{w:38,s:30,r:360},{w:28,s:28,r:0}];
 const BOT_NAMES=['พายุ','ไฟป่า','เงามืด','สายฟ้า','หมาป่า','นินจา','ทอร์นาโด','เพชฌฆาต','มังกร','ฟีนิกซ์','อสุรา','กระทิง','พยัคฆ์','ราชสีห์','ภูตพราย','นาคา','อัศวินดำ','จิ้งจอก','เหยี่ยว','พรานป่า',
@@ -342,7 +344,8 @@ const AU={ctx:null,mode:lsGet('ar_mute','0')==='1'?2:(+lsGet('ar_snd','0')||0), 
   pickMusic(){if(!this.ctx)return;let m='menu',a=null;
     if(arenaInCombat()&&WD){const me=ME(),L=listener();
       if(me&&!me.dead&&L){for(const u of units){if(!u.hero||u===me||u.dead||!isEnemy(me,u)||Math.abs(u.x-me.x)>700||Math.abs(u.y-me.y)>700)continue;if(dist(u,me)<650){this.combatT=gameT;break}}}
-      const fin=state==='play'&&zone&&(zone.ph>=6||alive<=4),hot=gameT-this.combatT<10||battleHeat()>=1;
+      // the Boss Hunt (arena-hunt.js) has one hero and a still circle: its final track is a boss fight
+      const fin=state==='play'&&zone&&(MC.hunt?typeof ArenaHunt!=='undefined'&&ArenaHunt.bossFight():zone.ph>=6||alive<=4),hot=gameT-this.combatT<10||battleHeat()>=1;
       m=gameOver?null:fin?'final':isNight()?'night':hot?'battle':'day';
       if(this.inCave){a='cave';if(m==='day')m=null}else a=isNight()||gameOver?null:'wind'}
     this.setMusic(m);this.setAmb(this.mode===2?null:a)},
@@ -1162,7 +1165,10 @@ const SIZE_F={S:.27,M:.52,L:1},SIZE_N={S:'เล็ก',M:'กลาง',L:'ใ�
 let MC={n:TOTAL_HEROES,size:'L',ts:1},ARENA={x:CX,y:CY,r:9400,f:1},ASP=null;
 const autoSize=n=>n<=6?'S':n<=16?'M':'L';
 // ts = team size (1 free-for-all, 2 duo, 4 squad); n is rounded up to whole teams
-function normCfg(c){c=c||{};const ts=[1,2,4].indexOf(c.ts|0)>=0?c.ts|0:1;let n=clamp((c.n|0)||TOTAL_HEROES,2,TOTAL_HEROES);n=Math.min(TOTAL_HEROES,Math.ceil(n/ts)*ts);if(n/ts<2)n=ts*2;
+function normCfg(c){c=c||{};
+  // the Boss Hunt (arena-hunt.js): only the players' heroes, all on one side, on the full map
+  if(c.hunt)return{n:clamp(c.n|0,1,4),size:'L',ts:1,hunt:1};
+  const ts=[1,2,4].indexOf(c.ts|0)>=0?c.ts|0:1;let n=clamp((c.n|0)||TOTAL_HEROES,2,TOTAL_HEROES);n=Math.min(TOTAL_HEROES,Math.ceil(n/ts)*ts);if(n/ts<2)n=ts*2;
   return{n,size:SIZE_F[c.size]?c.size:autoSize(n),ts}}
 function genArena(seed,cfg,items){MC=cfg;const f=SIZE_F[cfg.size];ASP=null;ARENA={x:CX,y:CY,r:(cfg.size==='L'&&WD&&WD.city?Math.max(9400,WD.city.far+250,WD.fort?WD.fort.far+250:0):9400)*f,f};   // a full match's first circle covers the Old Town and the Snow Queen's fort (index)if(cfg.size==='L')return;   // no squad starter kits either (2026-11-23)
   let s=((seed|0)^0x5bd1e995^(cfg.n*7919))>>>0;const R=()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};

@@ -18,6 +18,7 @@ window.installArenaMenuUX=function(){
       picture:'M3 5h18v14H3V5Zm0 10 5-5 5 5 3-3 5 5M16 8h.01',
       control:'M8 8h8a6 6 0 0 1 6 6l-1 5h-4l-3-3h-4l-3 3H3l-1-5a6 6 0 0 1 6-6Zm-2 4v4m-2-2h4m9-1h.01M19 15h.01',
       audio:'M3 9h5l5-5v16l-5-5H3V9Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
+      skull:'M12 3a8 8 0 0 0-8 8c0 2.8 1.4 4.6 3.5 5.6V20h9v-3.4c2.1-1 3.5-2.8 3.5-5.6a8 8 0 0 0-8-8Zm-3 7a1.6 1.6 0 1 0 0 3.2A1.6 1.6 0 0 0 9 10Zm6 0a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm-4.5 10v-2.2m3 2.2v-2.2M3 4l3 3m15-3-3 3',
       arrow:'M4 12h16m-6-6 6 6-6 6'
     };
     const icon=key=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.35');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[key]);svg.appendChild(path);return svg;};
@@ -44,6 +45,8 @@ window.installArenaMenuUX=function(){
     menu.querySelector('.moonfall-cloak')?.remove();
     for(const [id,graphic,label,description] of [
       ['soloBtn','sword','เข้าสู่สนาม','เล่นคนเดียว · ฝึกฝนกับบอท'],
+      // the Boss Hunt (arena-hunt.js): the description shows the kept hero once there is one
+      ['huntBtn','skull','ล่าบอส','เก็บเวล · ตัวละครถาวร · บอส 5 ตัว'],
       ['qmBtn','people','จับคู่ด่วน','ออนไลน์ · ผู้เล่นจริง'],
       ['roomsBtn','gate','ห้องออนไลน์','สร้างห้อง · เล่นกับเพื่อน']
     ]){
