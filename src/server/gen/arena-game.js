@@ -2634,11 +2634,14 @@ function hostHandlers(onTaken){let opened=false;return{
   error:t=>{if(t==='unavailable-id'&&onTaken&&!opened){onTaken();return}
     if(opened||NONFATAL.indexOf(t)>=0)return;   // once the lobby is up, keep it: signalling hiccups and dead probes don't matter
     if(state==='lobby'||state==='menu'){menuMsg(t==='room'?'ห้องออนไลน์ของหน้านี้ใช้ไม่ได้ (ต้องล็อกอิน Claude และได้รับเชิญ)':'เชื่อมต่อเซิร์ฟเวอร์ห้องไม่ได้ ตรวจอินเทอร์เน็ต');leaveNet();showMenu()}}}}
-function hostRoom(retry){
-  if(CfT.hold(()=>hostRoom(retry)))return;
+// hunt: 1 makes a Boss Hunt room whatever the form says (arena-hunt.js, the hunt dialog's "เล่นกับเพื่อน")
+function hostRoom(retry,hunt){
+  if(CfT.hold(()=>hostRoom(retry,hunt)))return;
   const T=mpTransport();if(!T){menuMsg(MP_HINT);return}
   leaveNet();net.qm=false;net.tr=T;net.mode='host';net.code=randCode();net.chat=[];
-  if(!retry){net.rname=cleanName($('rname').value)||myName()+(window.ArenaLanguage?.text(' ห้อง')||' ห้อง');net.pw=$('rpw').value.trim().slice(0,12);net.pub=$('rpub').checked;net.lock=!!net.pw}
+  if(!retry){net.rname=cleanName($('rname').value)||myName()+(window.ArenaLanguage?.text(' ห้อง')||' ห้อง');net.pw=$('rpw').value.trim().slice(0,12);net.pub=$('rpub').checked;net.lock=!!net.pw;
+    // the game: a battle royale, or a Boss Hunt with friends (arena-hunt.js), HUNT.ROOM players at most
+    const h=hunt!==undefined?(hunt?1:0):$('rgame')&&$('rgame').value==='1'?1:0;net.cfg=Object.assign({},net.cfg,{hunt:h});if(h)net.cfg.max=huntRoomMax()}
   menuMsg('กำลังสร้างห้อง…','#9fb6b8');
   T.host(T.kind==='peer'?NET_PREFIX+net.code:net.code,hostHandlers(()=>{if((retry||0)<4)hostRoom((retry||0)+1);else{menuMsg('สร้างห้องไม่สำเร็จ ลองอีกครั้ง');leaveNet();showMenu()}}))}
 // ---- quick match: find strangers to play with ----
@@ -2707,7 +2710,7 @@ function hostDrop(cid){
   const u=units.find(u=>u.ctrl===cid);if(u&&state==='play'){u.ctrl=null;u.bot=true;u.ai.pref=u.wk||WK[0];u.name+=' (บอท)';emit({t:'f',s:`${p?p.name:'เพื่อน'} หลุดจากเกม`})}
   if(state==='lobby')pushLobby();else if(!$('end').classList.contains('hidden'))endButtons()}
 function pushLobby(){renderLobby();if(!net.tr)return;net.tr.setState(roomSt());advertise();
-  const m={t:'lobby',players:net.lobby.map(p=>({name:p.name,look:p.look,team:p.team|0})),code:net.code,qm:net.qm?1:0,qt:net.qm?qmLeft():0,name:net.rname,cfg:net.cfg,lock:net.pw?1:0,srv:net.srv?1:0};
+  const m={t:'lobby',players:net.lobby.map(p=>Object.assign({name:p.name,look:p.look,team:p.team|0},net.cfg.hunt&&p.lv?{lv:p.lv|0}:{})),code:net.code,qm:net.qm?1:0,qt:net.qm?qmLeft():0,name:net.rname,cfg:net.cfg,lock:net.pw?1:0,srv:net.srv?1:0};
   for(const cid in net.cl){m.you=net.lobby.findIndex(p=>p.ctrl===cid);net.tr.send(cid,m)}}
 // ---- teams in the lobby: duo / squad rooms let players pick a team; bots fill the rest ----
 function nTeams(){const g=cfgGame(net.cfg,net.lobby.length);return Math.max(2,Math.round(normCfg(g).n/(net.cfg.ts||1)))}
@@ -2717,15 +2720,17 @@ function setTeam(p,k){const ts=net.cfg.ts||1;if(ts<=1||k<0||k>=nTeams()||(p.team
 function fixTeams(){const ts=net.cfg.ts||1;if(ts<=1){for(const p of net.lobby)p.team=0;return}const N=nTeams();const seen={};
   for(const p of net.lobby){let k=p.team|0;if(k>=N||(seen[k]||0)>=ts){k=-1;for(let j=0;j<N;j++)if((seen[j]||0)<ts){k=j;break}if(k<0)k=0}p.team=k;seen[k]=(seen[k]||0)+1}}
 // ---- online rooms: room card, settings, chat ----
-function roomMax(){return net.qm?MAX_HUMANS:clamp(net.cfg.max|0,2,MAX_HUMANS)}
+function roomMax(){return net.qm?MAX_HUMANS:clamp(net.cfg.max|0,2,net.cfg.hunt?huntRoomMax():MAX_HUMANS)}
+// a Boss Hunt room (arena-hunt.js) takes HUNT.ROOM players at most
+const huntRoomMax=()=>window.HUNT&&HUNT.ROOM||4;
 const TS_N={1:'ทุกคนเป็นศัตรู',2:'ทีมละ 2 คน',4:'ทีมละ 4 คน'};
 function roomSt(){return state==='play'||net.starting?'play':net.lobby.length>=roomMax()?'full':'lobby'}
-function roomInfo(){return{t:'ri',v:VER,c:net.code,name:net.rname,host:myName(),n:net.lobby.length,max:roomMax(),st:roomSt(),lock:net.pw?1:0,fill:net.cfg.fill|0,size:net.cfg.size,ts:net.cfg.ts||1}}
+function roomInfo(){return{t:'ri',v:VER,c:net.code,name:net.rname,host:myName(),n:net.lobby.length,max:roomMax(),st:roomSt(),lock:net.pw?1:0,fill:net.cfg.fill|0,size:net.cfg.size,ts:net.cfg.ts||1,hunt:net.cfg.hunt?1:0}}
 function advertise(){if(net.mode!=='host'||!net.tr)return;if(net.tr.kind==='cf'){net.tr.card();return}if(!net.qm&&net.pub&&net.tr.kind==='room')RoomT.advert(roomInfo())}
 const cleanName=s=>String(s==null?'':s).replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,20);
 const cleanMsg=s=>String(s==null?'':s).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,80);
-function cfgGame(c,hum){const f=c.fill|0;return{n:f?Math.max(f,hum):hum,size:c.size,ts:c.ts||1}}
-function cfgText(c,hum){const g=normCfg(cfgGame(c,Math.max(2,hum))),sz=c.size==='A'?'อัตโนมัติ ('+SIZE_N[g.size]+')':SIZE_N[c.size]||'อัตโนมัติ';
+function cfgGame(c,hum){if(c.hunt)return{n:Math.max(1,hum),size:'L',ts:1,hunt:1};const f=c.fill|0;return{n:f?Math.max(f,hum):hum,size:c.size,ts:c.ts||1}}
+function cfgText(c,hum){if(c.hunt)return`👑 ล่าบอสด้วยกัน · 👥 คนจริงสูงสุด ${clamp(c.max|0,2,huntRoomMax())} · ทุกคนใช้ตัวละครที่เก็บไว้ในเครื่องตัวเอง · โลกของเจ้าของห้อง`;const g=normCfg(cfgGame(c,Math.max(2,hum))),sz=c.size==='A'?'อัตโนมัติ ('+SIZE_N[g.size]+')':SIZE_N[c.size]||'อัตโนมัติ';
   return `⚔️ ${TS_N[c.ts||1]} · 👥 คนจริงสูงสุด ${clamp(c.max|0,2,MAX_HUMANS)} · 🤖 ${c.fill?'เติมบอทให้ครบ '+(c.fill|0)+' คน':'ไม่มีบอท'} · 🗺️ แมพ${sz}`}
 function hostChat(n,k,s,sys){const m={n:String(n).slice(0,12),k:k|0,s:String(s).slice(0,80),y:sys?1:0};chatAdd(m);if(net.tr)for(const cid in net.cl)net.tr.send(cid,{t:'ch',m})}
 function chatAdd(m){net.chat.push(m);if(net.chat.length>40)net.chat.splice(0,net.chat.length-40);renderChat()}
@@ -2767,8 +2772,8 @@ function joinRoom(code,pw){
   T.join(code,{t:'hello',v:VER,name:myName(),look:chosenLook,pw:String(pw||'').slice(0,12)},clientHandlers(code,fail))}
 function clientOnData(d){if(!d||!d.t)return;
   switch(d.t){case 'lobby':net.jw=false;net.lobby=Array.isArray(d.players)?d.players:[];net.qm=!!d.qm;net.rname=cleanName(d.name);net.lock=!!d.lock;
-      if(d.cfg&&typeof d.cfg==='object')net.cfg={max:clamp(d.cfg.max|0,2,MAX_HUMANS),fill:clamp(d.cfg.fill|0,0,TOTAL_HEROES),size:SIZE_F[d.cfg.size]||d.cfg.size==='A'?d.cfg.size:'A',ts:[1,2,4].indexOf(d.cfg.ts|0)>=0?d.cfg.ts|0:1};
-      net.lobby=net.lobby.map(p=>({name:cleanName(p&&p.name).slice(0,12)||'?',look:clamp(p&&p.look|0,0,LOOKS.length-1),team:clamp(p&&p.team|0,0,15)}));net.youI=d.you|0;net.srvRoom=!!d.srv;if(d.qm)net.qmEnd=performance.now()+clamp(+d.qt||0,0,120)*1000;if(state!=='lobby'){showLobby();menuMsg('')}else renderLobby();break;
+      if(d.cfg&&typeof d.cfg==='object')net.cfg={max:clamp(d.cfg.max|0,2,MAX_HUMANS),fill:clamp(d.cfg.fill|0,0,TOTAL_HEROES),size:SIZE_F[d.cfg.size]||d.cfg.size==='A'?d.cfg.size:'A',ts:[1,2,4].indexOf(d.cfg.ts|0)>=0?d.cfg.ts|0:1,hunt:d.cfg.hunt?1:0};
+      net.lobby=net.lobby.map(p=>({name:cleanName(p&&p.name).slice(0,12)||'?',look:clamp(p&&p.look|0,0,LOOKS.length-1),team:clamp(p&&p.team|0,0,15),lv:clamp(p&&p.lv|0,0,99)}));net.youI=d.you|0;net.srvRoom=!!d.srv;if(d.qm)net.qmEnd=performance.now()+clamp(+d.qt||0,0,120)*1000;if(state!=='lobby'){showLobby();menuMsg('')}else renderLobby();break;
     case 'full':if(net.qm){qmRequeue();break}menuMsg('ห้องเต็มแล้ว');leaveNet();showMenu();break;
     case 'busy':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้กำลังเล่นอยู่ รอจบเกมก่อน');leaveNet();showMenu();break;
     case 'ver':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้ใช้เกมคนละเวอร์ชัน ให้ทุกคนอัปเดต');leaveNet();showMenu();break;
@@ -2825,13 +2830,16 @@ function broadcastSnaps(){for(const cid in net.cl){const c=net.cl[cid];try{net.t
 function withLoading(fn){$('loading').classList.remove('hidden');setTimeout(()=>{try{fn()}finally{$('loading').classList.add('hidden')}},40)}
 function hostStartMatch(){if(net.starting)return;net.starting=true;withLoading(()=>{try{hostStartMatch2()}finally{net.starting=false}})}
 function hostStartMatch2(){
-  const hunt=ARX&&net.mode!=='host'&&!!window.ArenaHunt?.pending();   // the Boss Hunt, alone: the kept hero on its own world (arena-hunt.js)
+  // the Boss Hunt (arena-hunt.js): alone, the kept hero on its own world; in a Boss Hunt room, every player brings the hero kept in their
+  // own browser to the host's world (it waits until every friend's hero has come in)
+  const room=ARX&&net.mode==='host'&&!net.qm&&!!net.cfg.hunt&&!!window.ArenaHunt;if(room&&!ArenaHunt.forRoom())return;
+  const hunt=room||ARX&&net.mode!=='host'&&!!window.ArenaHunt?.pending();
   const players=net.mode==='host'?net.lobby.slice(0,MAX_HUMANS):hunt?ArenaHunt.players():[{ctrl:'host',name:myName(),look:chosenLook}];
   // the menu's world is ready to play: a battle royale or a new hunt hero takes it; a kept hunt hero goes back to its own world
   let ms;if(!(hunt&&ArenaHunt.hasSeed())&&typeof R3!=='undefined'&&R3.menuReady&&!R3.menuUsed&&view3D){ms=R3.menuSeed;R3.menuUsed=true}
   let cfg=hunt?ArenaHunt.cfg(players.length):{n:TOTAL_HEROES,size:'L'};
   if(net.mode==='host'&&net.qm)cfg={n:Math.max(QM_TOTAL,players.length),size:'A'};
-  else if(net.mode==='host'){if(!(net.cfg.fill|0)&&players.length<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 คน — รอเพื่อนหรือเปิดบอท');return}
+  else if(net.mode==='host'&&!hunt){if(!(net.cfg.fill|0)&&players.length<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 คน — รอเพื่อนหรือเปิดบอท');return}
     fixTeams();if((net.cfg.ts|0)>1&&!(net.cfg.fill|0)&&new Set(players.map(p=>p.team|0)).size<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 ทีม');return}cfg=cfgGame(net.cfg,players.length)}
   const project=ARX?ArenaProject.forMatch():null;net.pv=ARX?ArenaProject.lastVersion():0;   // the game data version: players load the same
   const seed=hostNewGame(players,project?.seed??(hunt?ArenaHunt.seed(ms):ms),cfg,project);if(view3D&&has3D()&&R3.ok)R3.sync();
@@ -3260,18 +3268,22 @@ function renderLobby(){const host=net.mode==='host',search=net.mode==='search',q
   $('lobbyCode').textContent=qm?'⏱ '+qmLeft():net.code;
   $('lobbyTitle').translate=!(room&&net.rname);
   $('lobbyTitle').textContent=room?(net.lock?'🔒 ':'')+(net.rname||'ห้อง '+net.code):qm?'⚡ ดวลผู้เล่นจริง':'';
-  const plRow=(p,i)=>`<div class="pl"><span class="dot" style="background:${LOOKS[clamp(p.look|0,0,7)].c}"></span><span id="roomPlayer-${i}" translate="no">${escapeHtml(p.name)}</span>${i===0&&!net.srvRoom?' 👑':''}${host&&room&&i>0&&p.ctrl?`<button class="kick" data-k="${escapeHtml(p.ctrl)}" title="เชิญออก" aria-label="เชิญออก" aria-describedby="roomPlayer-${i}">✕</button>`:''}</div>`;
-  const ts=room?(net.cfg.ts||1):1;const myI=host?0:(net.youI|0),myT=net.lobby[myI]?net.lobby[myI].team|0:-1;
+  const hunt=room&&!!net.cfg.hunt;
+  const plRow=(p,i)=>`<div class="pl"><span class="dot" style="background:${LOOKS[clamp(p.look|0,0,7)].c}"></span><span id="roomPlayer-${i}" translate="no">${escapeHtml(p.name)}</span>${i===0&&!net.srvRoom?' 👑':''}${hunt&&p.lv?` <small class="lv">Lv ${p.lv|0}</small>`:''}${host&&room&&i>0&&p.ctrl?`<button class="kick" data-k="${escapeHtml(p.ctrl)}" title="เชิญออก" aria-label="เชิญออก" aria-describedby="roomPlayer-${i}">✕</button>`:''}</div>`;
+  const ts=room&&!hunt?(net.cfg.ts||1):1;const myI=host?0:(net.youI|0),myT=net.lobby[myI]?net.lobby[myI].team|0:-1;
   if(search)$('lobbyList').innerHTML='';
   else if(ts>1){const N=nTeams();let h='<div class="teams">';
     for(let k=0;k<N;k++){const mem=net.lobby.map((p,i)=>[p,i]).filter(q=>(q[0].team|0)===k);if(!mem.length&&k>=Math.ceil(net.lobby.length/ts)+1&&k!==myT)continue;
       h+=`<div class="team${k===myT?' me':''}"><h4><span>ทีม ${k+1}</span>${k!==myT&&mem.length<ts?`<button data-t="${k}">เข้าทีม</button>`:''}</h4>`+mem.map(q=>plRow(q[0],q[1])).join('')+'<div class="slot">'+'· ว่าง (บอท)<br>'.repeat(Math.max(0,ts-mem.length))+'</div></div>'}
     $('lobbyList').innerHTML=h+'</div>'}
   else $('lobbyList').innerHTML=net.lobby.map(plRow).join('');
-  $('lobbyStart').classList.toggle('hidden',!host);$('lobbyStart').textContent=qm?'เริ่มเลย':'เริ่มเกม';$('lobbyLeave').textContent=search||qm?'ยกเลิก':'ออกจากห้อง';
+  $('lobbyStart').classList.toggle('hidden',!host);$('lobbyStart').textContent=qm?'เริ่มเลย':hunt?'เริ่มล่าบอส':'เริ่มเกม';$('lobbyLeave').textContent=search||qm?'ยกเลิก':'ออกจากห้อง';
   $('cfgBox').classList.toggle('hidden',!(host&&room));
   if(host&&room){$('cfgMax').value=String(net.cfg.max);$('cfgFill').value=String(net.cfg.fill);$('cfgSize').value=net.cfg.size;$('cfgMode').value=String(net.cfg.ts||1);
-    for(const o of $('cfgMax').options)o.disabled=+o.value<net.lobby.length}
+    $('cfgGame').value=hunt?'1':'0';for(const o of $('cfgGame').options)o.disabled=o.value==='1'&&net.lobby.length>huntRoomMax();
+    // a Boss Hunt room: no teams, bots or map size to pick, and only as many players as HUNT.ROOM
+    for(const id of ['cfgMode','cfgFill','cfgSize'])$(id).closest('label').classList.toggle('hidden',hunt);
+    for(const o of $('cfgMax').options)o.disabled=+o.value<net.lobby.length||hunt&&+o.value>huntRoomMax()}
   const hum=net.lobby.length,mx=roomMax();
   $('lobbyNote').textContent=search?'กำลังค้นหาผู้เล่นจริงที่รออยู่…':qm?`ผู้เล่นจริง ${hum}/${MAX_HUMANS} · หมดเวลาแล้วเริ่มทันที คนไม่ครบเติมบอท (รวม ${Math.max(QM_TOTAL,hum)} คน) · ทุกคนเป็นศัตรู`:
     `ผู้เล่น ${hum}/${mx} · ${cfgText(net.cfg,hum)}`+(host?'':' · รอเจ้าของห้องกดเริ่ม…');
@@ -3360,8 +3372,10 @@ $('roomsBack').onclick=()=>{AU.play('click');roomsCtx=false;menuMsg('');showMenu
 $('roomsRefresh').onclick=()=>{AU.play('click');listRooms(true)};
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();sendChat()});
 $('lobbyList').addEventListener('click',e=>{const b=e.target.closest('.kick');if(b){AU.play('click');kickPlayer(b.dataset.k)}});
-for(const [id,k] of [['cfgMode','ts'],['cfgMax','max'],['cfgFill','fill'],['cfgSize','size']])$(id).addEventListener('change',()=>{if(net.mode!=='host'||net.qm)return;const v=$(id).value;
-  net.cfg=Object.assign({},net.cfg,{[k]:k==='size'?v:+v});if(k==='ts'||k==='fill'||k==='max')fixTeams();lsSet('ar_cfg',JSON.stringify(net.cfg));AU.play('click');pushLobby()});
+for(const [id,k] of [['cfgGame','hunt'],['cfgMode','ts'],['cfgMax','max'],['cfgFill','fill'],['cfgSize','size']])$(id).addEventListener('change',()=>{if(net.mode!=='host'||net.qm)return;const v=$(id).value;
+  if(k==='hunt'&&+v&&net.lobby.length>huntRoomMax()){renderLobby();return}
+  net.cfg=Object.assign({},net.cfg,{[k]:k==='size'?v:+v});if(net.cfg.hunt)net.cfg.max=Math.min(net.cfg.max|0,huntRoomMax());   // a Boss Hunt room keeps HUNT.ROOM players
+  if(k==='ts'||k==='fill'||k==='max'||k==='hunt')fixTeams();if(!net.cfg.hunt)lsSet('ar_cfg',JSON.stringify(net.cfg));AU.play('click');pushLobby()});   // a hunt room's settings are not the next battle royale's
 try{const c=JSON.parse(lsGet('ar_cfg','null'));if(c&&typeof c==='object')net.cfg={max:[2,4,8,16,32].indexOf(c.max|0)>=0?c.max|0:16,fill:[0,8,16,24,32].indexOf(c.fill|0)>=0?c.fill|0:32,size:['A','S','M','L'].indexOf(c.size)>=0?c.size:'A',ts:[1,2,4].indexOf(c.ts|0)>=0?c.ts|0:1}}catch(e){}
 // team pick buttons in the lobby
 $('lobbyList').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;AU.play('click');const k=+b.dataset.t;
@@ -3373,7 +3387,7 @@ function listRooms(force){if(!$('rooms')||$('rooms').classList.contains('hidden'
   const now=performance.now();if(!force&&now-listAt<2500)return;listAt=now;const tok=++listTok;
   $('roomsNote').textContent='กำลังค้นหาห้อง…';$('roomsRefresh').disabled=true;if(!roomRows.length)$('roomList').innerHTML='<div class="empty"><div class="spin" style="margin:0 auto 8px;width:28px;height:28px"></div>กำลังค้นหาห้องออนไลน์…</div>';
   T.list((L,ok)=>{if(tok!==listTok)return;$('roomsRefresh').disabled=false;listAt=performance.now();
-    roomRows=L.filter(r=>r&&typeof r.c==='string'&&/^[A-Z0-9]{5}$/.test(r.c)).map(r=>({c:r.c,v:r.v,name:cleanName(r.name)||'ห้อง '+r.c,host:cleanName(r.host).slice(0,12),n:clamp(r.n|0,0,MAX_HUMANS),max:clamp(r.max|0,2,MAX_HUMANS),ts:[1,2,4].indexOf(r.ts|0)>=0?r.ts|0:1,st:['lobby','play','full'].indexOf(r.st)>=0?r.st:'lobby',lock:!!r.lock,fill:clamp(r.fill|0,0,TOTAL_HEROES),size:['A','S','M','L'].indexOf(r.size)>=0?r.size:'A'}));
+    roomRows=L.filter(r=>r&&typeof r.c==='string'&&/^[A-Z0-9]{5}$/.test(r.c)).map(r=>({c:r.c,v:r.v,name:cleanName(r.name)||'ห้อง '+r.c,host:cleanName(r.host).slice(0,12),n:clamp(r.n|0,0,MAX_HUMANS),max:clamp(r.max|0,2,MAX_HUMANS),ts:[1,2,4].indexOf(r.ts|0)>=0?r.ts|0:1,st:['lobby','play','full'].indexOf(r.st)>=0?r.st:'lobby',lock:!!r.lock,fill:clamp(r.fill|0,0,TOTAL_HEROES),size:['A','S','M','L'].indexOf(r.size)>=0?r.size:'A',hunt:!!r.hunt}));
     const seen=new Set();roomRows=roomRows.filter(r=>!seen.has(r.c)&&seen.add(r.c));
     roomRows.sort((a,b)=>(a.v===VER?0:1)-(b.v===VER?0:1)||(a.st==='lobby'?0:1)-(b.st==='lobby'?0:1)||b.n-a.n);
     $('roomsNote').textContent=!ok?'เชื่อมต่อเซิร์ฟเวอร์ห้องไม่ได้ ตรวจอินเทอร์เน็ต':roomRows.length?`พบ ${roomRows.length} ห้อง · อัปเดตอัตโนมัติ`:'ยังไม่มีห้องเปิดอยู่';
@@ -3382,7 +3396,7 @@ function renderRooms(){const box=$('roomList');
   if(!roomRows.length){box.innerHTML='<div class="empty">ยังไม่มีห้องที่เปิดให้เห็นตอนนี้<br>สร้างห้องของคุณเองทางขวา แล้วให้เพื่อนกดเข้าจากรายการนี้</div>';return}
   box.innerHTML=roomRows.map((r,i)=>{const old=r.v!==VER,can=!old&&r.st==='lobby';
     const chip=old?'<span class="chip f">คนละเวอร์ชัน</span>':r.st==='play'?'<span class="chip p">กำลังเล่น</span>':r.st==='full'?'<span class="chip f">เต็ม</span>':'<span class="chip l">รอผู้เล่น</span>';
-    return `<div class="room"><div class="ri"><b>${r.lock?'🔒 ':''}<span id="listedRoom-${i}" translate="no">${escapeHtml(r.name)}</span>${chip}</b><small>⚔️ ${TS_N[r.ts]} · 👑 <span translate="no">${escapeHtml(r.host||'-')}</span> · 👥 ${r.n}/${r.max} · 🤖 ${r.fill?'บอทเติมครบ '+r.fill:'ไม่มีบอท'} · 🗺️ ${r.size==='A'?'อัตโนมัติ':SIZE_N[r.size]} · #${r.c}</small></div>`+
+    return `<div class="room"><div class="ri"><b>${r.lock?'🔒 ':''}<span id="listedRoom-${i}" translate="no">${escapeHtml(r.name)}</span>${chip}</b><small>${r.hunt?'👑 ล่าบอสด้วยกัน':'⚔️ '+TS_N[r.ts]} · 👑 <span translate="no">${escapeHtml(r.host||'-')}</span> · 👥 ${r.n}/${r.max}${r.hunt?'':` · 🤖 ${r.fill?'บอทเติมครบ '+r.fill:'ไม่มีบอท'} · 🗺️ ${r.size==='A'?'อัตโนมัติ':SIZE_N[r.size]}`} · #${r.c}</small></div>`+
       (r.lock&&can?`<input class="pw" data-pw="${i}" aria-describedby="listedRoom-${i}" maxlength="12" placeholder="รหัสผ่าน" aria-label="รหัสผ่านห้อง">`:'')+
       `<button class="go small" data-j="${i}" ${can?'':'disabled'}>เข้า</button></div>`}).join('')}
 $('roomList').addEventListener('click',e=>{const b=e.target.closest('[data-j]');if(!b||b.disabled)return;const r=roomRows[+b.dataset.j];if(!r)return;AU.init();AU.play('click');
@@ -11632,7 +11646,8 @@ DROP.skip=function(){if(this.st!=='pick'&&this.st!=='fall'&&this.st!=='wait')ret
 {const _hd=hostOnData;hostOnData=function(cid,d){if(d&&(d.t==='land'||d.t==='dready')){const u=units.find(q=>q.ctrl===cid);if(u)DROP.pick(u,d.t==='land'?d:null,d.t==='dready'||!!d.r);return}
   if(d&&(DROP.st==='pick'||DROP.st==='fall')&&['k','u','dg','xs','buy','ob','pk','sw','l'].includes(d.t))return;return _hd(cid,d)}}
 // --------------------------------------------------------------- client ---------------------------------------------------------------
-{const _cs=clientStart2;clientStart2=function(d){DROP.st='wait';DROP.waitT=4;DROP.fall=null;DROP.mine=null;DROP.mates=[];return _cs.apply(this,arguments)}}
+// a Boss Hunt with friends (arena-hunt.js) starts in a village: no drop to wait for
+{const _cs=clientStart2;clientStart2=function(d){DROP.st=d&&d.cfg&&d.cfg.hunt?'off':'wait';DROP.waitT=4;DROP.fall=null;DROP.mine=null;DROP.mates=[];return _cs.apply(this,arguments)}}
 {const _ae=applyEvent;applyEvent=function(e){if(!e||e.t!=='drop')return _ae(e);if(net.mode!=='client')return;
   if(e.st==='pick'){DROP.st='pick';DROP.t=e.T;DROP.tot=e.tot||DROP.tot||e.T;const me=ME();DROP.mates=(e.m||[]).filter(q=>me&&q[3]===me.team&&q[0]!==myId)}
   else if(e.st==='fall'){const L=new Map();for(const q of e.L||[])L.set(q[0],{x:q[1],y:q[2],d:q[3]});const old=DROP.fall;
@@ -14196,9 +14211,8 @@ const ArenaLive = (() => {
 if (typeof window !== 'undefined') window.ArenaLive = ArenaLive;
 
 // ===================== BOSS HUNT · ล่าบอส (Arena Royale, owner 2026-12-07) =====================
-// Owner: "อยากได้โหมดใหม่ ทำเป็นเกม เก็บเวลล่าบอส" — chose: alone and with friends (friends come in part 3), the hero and everything it
-// carries kept from day to day, the five bosses the game already has, and getting up again in a village (part 2 adds the bosses'
-// cutscene and a Souls-style fight).
+// Owner: "อยากได้โหมดใหม่ ทำเป็นเกม เก็บเวลล่าบอส" — chose: alone and with friends, the hero and everything it carries kept from day to
+// day, the five bosses the game already has, and getting up again in a village (part 2 adds the bosses' cutscene and a Souls-style fight).
 // Part 1 (this file): alone, on the whole map with no other heroes, no storm, no crates, no bounty and no sky drop: the hero starts in
 // a village. Every camp keeps coming back. Monsters grow with the hero's level instead of the clock; each boss keeps the strength HUNT
 // gives it, so a stronger hero beats it more easily. A kept hero levels past a match's 18 (HUNT.MAXL), from fighting only (no XP for
@@ -14210,7 +14224,12 @@ if (typeof window !== 'undefined') window.ArenaLive = ArenaLive;
 // played; the world's seed too. The boss fights themselves are arena-hunt-boss.js (part 2).
 // Saved every HUNT.SAVE s, on a level, on a boss, when the hero falls, on leaving and when the page goes. Starting a new hero keeps the
 // last one in ar_hunt_prev.
-const HUNT=window.HUNT={MAXL:30,XP:.25,MOB:1,REVIVE:6,BOSSWAIT:180,SAVE:15,
+// Part 3, with friends: a room made with the game set to the Boss Hunt (c.js hostRoom, or the dialog's "เล่นกับเพื่อน") takes HUNT.ROOM
+// players. Each friend's browser offers the hero it keeps ({t:'hh'} in the lobby); the host's browser runs the hunt on the host's world
+// with every hero as its owner kept it, credits each one (bosses, monsters, time), and sends each friend's hero back to be kept there
+// ({t:'hs'}: every HUNT.SAVE s, on a level, a boss, a fall, and when the friend leaves ({t:'hq'})). A friend keeps their own world, village
+// and tracked boss. The host leaving ends the hunt for everyone ({t:'hx'}); a friend leaving takes their hero out of the world.
+const HUNT=window.HUNT={MAXL:30,XP:.25,MOB:1,REVIVE:6,BOSSWAIT:180,SAVE:15,ROOM:4,
   // the bosses in the order the tracker suggests them: kind (CREEPS / the Eclipse kinds), recommended level, strength (a fixed scale).
   // Checked 2026-12-07 with a bot hero (no dodging, no runes or special skill) standing by each boss: at its level with a weapon and
   // armour of the tiers noted it wins Lava Titan Lv5 T1 33 s · Zombie King Lv10 T2 53 s · Ancient Lava Titan Lv15 T2 68 s ·
@@ -14221,8 +14240,10 @@ const HUNT=window.HUNT={MAXL:30,XP:.25,MOB:1,REVIVE:6,BOSSWAIT:180,SAVE:15,
 const ArenaHunt=window.ArenaHunt=(()=>{
   'use strict';
   const KEY='ar_hunt',PREV='ar_hunt_prev';
-  let req=null,S=null,saveT=0,homeT=0,lastLvl=0,err=0,warned=new Set(),ui=null,uiT=0;
+  let req=null,S=null,saveT=0,homeT=0,err=0,ui=null,uiT=0,offered=null,offeredTo=null,quitT=0;
   const hero=()=>UMAP.get(myId);
+  // whose kept hero a unit plays: this browser's (S); on the host, a friend's rides on its unit (u.hs) and is sent back to be kept there
+  const saveOf=u=>!u||!u.hero?null:u.id===myId?S:u.hs||null;
   const num=(v,a,b,d)=>{v=+v;return Number.isFinite(v)?clamp(v,a,b):d};
   const int=(v,a,b,d)=>Math.round(num(v,a,b,d));
   const byKey=k=>HUNT.BOSS.find(B=>B.key===k);
@@ -14249,12 +14270,18 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     s.mk=int(o.mk,0,1e9,0);s.home=int(o.home,-1,999,-1);s.play=num(o.play,0,1e10,0);s.made=num(o.made,0,1e15,Date.now());s.saved=num(o.saved,0,1e15,0);
     return s}
   function load(){try{return check(JSON.parse(lsGet(KEY,'null')))}catch(e){return null}}
-  function put(u){
-    S.lvl=u.lvl;S.xp=Math.round(u.xp);S.pts=u.pts|0;S.skl=u.skl.slice(0,3);S.b=[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB].map(v=>+(+v||0).toFixed(4));
-    S.wk=u.wk;S.wt=u.wt;S.wv=u.wv|0;S.wk2=u.wk2;S.wt2=u.wt2;S.wv2=u.wv2|0;S.at=u.at;S.bag=u.bag.slice(0,4);S.gold=Math.floor(u.gold||0);S.xs=u.xs|0;S.xl=u.xl|0}
+  function put(u,s){
+    s.lvl=u.lvl;s.xp=Math.round(u.xp);s.pts=u.pts|0;s.skl=u.skl.slice(0,3);s.b=[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB].map(v=>+(+v||0).toFixed(4));
+    s.wk=u.wk;s.wt=u.wt;s.wv=u.wv|0;s.wk2=u.wk2;s.wt2=u.wt2;s.wv2=u.wv2|0;s.at=u.at;s.bag=u.bag.slice(0,4);s.gold=Math.floor(u.gold||0);s.xs=u.xs|0;s.xl=u.xl|0}
   function save(){
-    if(!S||!MC.hunt||state!=='play')return false;const u=hero();if(!u||!u.hero)return false;
-    put(u);if(!u.dead)S.home=nearVillage(u);S.saved=Date.now();saveT=0;lsSet(KEY,JSON.stringify(S));return true}
+    if(!S||!MC.hunt||state!=='play')return false;
+    // a friend's browser keeps the hero as the host sent it last (its own copy of the unit lacks what snapshots leave out)
+    if(net.mode==='client'){keep();saveT=0;return true}
+    const u=hero();if(u&&u.hero){put(u,S);if(!u.dead)S.home=nearVillage(u);keep()}
+    for(const v of units)if(v.hero&&v.hs)sendBack(v);
+    saveT=0;return!!(u&&u.hero)}
+  function keep(){S.saved=Date.now();lsSet(KEY,JSON.stringify(S))}
+  function sendBack(v){if(!v.ctrl||!net.tr||!net.cl||!net.cl[v.ctrl])return;put(v,v.hs);v.hs.saved=Date.now();try{net.tr.send(v.ctrl,{t:'hs',s:v.hs})}catch(e){}}
   function give(u,s){
     u.lvl=Math.min(s.lvl,MAXL);u.xp=u.lvl>=MAXL?0:s.xp;u.pts=s.pts;u.skl=s.skl.slice();[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB]=s.b;
     u.wk=s.wk;u.wt=s.wt;u.wv=s.wv;u.wk2=s.wk2;u.wt2=s.wt2;u.wv2=s.wv2;u.at=s.at;u.bag=s.bag.slice();u.gold=s.gold;u.xs=s.xs;u.xl=s.xl;
@@ -14265,9 +14292,10 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     // below ground the nearest village is the one nearest to the stair you came down
     if(inDG(p)&&WD.dg&&WD.dg.ents.length){let e=WD.dg.ents[0];for(const q of WD.dg.ents)if(dist(q,p)<dist(e,p))e=q;p=e}
     let b=0;for(let i=1;i<V.length;i++)if(dist(V[i],p)<dist(V[b],p))b=i;return b}
-  function spot(v){for(let k=0;k<60;k++){const a=k*2.39,d=k?50+k*16:0,p={x:v.x+Math.cos(a)*d,y:v.y+Math.sin(a)*d};
+  // n: the n-th hero placed in this village at once (friends), a few steps further round the same spiral
+  function spot(v,n){const k0=(n|0)*5;for(let k=k0;k<k0+60;k++){const a=k*2.39,d=k?50+k*16:0,p={x:v.x+Math.cos(a)*d,y:v.y+Math.sin(a)*d};
       if(walkable(p.x,p.y,32)&&!inWater(p.x,p.y)&&!houseAt(p))return p}return{x:v.x,y:v.y}}
-  function place(u,i){const V=WD.villages,v=V[i>=0&&i<V.length?i:Math.max(0,V.findIndex(q=>q.main))]||{x:CX,y:CY};const p=spot(v);
+  function place(u,i,n){const V=WD.villages,v=V[i>=0&&i<V.length?i:Math.max(0,V.findIndex(q=>q.main))]||{x:CX,y:CY};const p=spot(v,n);
     u.x=u.tx=p.x;u.y=u.ty=p.y;u.dash=null;u.leap=null;u.kb=null;return v}
 
   // ---------------------------------------------------------------- the match ----------------------------------------------------------------
@@ -14277,17 +14305,20 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   // the boss units: the vault's Zombie King, not the ones the night raises; the Overlord, not what it summons
   const isBoss=(m,B)=>m.mob&&m.kind===B.kind&&m.camp!==undefined&&m.camp>=0;
   function begin(){
-    const s=req;req=null;S=s||fresh();warned=new Set();saveT=0;homeT=0;
+    const s=req;req=null;S=s||fresh();saveT=0;homeT=0;
     // no storm (the d.js balance sims use the same still circle)
     // phase 0: the music's battle heat (a.js battleHeat) and the final-circle checks read the phase
     zone={x:CX,y:CY,r:99999,sx:CX,sy:CY,sr:99999,tx:CX,ty:CY,tr:99999,ph:0,st:'done',t:0,end:{x:CX,y:CY}};
     for(const c of WD.camps){c.maxRespawn=1e9}   // every camp keeps coming back
     for(const B of HUNT.BOSS)for(const m of units)if(isBoss(m,B)){m.hb=B.key;m.hk=B.k;mobScale(m,B.k);const c=WD.camps[m.camp];if(c)c.wait=HUNT.BOSSWAIT}
-    for(const u of units)if(u.hero)u.team=1;   // one side: the friends of part 3 never hurt each other
-    const u=hero();if(!u)return;give(u,S);const v=place(u,S.home);lastLvl=u.lvl;
+    for(const u of units)if(u.hero)u.team=1;   // one side: friends never hurt each other
+    const u=hero();if(!u)return;give(u,S);const v=place(u,S.home);u.hsL=u.lvl;
+    // friends: each plays the hero its own browser keeps (it came in with the lobby, forRoom), starting by the host
+    let n=0;for(const f of units){if(!f.hero||f===u||!isHuman(f))continue;const p=(net.lobby||[]).find(p=>p.ctrl===f.ctrl);
+      f.hs=p&&p.hs||Object.assign(fresh(),{name:f.name,look:f.look|0});give(f,f.hs);place(f,nearVillage(u),++n);f.hsL=f.lvl}
     if(typeof cam!=='undefined'){cam.x=u.x-W/2/Z;cam.y=u.y-H/2/Z}
-    announce={txt:S.saved?`⚔️ ยินดีต้อนรับกลับ · ${v.name||''} · Lv ${u.lvl}`:'⚔️ ล่าบอส · ฟาร์มมอนสเตอร์เก็บเวล แล้วปราบบอสทั้ง 5',t:6};
-    if(!S.saved)saveT=HUNT.SAVE}   // a new hero is kept on its first frame (the match is not playing yet here)
+    announce={txt:n?`⚔️ ล่าบอสกับเพื่อน · 👥 ${n+1} · Lv ${u.lvl}`:S.saved?`⚔️ ยินดีต้อนรับกลับ · ${v.name||''} · Lv ${u.lvl}`:'⚔️ ล่าบอส · ฟาร์มมอนสเตอร์เก็บเวล แล้วปราบบอสทั้ง 5',t:6};
+    if(!S.saved||n)saveT=HUNT.SAVE}   // a new hero is kept on its first frame, and each friend's goes back then (the match is not playing yet here)
   {const nb=hostNewGame;hostNewGame=function(players,seed,cfg){const r=nb.apply(this,arguments);if(MC.hunt)try{begin()}catch(e){console.warn('hunt',e)}return r}}
   // a hunt start that never reached the world (an error, a menu click) must not turn the next match into a hunt
   {const h2=hostStartMatch2;hostStartMatch2=function(){try{return h2.apply(this,arguments)}finally{req=null}}}
@@ -14301,21 +14332,28 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     burstE(u.x,u.y,'#ffe27a',30);sndAt('revive',u.x,u.y);fxE('lvl',{id:u.id,x:u.x|0,y:u.y|0});fxE('tp',{x:u.x|0,y:u.y|0});
     emit({t:'a',s:'🏡 ฟื้นคืนชีพ'+(v.name?' · '+v.name:''),d:2.5,v:[u.id]});if(isHuman(u))save()}
   {const k0=kill;kill=function(t,src){const live=!!t&&!t.dead,r=k0.apply(this,arguments);
-    if(live&&t.dead&&MC.hunt&&S&&t.mob)try{
-      if(src&&src.hero&&isHuman(src))S.mk++;
-      const B=t.hb&&byKey(t.hb);if(B){const first=!S.beat[B.key];S.beat[B.key]=1;S.kills[B.key]=(S.kills[B.key]|0)+1;
-        emit({t:'a',s:`⚔️ ${B.n} พ่ายแพ้!`+(first?` · ปราบแล้ว ${beatenN(S)}/${HUNT.BOSS.length}`:''),d:4});
-        if(first&&beatenN(S)===HUNT.BOSS.length)emit({t:'f',s:'👑 ปราบบอสครบทั้ง 5 ตัว! คุณคือตำนานนักล่า'});
-        if(first&&S.track===B.key)delete S.track;save()}}catch(e){}
+    if(live&&t.dead&&MC.hunt&&S&&t.mob&&net.mode!=='client')try{
+      const ks=src&&src.hero&&isHuman(src)?saveOf(src):null;if(ks)ks.mk++;
+      const B=t.hb&&byKey(t.hb);if(B){for(const h of credited(t,src))credit(h,B);save()}}catch(e){}
     return r}}
+  // a boss falls: every hero of its fight (fallen ones too) and every hero near it shares the kill
+  function credited(m,src){const L=new Set(),f=window.ArenaHuntBoss&&ArenaHuntBoss.fightOf(m);
+    if(f)for(const id of f.ids){const u=UMAP.get(id);if(u&&u.hero&&!u.gone)L.add(u)}
+    for(const u of units)if(u.hero&&isHuman(u)&&dist(u,m)<1500)L.add(u);
+    if(src&&src.hero&&isHuman(src))L.add(src);return[...L]}
+  function credit(h,B){const s=saveOf(h);if(!s)return;const first=!s.beat[B.key];s.beat[B.key]=1;s.kills[B.key]=(s.kills[B.key]|0)+1;
+    emit({t:'a',s:`⚔️ ${B.n} พ่ายแพ้!`+(first?` · ปราบแล้ว ${beatenN(s)}/${HUNT.BOSS.length}`:''),d:4,v:[h.id]});
+    if(first&&beatenN(s)===HUNT.BOSS.length)emit({t:'f',s:Object.keys(net.cl||{}).length?`👑 ${h.name} ปราบบอสครบทั้ง 5 ตัว!`:'👑 ปราบบอสครบทั้ง 5 ตัว! คุณคือตำนานนักล่า',v:[h.id]});
+    if(first&&s.track===B.key)delete s.track}
   function tick(dt){
     for(const u of units)if(u.hero&&u.dead&&u.huntT>0){u.huntT-=dt;if(u.huntT<=0)revive(u)}
-    const u=hero();if(!S||!u)return;S.play+=dt;
-    if(u.lvl!==lastLvl){lastLvl=u.lvl;save()}
-    if((saveT+=dt)>=HUNT.SAVE)save();
-    // a boss well above the hero: say so once a visit, as the hero comes near
-    if((homeT+=dt)>=1){homeT=0;if(!u.dead)for(const m of units){if(!m.hb||m.dead||dist(m,u)>1100)continue;const B=byKey(m.hb);
-      if(u.lvl<B.rec-2&&!warned.has(B.key)){warned.add(B.key);emit({t:'a',s:`⚠️ ${B.n} · เลเวลแนะนำ ${B.rec} · เลเวลคุณ ${u.lvl}`,d:3.5,v:[u.id]})}}}}
+    if(!S)return;let up=false;
+    for(const u of units){if(!u.hero||!isHuman(u))continue;const s=saveOf(u);if(!s)continue;s.play+=dt;if(u.hsL!==u.lvl){up=up||u.hsL!==undefined;u.hsL=u.lvl}}
+    if(up||(saveT+=dt)>=HUNT.SAVE)save();
+    // a boss well above a hero: say so once a visit, as that hero comes near
+    if((homeT+=dt)>=1){homeT=0;for(const u of units){if(!u.hero||u.dead||!isHuman(u))continue;const w=u.hw||(u.hw=new Set());
+      for(const m of units){if(!m.hb||m.dead||dist(m,u)>1100)continue;const B=byKey(m.hb);
+        if(u.lvl<B.rec-2&&!w.has(B.key)){w.add(B.key);emit({t:'a',s:`⚠️ ${B.n} · เลเวลแนะนำ ${B.rec} · เลเวลคุณ ${u.lvl}`,d:3.5,v:[u.id]})}}}}}
   {const hu=hostUpdate;hostUpdate=function(dt){const r=hu.apply(this,arguments);if(MC.hunt&&state==='play'&&!gameOver)try{tick(dt)}catch(e){if(!err){err=1;console.warn('hunt',e)}}return r}}
   addEventListener('pagehide',()=>save());
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save()});
@@ -14332,8 +14370,10 @@ const ArenaHunt=window.ArenaHunt=(()=>{
       if(e)return{x:e.x,y:e.y,stair:inDG(u)?'up':'down',m:best}}
     return{x:p.x,y:p.y,m:best}}
   const meters=d=>{const m=d/10;return m>=1000?(m/1000).toFixed(1)+' km':Math.round(m/10)*10+' m'};   // Latin units: no short Thai keys in the dictionary
-  // a boss of the hunt is fighting a hero: the music turns to the final-circle track (a.js pickMusic)
-  const bossFight=()=>units.some(m=>m.hb&&!m.dead&&m.aggro&&m.aggro.hero&&!m.aggro.dead);
+  // a boss of the hunt is fighting this hero: the music turns to the final-circle track (a.js pickMusic); a friend's screen knows its
+  // fight from the snapshots (arena-hunt-boss.js)
+  const bossFight=()=>{const f=window.ArenaHuntBoss&&ArenaHuntBoss.mine();if(f&&f.st==='fight')return true;
+    const me=hero();return net.mode!=='client'&&!!me&&units.some(m=>m.hb&&!m.dead&&m.aggro===me&&!me.dead)};
   function status(me){return`⚔️ บอส ${beatenN(S)}/${HUNT.BOSS.length}   ${isNight()?'🌙':'☀️'} ${fmtT(gameT)}   👹 ${S?S.mk:0}`}
   function line(me){const B=tracked();if(!B)return'👑 ปราบบอสครบแล้ว · ล่าซ้ำได้';return`🎯 ${B.n} · เลเวลแนะนำ ${B.rec}`+(me&&me.lvl<B.rec?' ⚠️':'')}
 
@@ -14378,7 +14418,49 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   {const df=drawArenaFeed;drawArenaFeed=function(s){
     const box=MC.hunt&&ui&&ui.root.classList.contains('on')&&feedList.length?ui.root.getBoundingClientRect():null,dy=box&&box.bottom>0?box.bottom+8-115:0;
     if(dy<=0)return df.apply(this,arguments);ctx.save();ctx.translate(0,dy);try{return df.apply(this,arguments)}finally{ctx.restore()}}}
-  function leave(){if(!S||state!=='play')return;AU.play('click');save();S=null;if(ui){ui.root.classList.remove('on');ui.fell.classList.remove('on')}leaveNet();showMenu();card()}
+  // leaving: alone, save and go. A friend asks the host for the hero as it stands ({t:'hq'} → {t:'hs'}) and goes when it comes (or soon
+  // after anyway); the host sends every friend's hero back, tells them the hunt is over ({t:'hx'}) and goes
+  function leave(){if(!S||state!=='play'||quitT)return;AU.play('click');
+    if(net.mode==='client'){quitT=setTimeout(()=>done(),1500);netSend({t:'hq'});return}
+    save();if(net.mode==='host'&&net.tr){for(const cid in net.cl)net.tr.send(cid,{t:'hx'});try{net.tr.flush&&net.tr.flush()}catch(e){}}
+    done()}
+  function done(msg){clearTimeout(quitT);quitT=0;if(S&&net.mode==='client')keep();S=null;
+    if(ui){ui.root.classList.remove('on');ui.fell.classList.remove('on')}leaveNet();showMenu();card();if(msg)menuMsg(msg,'#ffd27a')}
+
+  // ---------------------------------------------------------------- with friends (part 3) ----------------------------------------------------------------
+  // the host: a friend's hero comes in with the lobby (checked like a save from storage); the room starts once every friend's has
+  function lobbyHero(cid,o){const p=(net.lobby||[]).find(p=>p.ctrl===cid);if(!p||state==='play')return;
+    p.hs=check(o)||Object.assign(fresh(),{name:p.name,look:p.look|0});p.lv=p.hs.lvl;pushLobby()}
+  function forRoom(){const wait=net.lobby.filter(p=>p.ctrl!=='host'&&!p.hs);
+    if(wait.length){menuMsg('รอข้อมูลตัวละครของ '+wait.map(p=>p.name).join(', ')+'…');return false}
+    menuMsg('');req=load()||fresh();return true}
+  {const ho=hostOnData;hostOnData=function(cid,d){const r=ho.apply(this,arguments);
+    try{if(d&&d.t==='hh')lobbyHero(cid,d.s);else if(d&&d.t==='hq'&&MC.hunt&&state==='play'){const u=units.find(u=>u.ctrl===cid&&u.hero);if(u&&u.hs)sendBack(u)}}
+    catch(e){if(!err){err=1;console.warn('hunt net',e)}}return r}}
+  // the host's own level shows in the lobby too (pushLobby draws it before sending it)
+  {const rl=renderLobby;renderLobby=function(){try{const h=net.mode==='host'&&net.cfg&&net.cfg.hunt&&net.lobby&&net.lobby.find(p=>p.ctrl==='host');if(h)h.lv=(load()||{lvl:1}).lvl}catch(e){}
+    return rl.apply(this,arguments)}}
+  // a friend leaves: their hero leaves the world with them (no bot takes it over); what it carried went back to them
+  {const hd=hostDrop;hostDrop=function(cid){
+    if(MC.hunt&&state==='play')try{const u=units.find(u=>u.ctrl===cid&&u.hero);if(u){u.ctrl=null;u.gone=1;u.dead=true;u.hp=0;u.huntT=0;u.hs=null;
+      emit({t:'f',s:`👋 ${u.name} ออกจากการล่า`})}}catch(e){}
+    return hd.apply(this,arguments)}}
+  // a friend's browser: in a Boss Hunt room's lobby it offers the hero it keeps (or a new one), once for each room it joins
+  function offer(){if(net.mode!=='client'||!net.cfg||!net.cfg.hunt||offeredTo===net.code)return;offeredTo=net.code;offered=load()||fresh();netSend({t:'hh',s:offered})}
+  // what the host sends back is this browser's hero as it stands: kept here with this browser's own world, village and tracked boss
+  function back(o){if(!S||!MC.hunt||state!=='play')return;const s=check(o);if(!s||s.made!==S.made)return;   // not the hero this browser offered
+    for(const k of ['seed','home','name','look'])s[k]=S[k];
+    if(S.track&&!(s.beat[S.track]&&!S.beat[S.track]))s.track=S.track;else delete s.track;
+    S=s;keep();if(quitT)done()}
+  {const co=clientOnData;clientOnData=function(d){const r=co.apply(this,arguments);
+    try{if(!d)return r;if(d.t==='lobby')offer();else if(d.t==='hs')back(d.s);else if(d.t==='hx'&&MC.hunt&&state==='play'&&S)done('เจ้าของห้องจบการล่าแล้ว · บันทึกตัวละครของคุณแล้ว')}
+    catch(e){if(!err){err=1;console.warn('hunt net',e)}}return r}}
+  {const ln=leaveNet;leaveNet=function(){offeredTo=null;return ln.apply(this,arguments)}}
+  // the match starts on a friend's screen: the hero is the one offered; the bosses are known by their kind as on the host
+  function beginClient(){S=offered&&offeredTo===net.code?offered:load()||fresh();offered=null;offeredTo=null;saveT=0;
+    for(const B of HUNT.BOSS)for(const m of units)if(isBoss(m,B)){m.hb=B.key;m.hk=B.k}
+    announce={txt:`⚔️ ล่าบอสกับเพื่อน · Lv ${S.lvl}`,t:6}}
+  {const cs=clientStart2;clientStart2=function(d){const r=cs.apply(this,arguments);if(MC.hunt)try{beginClient()}catch(e){console.warn('hunt',e)}return r}}
 
   // ---------------------------------------------------------------- the menu ----------------------------------------------------------------
   const huntBtn=$('huntBtn');
@@ -14390,12 +14472,12 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   function dialog(s){
     if(!dlg){dlg=el('dialog','hunt-dialog');dlg.id='huntDialog';dlg.setAttribute('aria-labelledby','huntDialogTitle');
       const h=el('h2','','⚔️ ล่าบอส');h.id='huntDialogTitle';const sub=el('p','hunt-dialog-sub','ตัวละครที่บันทึกไว้ในเครื่องนี้'),info=el('div','hunt-save');info.id='huntSave';
-      const go=el('button','go hunt-go','เล่นต่อ'),nw=el('button','go ghost hunt-new','เริ่มตัวละครใหม่'),no=el('button','go ghost small hunt-cancel','ยกเลิก');
-      go.id='huntGo';nw.id='huntNew';no.id='huntCancel';for(const b of [go,nw,no])b.type='button';const warn=el('p','hunt-warn');warn.id='huntWarn';
-      go.onclick=()=>{dlg.close();start(false)};no.onclick=()=>dlg.close();
+      const go=el('button','go hunt-go','เล่นต่อ'),fr=el('button','go alt hunt-friends','👥 เล่นกับเพื่อน'),nw=el('button','go ghost hunt-new','เริ่มตัวละครใหม่'),no=el('button','go ghost small hunt-cancel','ยกเลิก');
+      go.id='huntGo';fr.id='huntFriends';nw.id='huntNew';no.id='huntCancel';for(const b of [go,fr,nw,no])b.type='button';const warn=el('p','hunt-warn');warn.id='huntWarn';
+      go.onclick=()=>{dlg.close();start(false)};fr.onclick=()=>{dlg.close();room()};no.onclick=()=>dlg.close();
       nw.onclick=()=>{if(!sure){sure=true;warn.textContent='แตะอีกครั้งเพื่อยืนยัน · ตัวละครเดิมจะถูกแทนที่';nw.classList.add('sure');return}dlg.close();start(true)};
       dlg.addEventListener('close',()=>{sure=false;warn.textContent='';nw.classList.remove('sure')});
-      dlg.append(h,sub,info,go,nw,warn,no);document.body.append(dlg)}
+      dlg.append(h,sub,info,go,fr,nw,warn,no);document.body.append(dlg)}
     const h=Math.floor(s.play/3600),m=Math.floor(s.play%3600/60);
     $('huntSave').replaceChildren(who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length} · เล่นไป ${h?h+' ชั่วโมง ':''}${m} นาที`);
     if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');$('huntGo').focus()}
@@ -14403,6 +14485,8 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     if(state!=='menu')return;let s=anew?null:load();
     if(anew){const old=lsGet(KEY,null);if(old)lsSet(PREV,old)}
     if(!s)s=fresh();req=s;AU.init();AU.play('click');lsSet('ar_name',myName());leaveNet();net.qm=false;hostStartMatch()}
+  // with friends: a room like any other (c.js hostRoom) with the game set to the Boss Hunt; friends find it in the room list or by its code
+  function room(){if(state!=='menu')return;AU.init();AU.play('click');lsSet('ar_name',myName());hostRoom(0,1)}
   if(huntBtn)huntBtn.onclick=()=>{AU.init();AU.play('click');const s=load();if(s)dialog(s);else start(false)};
   // a battle royale picked after a hunt was asked for (or failed) is a battle royale
   for(const id of ['soloBtn','qmBtn','roomsBtn']){const b=$(id);if(b&&b.addEventListener)b.addEventListener('click',()=>{req=null},true)}
@@ -14412,7 +14496,7 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   return{pending:()=>!!req,players:()=>[{ctrl:'host',name:req.name,look:req.look}],cfg:n=>({n:Math.max(1,n),size:'L',hunt:1}),
     seed(ms){if(!Number.isInteger(req.seed))req.seed=Number.isInteger(ms)?ms:Math.floor(Math.random()*1e9);return req.seed},
     hasSeed:()=>!!req&&Number.isInteger(req.seed),
-    down,power,status,line,save,load,leave,start,tracked,goal,bossFight,get state(){return S}};
+    down,power,status,line,save,load,leave,start,tracked,goal,bossFight,forRoom,saveOf,check,room,get state(){return S}};
 })();
 
 // ===================== BOSS HUNT · the boss fights (part 2): cutscene, a wall of mist and a Souls-style fight (owner 2026-12-07) =====================
@@ -14430,7 +14514,10 @@ const ArenaHunt=window.ArenaHunt=(()=>{
 //  · health potions are the flasks: walking into any village tops them up to 3 + one per boss ever beaten (at most 9)
 //  · every hero inside falls: "สิ้นชีพ"; the boss heals in full and goes home, the mist lifts; the heroes get up in a village as usual
 //    (arena-hunt.js). The boss falls: "ปราบสำเร็จ" and its name; the mist lifts.
-// Host-side state (fights) is read directly by the views alone; the friends of part 3 will get it in the snapshots.
+// With friends (part 3): the world does not hold still, and the boss takes no harm until its fight begins. The full cutscene plays
+// while any hero inside has not seen it; a skip ends that screen's view, and the fight begins once every hero inside has skipped. The
+// host's fights near each friend, the boss wind-ups and the friend's own stamina ride in their snapshots (hu); the banners are an
+// event (hb) for the heroes of that fight; each hero's flasks count the bosses their own kept hero has beaten.
 // CAM: how tall each boss's model stands (world units). The cutscene looks at LIFT of that height, from CAMD heights away and EL
 // (radians) above the ground, so a man-sized zombie king and a towering titan both fill the frame whole.
 const HUNTB=window.HUNTB={WIND:.8,FLASK:3,FLASKMAX:9,ROLL:28,ROLLCD:.5,ROLLT:.24,STAREG:36,STARGT:.8,INTRO:4.8,SHORT:1.8,BANNER:3.6,
@@ -14439,21 +14526,26 @@ const HUNTB=window.HUNTB={WIND:.8,FLASK:3,FLASKMAX:9,ROLL:28,ROLLCD:.5,ROLLT:.24
   TINT:{magma:'#ff9a5a',zlord:'#a8ffa0',titan:'#ff7a4a',overlord:'#c2a8ff',queen:'#a8dcff'}};
 const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
   'use strict';
-  const fights=new Map();   // boss id → {m,B,x,y,R,st:'intro'|'fight',t,T,full,ids}
-  let banner=null,err=0,ui=null,skipAsk=false;
+  // boss id → {m,B,x,y,R,st:'intro'|'fight',t,T,full,ids,sk}; on a friend's screen, the host's fights near it (from the snapshots)
+  const fights=new Map();
+  let banner=null,err=0,ui=null,skipAsk=false,viewSkip=null;
   const byKey=k=>HUNT.BOSS.find(B=>B.key===k);
-  const alone=()=>!Object.keys(net.cl||{}).length;
+  // playing alone: the host with no friend connected (a friend's screen never is)
+  const alone=()=>net.mode!=='client'&&!Object.keys(net.cl||{}).length;
   const radius=m=>clamp(((m.def&&m.def.leash)||420)+100,420,950);
   const hunters=()=>units.filter(u=>u.hero&&!u.dead&&isHuman(u));
   const mine=()=>{for(const f of fights.values())if(f.ids.has(myId))return f;return null};
-  const flasks=()=>{const S=ArenaHunt.state;const n=S?HUNT.BOSS.filter(B=>S.beat[B.key]).length:0;return Math.min(HUNTB.FLASKMAX,HUNTB.FLASK+n)};
+  // the flasks a hero's villages fill: by the bosses that hero's kept hero has beaten
+  const flasks=u=>{const S=ArenaHunt.saveOf(u||UMAP.get(myId))||ArenaHunt.state;const n=S?HUNT.BOSS.filter(B=>S.beat[B.key]).length:0;return Math.min(HUNTB.FLASKMAX,HUNTB.FLASK+n)};
 
   // ---------------------------------------------------------------- the fight (host) ----------------------------------------------------------------
   function open(m){
-    const B=byKey(m.hb),S=ArenaHunt.state;if(!B)return;const full=!(S&&S.seen&&S.seen[B.key]);
-    const f={m,B,x:m.home.x,y:m.home.y,R:radius(m),st:'intro',t:0,T:full?HUNTB.INTRO:HUNTB.SHORT,full,ids:new Set()};
-    for(const u of hunters())if(dist(u,f)<f.R)f.ids.add(u.id);if(!f.ids.size)return;
-    fights.set(m.id,f);if(S&&full){S.seen=S.seen||{};S.seen[B.key]=1}
+    const B=byKey(m.hb);if(!B)return;const R=radius(m),ids=new Set();
+    for(const u of hunters())if(Math.hypot(u.x-m.home.x,u.y-m.home.y)<R)ids.add(u.id);if(!ids.size)return;
+    // the full cutscene while any hero inside has not watched this boss's yet (each one's kept hero remembers: seen)
+    const saves=[...ids].map(id=>ArenaHunt.saveOf(UMAP.get(id))).filter(Boolean),full=!saves.length||saves.some(s=>!(s.seen&&s.seen[B.key]));
+    const f={m,B,x:m.home.x,y:m.home.y,R,st:'intro',t:0,T:full?HUNTB.INTRO:HUNTB.SHORT,full,ids,sk:new Set()};
+    fights.set(m.id,f);if(full)for(const s of saves){s.seen=s.seen||{};s.seen[B.key]=1}
     // the boss turns to the hero who walked in (r4.js eases its turn), so the cutscene meets its face, not its back
     const h=hunters().filter(u=>f.ids.has(u.id)).sort((a,b)=>dist(a,m)-dist(b,m))[0],d=h&&Math.hypot(h.x-m.x,h.y-m.y);
     if(d>1){m.fx=(h.x-m.x)/d;m.fy=(h.y-m.y)/d}
@@ -14463,9 +14555,9 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
   // the boss gets back up, whole, at home: its phases, cooldowns and strength as when the hunt began
   function reset(m){mobScale(m,m.hk||m.scale||1);m.hp=m.maxHp;m.aggro=null;m.fw=null;m.combo=null;m.busyT=0;m.stunT=0;m.rootT=0;m.slowT=0;
     m.burnT=0;m.ignT=0;m.ign=0;m.rotT=0;m.chillT=0;m.kb=null;m.dash=null;m.x=m.home.x;m.y=m.home.y}
-  function close(f,won){fights.delete(f.m.id);const me=f.ids.has(myId);
+  function close(f,won){fights.delete(f.m.id);
     if(!won)reset(f.m);
-    if(me)banner={won,name:f.B.n,t0:performance.now()};
+    emit({t:'hb',won:won?1:0,n:f.B.n,w:[...f.ids]});   // the banner, on the screens of this fight's heroes (applyEvent below)
     emit({t:'f',s:won?`⚔️ ปราบสำเร็จ · ${f.B.n}`:`💀 สิ้นชีพ · ${f.B.n} กลับสู่ที่มั่น`})}
   function tick(dt){
     // a hero walks onto a boss's ground
@@ -14488,8 +14580,8 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
     // stamina comes back after a breath; flasks fill in the villages
     for(const u of units){if(!u.hero||u.dead)continue;if(u.sta===undefined)u.sta=100;
       if(gameT-(u.staT??-9)>HUNTB.STARGT&&!u.blk)u.sta=Math.min(100,u.sta+HUNTB.STAREG*dt)}
-    if((tick.v=(tick.v||0)+dt)>=1){tick.v=0;const N=flasks();
-      for(const u of hunters()){if(u.bag[0]>=N||gameT-u.lastDmgT<2||[...fights.values()].some(f=>f.ids.has(u.id)))continue;
+    if((tick.v=(tick.v||0)+dt)>=1){tick.v=0;
+      for(const u of hunters()){const N=flasks(u);if(u.bag[0]>=N||gameT-u.lastDmgT<2||[...fights.values()].some(f=>f.ids.has(u.id)))continue;
         if(!WD.villages.some(v=>dist(u,v)<(v.r||400)))continue;u.bag[0]=N;sndAt('chest',u.x,u.y);
         fxTextFor(u.x,u.y-84,`🧪 เติมยาที่หมู่บ้าน ${N}/${N}`,'#a8ffbc',1.6,[u.id])}}}
   // alone, the world holds still while the cutscene plays (the outermost hostUpdate: nothing else runs)
@@ -14498,7 +14590,9 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
     const r=hu.apply(this,arguments);
     if(MC.hunt&&state==='play'&&!gameOver)try{tick(dt)}catch(e){if(!err){err=1;console.warn('hunt boss',e)}}
     return r}}
-  {const nb=hostNewGame;hostNewGame=function(){fights.clear();banner=null;skipAsk=false;return nb.apply(this,arguments)}}
+  {const nb=hostNewGame;hostNewGame=function(){fights.clear();banner=null;skipAsk=false;viewSkip=null;return nb.apply(this,arguments)}}
+  // with friends the world does not hold still during the cutscene: the boss takes no harm until its fight begins
+  {const dd=dealDamage;dealDamage=function(t){if(MC.hunt&&t&&t.hb){const f=fights.get(t.id);if(f&&f.st==='intro')return 0}return dd.apply(this,arguments)}}
   // the dash becomes a roll paid from stamina (t1.js): the 45 s cooldown is the roll's own short one
   {const td=tpsDodge;tpsDodge=function(u,dx,dy){
     if(!MC.hunt||!u||!u.hero)return td.apply(this,arguments);
@@ -14512,14 +14606,19 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
   // little while the name shows, then flies back. k scales r4.js' play distance (camNear .76 × 1060) to HUNTB.CAMD boss heights.
   const ease=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
   let side=null;   // {f,yaw}: the side the camera comes from, fixed when the cutscene starts
-  function cine(){if(!MC.hunt||state!=='play')return null;const f=mine();if(!f||f.st!=='intro')return null;
+  function cine(){if(!MC.hunt||state!=='play')return null;const f=mine();if(!f||f.st!=='intro'||viewSkip===f)return null;
     const h=UMAP.get(myId)||f.m,b=f.m,k=clamp(f.t/f.T,0,1);
     if(!f.full)return{x:lerp(h.x,b.x,.35),y:lerp(h.y,b.y,.35),yaw:0,el:.9,k:.82,lift:0};
     if(!side||side.f!==f)side={f,yaw:Math.atan2(h.x-b.x,h.y-b.y)};
     const p=k<.28?ease(k/.28):k<.8?1:1-ease((k-.8)/.2),H=(HUNTB.CAM&&HUNTB.CAM[f.B.key])||b.r*5,
       base=(camNear?.76:1)*1060,orbit=.35*(clamp((k-.1)/.8,0,1)-.5);
     return{x:lerp(h.x,b.x,p),y:lerp(h.y,b.y,p),yaw:p*(side.yaw+orbit),el:lerp(camNear?1.04:1,HUNTB.EL,p),k:lerp(1,H*HUNTB.CAMD/base,p),lift:p*H*HUNTB.LIFT}}
-  function skip(){const f=mine();if(f&&f.st==='intro'){if(alone())skipAsk=true;else f.t=Math.max(f.t,f.T-.3)}}
+  // alone, a skip ends the cutscene. With friends it ends this screen's view, and the fight begins once every hero inside has skipped
+  // (or the cutscene runs out): a friend's skip goes to the host ({t:'hk'})
+  function skip(){const f=mine();if(!f||f.st!=='intro')return;if(alone()){skipAsk=true;return}
+    viewSkip=f;if(net.mode==='client')netSend({t:'hk'});else vote(f,myId)}
+  function vote(f,id){if(!f||f.st!=='intro'||!f.sk)return;f.sk.add(id);
+    if([...f.ids].every(i=>{const u=UMAP.get(i);return!u||u.dead||!isHuman(u)||f.sk.has(i)}))f.t=Math.max(f.t,f.T-.3)}
   addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;if(cine()){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)skip()}},true);
 
   // ---------------------------------------------------------------- the views ----------------------------------------------------------------
@@ -14535,7 +14634,7 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
     document.body.append(cineEl,bar,ban);return{cineEl,name,title,card,bar,bn,fill,chip,ban,bt,bs,chipV:1,lastHp:1}}
   function paint(){
     const on=!!(MC.hunt&&state==='play');if(!ui){if(!on)return;ui=build()}
-    const f=on?mine():null,intro=!!(f&&f.st==='intro'),fight=!!(f&&f.st==='fight');
+    const f=on?mine():null,intro=!!(f&&f.st==='intro'&&viewSkip!==f),fight=!!(f&&f.st==='fight');
     ui.cineEl.classList.toggle('on',intro);ui.cineEl.classList.toggle('short',!!(intro&&!f.full));
     if(intro){const k=f.t/f.T,showCard=!f.full||k>.3&&k<.9;ui.card.classList.toggle('on',showCard);
       if(ui.name.dataset.key!==f.B.key){ui.name.dataset.key=f.B.key;ui.name.textContent=f.B.n;ui.title.textContent=HUNTB.TITLE[f.B.key]||'';
@@ -14590,7 +14689,43 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
     catch(e){if(!err){err=1;console.warn('hunt boss 3d',e)}}
     return fr.apply(this,arguments)}}
 
-  return{cine,skip,flasks,radius,fights:()=>[...fights.values()],mine,get banner(){return banner},
+  // ---------------------------------------------------------------- with friends (part 3) ----------------------------------------------------------------
+  // the host adds hu to each friend's snapshot (c.js snapFor): the fights near them [boss id, 0 intro / 1 fight, t, T, full, R, x, y,
+  // theirs], the boss wind-ups near them [id, t, T, angle×100], their stamina (s) and the seconds until they get up again (r)
+  function huSnap(cid){const u=units.find(v=>v.ctrl===cid&&v.hero),F=evFocus(cid)||u||{x:CX,y:CY},o={f:[],w:[]};
+    for(const f of fights.values())if(Math.hypot(f.x-F.x,f.y-F.y)<f.R+2600)
+      o.f.push([f.m.id,f.st==='fight'?1:0,f1(f.t),f1(f.T),f.full?1:0,f.R|0,f.x|0,f.y|0,u&&f.ids.has(u.id)?1:0]);
+    for(const m of units){const W=m.fw;if(m.hb&&W&&!m.dead&&Math.abs(m.x-F.x)<1900&&Math.abs(m.y-F.y)<1600)o.w.push([m.id,+(+W.t||0).toFixed(2),+(+W.T||0).toFixed(2),Math.round((W.ang||0)*100)])}
+    if(u){o.s=Math.round(u.sta??100);if(u.dead&&u.huntT>0)o.r=f1(u.huntT)}
+    return o}
+  {const sf=snapFor;snapFor=function(cid,c,budget){if(!MC.hunt)return sf.apply(this,arguments);
+    const S=sf.call(this,cid,c,Math.max(1200,budget-400));try{S.hu=huSnap(cid)}catch(e){if(!err){err=1;console.warn('hunt boss net',e)}}return S}}
+  // a friend's screen: the fights near it as the host has them (this screen's own clock runs on between snapshots, below)
+  function fromSnap(hu){const keep=new Set();
+    for(const r of Array.isArray(hu.f)?hu.f:[]){const m=UMAP.get(r[0]),B=m&&byKey(m.hb);if(!B)continue;keep.add(m.id);
+      const st=r[1]?'fight':'intro',t=+r[2]||0;let f=fights.get(m.id);if(!f){f={m,B,st,t,T:1,ids:new Set()};fights.set(m.id,f)}
+      if(f.st!==st||Math.abs(f.t-t)>.3)f.t=t;f.st=st;f.T=Math.max(.1,+r[3]||1);f.full=!!r[4];f.R=+r[5]||420;f.x=+r[6]||m.x;f.y=+r[7]||m.y;
+      if(r[8])f.ids.add(myId);else f.ids.delete(myId)}
+    for(const id of [...fights.keys()])if(!keep.has(id))fights.delete(id);
+    const wind=new Map((Array.isArray(hu.w)?hu.w:[]).map(r=>[r[0],r]));
+    for(const m of units){if(!m.hb)continue;const r=wind.get(m.id);
+      if(r){const F=m.fw&&m.fw.net?m.fw:(m.fw={net:1,hx:1});F.t=+r[1]||0;F.T=Math.max(.01,+r[2]||HUNTB.WIND);F.ang=(+r[3]||0)/100}else if(m.fw&&m.fw.net)m.fw=null}
+    const me=UMAP.get(myId);if(me){if(hu.s!==undefined)me.sta=+hu.s;me.huntT=+hu.r||0}}
+  {const as=applySnap;applySnap=function(d){const n=net.lastN,r=as.apply(this,arguments);
+    if(MC.hunt&&d&&d.hu&&d.n>n)try{fromSnap(d.hu)}catch(e){if(!err){err=1;console.warn('hunt boss net',e)}}return r}}
+  {const cu=clientUpdate;clientUpdate=function(dt){const r=cu.apply(this,arguments);
+    if(MC.hunt&&state==='play')try{for(const f of fights.values())f.t+=dt;for(const m of units){const F=m.fw;if(m.hb&&F&&F.net&&(F.t-=dt)<=0)m.fw=null}}catch(e){}
+    return r}}
+  {const cs=clientStart2;clientStart2=function(){fights.clear();banner=null;viewSkip=null;return cs.apply(this,arguments)}}
+  // a friend skips: their vote (the host)
+  {const ho=hostOnData;hostOnData=function(cid,d){const r=ho.apply(this,arguments);
+    if(d&&d.t==='hk'&&MC.hunt&&state==='play')try{const u=units.find(u=>u.ctrl===cid&&u.hero);if(u)for(const f of fights.values())if(f.ids.has(u.id))vote(f,u.id)}catch(e){}
+    return r}}
+  // the banner event: every screen whose hero was in the fight (the host's own too)
+  {const ae=applyEvent;applyEvent=function(e){if(e&&e.t==='hb'){if(Array.isArray(e.w)&&e.w.includes(myId))banner={won:!!e.won,name:String(e.n||'').slice(0,40),t0:performance.now()};return}
+    return ae.apply(this,arguments)}}
+
+  return{cine,skip,flasks,radius,fights:()=>[...fights.values()],mine,fightOf:m=>m&&fights.get(m.id)||null,get banner(){return banner},
     // for the tests: the mist walls and wind-up sectors on screen
     get drawn(){return{walls:walls.size,sectors:[...sectors.values()].filter(s=>s.edge.visible).length}}};
 })();

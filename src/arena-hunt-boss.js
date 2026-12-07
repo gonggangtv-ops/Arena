@@ -13,7 +13,10 @@
 //  · health potions are the flasks: walking into any village tops them up to 3 + one per boss ever beaten (at most 9)
 //  · every hero inside falls: "สิ้นชีพ"; the boss heals in full and goes home, the mist lifts; the heroes get up in a village as usual
 //    (arena-hunt.js). The boss falls: "ปราบสำเร็จ" and its name; the mist lifts.
-// Host-side state (fights) is read directly by the views alone; the friends of part 3 will get it in the snapshots.
+// With friends (part 3): the world does not hold still, and the boss takes no harm until its fight begins. The full cutscene plays
+// while any hero inside has not seen it; a skip ends that screen's view, and the fight begins once every hero inside has skipped. The
+// host's fights near each friend, the boss wind-ups and the friend's own stamina ride in their snapshots (hu); the banners are an
+// event (hb) for the heroes of that fight; each hero's flasks count the bosses their own kept hero has beaten.
 // CAM: how tall each boss's model stands (world units). The cutscene looks at LIFT of that height, from CAMD heights away and EL
 // (radians) above the ground, so a man-sized zombie king and a towering titan both fill the frame whole.
 const HUNTB=window.HUNTB={WIND:.8,FLASK:3,FLASKMAX:9,ROLL:28,ROLLCD:.5,ROLLT:.24,STAREG:36,STARGT:.8,INTRO:4.8,SHORT:1.8,BANNER:3.6,
@@ -22,21 +25,26 @@ const HUNTB=window.HUNTB={WIND:.8,FLASK:3,FLASKMAX:9,ROLL:28,ROLLCD:.5,ROLLT:.24
   TINT:{magma:'#ff9a5a',zlord:'#a8ffa0',titan:'#ff7a4a',overlord:'#c2a8ff',queen:'#a8dcff'}};
 const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
   'use strict';
-  const fights=new Map();   // boss id → {m,B,x,y,R,st:'intro'|'fight',t,T,full,ids}
-  let banner=null,err=0,ui=null,skipAsk=false;
+  // boss id → {m,B,x,y,R,st:'intro'|'fight',t,T,full,ids,sk}; on a friend's screen, the host's fights near it (from the snapshots)
+  const fights=new Map();
+  let banner=null,err=0,ui=null,skipAsk=false,viewSkip=null;
   const byKey=k=>HUNT.BOSS.find(B=>B.key===k);
-  const alone=()=>!Object.keys(net.cl||{}).length;
+  // playing alone: the host with no friend connected (a friend's screen never is)
+  const alone=()=>net.mode!=='client'&&!Object.keys(net.cl||{}).length;
   const radius=m=>clamp(((m.def&&m.def.leash)||420)+100,420,950);
   const hunters=()=>units.filter(u=>u.hero&&!u.dead&&isHuman(u));
   const mine=()=>{for(const f of fights.values())if(f.ids.has(myId))return f;return null};
-  const flasks=()=>{const S=ArenaHunt.state;const n=S?HUNT.BOSS.filter(B=>S.beat[B.key]).length:0;return Math.min(HUNTB.FLASKMAX,HUNTB.FLASK+n)};
+  // the flasks a hero's villages fill: by the bosses that hero's kept hero has beaten
+  const flasks=u=>{const S=ArenaHunt.saveOf(u||UMAP.get(myId))||ArenaHunt.state;const n=S?HUNT.BOSS.filter(B=>S.beat[B.key]).length:0;return Math.min(HUNTB.FLASKMAX,HUNTB.FLASK+n)};
 
   // ---------------------------------------------------------------- the fight (host) ----------------------------------------------------------------
   function open(m){
-    const B=byKey(m.hb),S=ArenaHunt.state;if(!B)return;const full=!(S&&S.seen&&S.seen[B.key]);
-    const f={m,B,x:m.home.x,y:m.home.y,R:radius(m),st:'intro',t:0,T:full?HUNTB.INTRO:HUNTB.SHORT,full,ids:new Set()};
-    for(const u of hunters())if(dist(u,f)<f.R)f.ids.add(u.id);if(!f.ids.size)return;
-    fights.set(m.id,f);if(S&&full){S.seen=S.seen||{};S.seen[B.key]=1}
+    const B=byKey(m.hb);if(!B)return;const R=radius(m),ids=new Set();
+    for(const u of hunters())if(Math.hypot(u.x-m.home.x,u.y-m.home.y)<R)ids.add(u.id);if(!ids.size)return;
+    // the full cutscene while any hero inside has not watched this boss's yet (each one's kept hero remembers: seen)
+    const saves=[...ids].map(id=>ArenaHunt.saveOf(UMAP.get(id))).filter(Boolean),full=!saves.length||saves.some(s=>!(s.seen&&s.seen[B.key]));
+    const f={m,B,x:m.home.x,y:m.home.y,R,st:'intro',t:0,T:full?HUNTB.INTRO:HUNTB.SHORT,full,ids,sk:new Set()};
+    fights.set(m.id,f);if(full)for(const s of saves){s.seen=s.seen||{};s.seen[B.key]=1}
     // the boss turns to the hero who walked in (r4.js eases its turn), so the cutscene meets its face, not its back
     const h=hunters().filter(u=>f.ids.has(u.id)).sort((a,b)=>dist(a,m)-dist(b,m))[0],d=h&&Math.hypot(h.x-m.x,h.y-m.y);
     if(d>1){m.fx=(h.x-m.x)/d;m.fy=(h.y-m.y)/d}
@@ -46,9 +54,9 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
   // the boss gets back up, whole, at home: its phases, cooldowns and strength as when the hunt began
   function reset(m){mobScale(m,m.hk||m.scale||1);m.hp=m.maxHp;m.aggro=null;m.fw=null;m.combo=null;m.busyT=0;m.stunT=0;m.rootT=0;m.slowT=0;
     m.burnT=0;m.ignT=0;m.ign=0;m.rotT=0;m.chillT=0;m.kb=null;m.dash=null;m.x=m.home.x;m.y=m.home.y}
-  function close(f,won){fights.delete(f.m.id);const me=f.ids.has(myId);
+  function close(f,won){fights.delete(f.m.id);
     if(!won)reset(f.m);
-    if(me)banner={won,name:f.B.n,t0:performance.now()};
+    emit({t:'hb',won:won?1:0,n:f.B.n,w:[...f.ids]});   // the banner, on the screens of this fight's heroes (applyEvent below)
     emit({t:'f',s:won?`⚔️ ปราบสำเร็จ · ${f.B.n}`:`💀 สิ้นชีพ · ${f.B.n} กลับสู่ที่มั่น`})}
   function tick(dt){
     // a hero walks onto a boss's ground
@@ -71,8 +79,8 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
     // stamina comes back after a breath; flasks fill in the villages
     for(const u of units){if(!u.hero||u.dead)continue;if(u.sta===undefined)u.sta=100;
       if(gameT-(u.staT??-9)>HUNTB.STARGT&&!u.blk)u.sta=Math.min(100,u.sta+HUNTB.STAREG*dt)}
-    if((tick.v=(tick.v||0)+dt)>=1){tick.v=0;const N=flasks();
-      for(const u of hunters()){if(u.bag[0]>=N||gameT-u.lastDmgT<2||[...fights.values()].some(f=>f.ids.has(u.id)))continue;
+    if((tick.v=(tick.v||0)+dt)>=1){tick.v=0;
+      for(const u of hunters()){const N=flasks(u);if(u.bag[0]>=N||gameT-u.lastDmgT<2||[...fights.values()].some(f=>f.ids.has(u.id)))continue;
         if(!WD.villages.some(v=>dist(u,v)<(v.r||400)))continue;u.bag[0]=N;sndAt('chest',u.x,u.y);
         fxTextFor(u.x,u.y-84,`🧪 เติมยาที่หมู่บ้าน ${N}/${N}`,'#a8ffbc',1.6,[u.id])}}}
   // alone, the world holds still while the cutscene plays (the outermost hostUpdate: nothing else runs)
@@ -81,7 +89,9 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
     const r=hu.apply(this,arguments);
     if(MC.hunt&&state==='play'&&!gameOver)try{tick(dt)}catch(e){if(!err){err=1;console.warn('hunt boss',e)}}
     return r}}
-  {const nb=hostNewGame;hostNewGame=function(){fights.clear();banner=null;skipAsk=false;return nb.apply(this,arguments)}}
+  {const nb=hostNewGame;hostNewGame=function(){fights.clear();banner=null;skipAsk=false;viewSkip=null;return nb.apply(this,arguments)}}
+  // with friends the world does not hold still during the cutscene: the boss takes no harm until its fight begins
+  {const dd=dealDamage;dealDamage=function(t){if(MC.hunt&&t&&t.hb){const f=fights.get(t.id);if(f&&f.st==='intro')return 0}return dd.apply(this,arguments)}}
   // the dash becomes a roll paid from stamina (t1.js): the 45 s cooldown is the roll's own short one
   {const td=tpsDodge;tpsDodge=function(u,dx,dy){
     if(!MC.hunt||!u||!u.hero)return td.apply(this,arguments);
@@ -95,14 +105,19 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
   // little while the name shows, then flies back. k scales r4.js' play distance (camNear .76 × 1060) to HUNTB.CAMD boss heights.
   const ease=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
   let side=null;   // {f,yaw}: the side the camera comes from, fixed when the cutscene starts
-  function cine(){if(!MC.hunt||state!=='play')return null;const f=mine();if(!f||f.st!=='intro')return null;
+  function cine(){if(!MC.hunt||state!=='play')return null;const f=mine();if(!f||f.st!=='intro'||viewSkip===f)return null;
     const h=UMAP.get(myId)||f.m,b=f.m,k=clamp(f.t/f.T,0,1);
     if(!f.full)return{x:lerp(h.x,b.x,.35),y:lerp(h.y,b.y,.35),yaw:0,el:.9,k:.82,lift:0};
     if(!side||side.f!==f)side={f,yaw:Math.atan2(h.x-b.x,h.y-b.y)};
     const p=k<.28?ease(k/.28):k<.8?1:1-ease((k-.8)/.2),H=(HUNTB.CAM&&HUNTB.CAM[f.B.key])||b.r*5,
       base=(camNear?.76:1)*1060,orbit=.35*(clamp((k-.1)/.8,0,1)-.5);
     return{x:lerp(h.x,b.x,p),y:lerp(h.y,b.y,p),yaw:p*(side.yaw+orbit),el:lerp(camNear?1.04:1,HUNTB.EL,p),k:lerp(1,H*HUNTB.CAMD/base,p),lift:p*H*HUNTB.LIFT}}
-  function skip(){const f=mine();if(f&&f.st==='intro'){if(alone())skipAsk=true;else f.t=Math.max(f.t,f.T-.3)}}
+  // alone, a skip ends the cutscene. With friends it ends this screen's view, and the fight begins once every hero inside has skipped
+  // (or the cutscene runs out): a friend's skip goes to the host ({t:'hk'})
+  function skip(){const f=mine();if(!f||f.st!=='intro')return;if(alone()){skipAsk=true;return}
+    viewSkip=f;if(net.mode==='client')netSend({t:'hk'});else vote(f,myId)}
+  function vote(f,id){if(!f||f.st!=='intro'||!f.sk)return;f.sk.add(id);
+    if([...f.ids].every(i=>{const u=UMAP.get(i);return!u||u.dead||!isHuman(u)||f.sk.has(i)}))f.t=Math.max(f.t,f.T-.3)}
   addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;if(cine()){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)skip()}},true);
 
   // ---------------------------------------------------------------- the views ----------------------------------------------------------------
@@ -118,7 +133,7 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
     document.body.append(cineEl,bar,ban);return{cineEl,name,title,card,bar,bn,fill,chip,ban,bt,bs,chipV:1,lastHp:1}}
   function paint(){
     const on=!!(MC.hunt&&state==='play');if(!ui){if(!on)return;ui=build()}
-    const f=on?mine():null,intro=!!(f&&f.st==='intro'),fight=!!(f&&f.st==='fight');
+    const f=on?mine():null,intro=!!(f&&f.st==='intro'&&viewSkip!==f),fight=!!(f&&f.st==='fight');
     ui.cineEl.classList.toggle('on',intro);ui.cineEl.classList.toggle('short',!!(intro&&!f.full));
     if(intro){const k=f.t/f.T,showCard=!f.full||k>.3&&k<.9;ui.card.classList.toggle('on',showCard);
       if(ui.name.dataset.key!==f.B.key){ui.name.dataset.key=f.B.key;ui.name.textContent=f.B.n;ui.title.textContent=HUNTB.TITLE[f.B.key]||'';
@@ -173,7 +188,43 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
     catch(e){if(!err){err=1;console.warn('hunt boss 3d',e)}}
     return fr.apply(this,arguments)}}
 
-  return{cine,skip,flasks,radius,fights:()=>[...fights.values()],mine,get banner(){return banner},
+  // ---------------------------------------------------------------- with friends (part 3) ----------------------------------------------------------------
+  // the host adds hu to each friend's snapshot (c.js snapFor): the fights near them [boss id, 0 intro / 1 fight, t, T, full, R, x, y,
+  // theirs], the boss wind-ups near them [id, t, T, angle×100], their stamina (s) and the seconds until they get up again (r)
+  function huSnap(cid){const u=units.find(v=>v.ctrl===cid&&v.hero),F=evFocus(cid)||u||{x:CX,y:CY},o={f:[],w:[]};
+    for(const f of fights.values())if(Math.hypot(f.x-F.x,f.y-F.y)<f.R+2600)
+      o.f.push([f.m.id,f.st==='fight'?1:0,f1(f.t),f1(f.T),f.full?1:0,f.R|0,f.x|0,f.y|0,u&&f.ids.has(u.id)?1:0]);
+    for(const m of units){const W=m.fw;if(m.hb&&W&&!m.dead&&Math.abs(m.x-F.x)<1900&&Math.abs(m.y-F.y)<1600)o.w.push([m.id,+(+W.t||0).toFixed(2),+(+W.T||0).toFixed(2),Math.round((W.ang||0)*100)])}
+    if(u){o.s=Math.round(u.sta??100);if(u.dead&&u.huntT>0)o.r=f1(u.huntT)}
+    return o}
+  {const sf=snapFor;snapFor=function(cid,c,budget){if(!MC.hunt)return sf.apply(this,arguments);
+    const S=sf.call(this,cid,c,Math.max(1200,budget-400));try{S.hu=huSnap(cid)}catch(e){if(!err){err=1;console.warn('hunt boss net',e)}}return S}}
+  // a friend's screen: the fights near it as the host has them (this screen's own clock runs on between snapshots, below)
+  function fromSnap(hu){const keep=new Set();
+    for(const r of Array.isArray(hu.f)?hu.f:[]){const m=UMAP.get(r[0]),B=m&&byKey(m.hb);if(!B)continue;keep.add(m.id);
+      const st=r[1]?'fight':'intro',t=+r[2]||0;let f=fights.get(m.id);if(!f){f={m,B,st,t,T:1,ids:new Set()};fights.set(m.id,f)}
+      if(f.st!==st||Math.abs(f.t-t)>.3)f.t=t;f.st=st;f.T=Math.max(.1,+r[3]||1);f.full=!!r[4];f.R=+r[5]||420;f.x=+r[6]||m.x;f.y=+r[7]||m.y;
+      if(r[8])f.ids.add(myId);else f.ids.delete(myId)}
+    for(const id of [...fights.keys()])if(!keep.has(id))fights.delete(id);
+    const wind=new Map((Array.isArray(hu.w)?hu.w:[]).map(r=>[r[0],r]));
+    for(const m of units){if(!m.hb)continue;const r=wind.get(m.id);
+      if(r){const F=m.fw&&m.fw.net?m.fw:(m.fw={net:1,hx:1});F.t=+r[1]||0;F.T=Math.max(.01,+r[2]||HUNTB.WIND);F.ang=(+r[3]||0)/100}else if(m.fw&&m.fw.net)m.fw=null}
+    const me=UMAP.get(myId);if(me){if(hu.s!==undefined)me.sta=+hu.s;me.huntT=+hu.r||0}}
+  {const as=applySnap;applySnap=function(d){const n=net.lastN,r=as.apply(this,arguments);
+    if(MC.hunt&&d&&d.hu&&d.n>n)try{fromSnap(d.hu)}catch(e){if(!err){err=1;console.warn('hunt boss net',e)}}return r}}
+  {const cu=clientUpdate;clientUpdate=function(dt){const r=cu.apply(this,arguments);
+    if(MC.hunt&&state==='play')try{for(const f of fights.values())f.t+=dt;for(const m of units){const F=m.fw;if(m.hb&&F&&F.net&&(F.t-=dt)<=0)m.fw=null}}catch(e){}
+    return r}}
+  {const cs=clientStart2;clientStart2=function(){fights.clear();banner=null;viewSkip=null;return cs.apply(this,arguments)}}
+  // a friend skips: their vote (the host)
+  {const ho=hostOnData;hostOnData=function(cid,d){const r=ho.apply(this,arguments);
+    if(d&&d.t==='hk'&&MC.hunt&&state==='play')try{const u=units.find(u=>u.ctrl===cid&&u.hero);if(u)for(const f of fights.values())if(f.ids.has(u.id))vote(f,u.id)}catch(e){}
+    return r}}
+  // the banner event: every screen whose hero was in the fight (the host's own too)
+  {const ae=applyEvent;applyEvent=function(e){if(e&&e.t==='hb'){if(Array.isArray(e.w)&&e.w.includes(myId))banner={won:!!e.won,name:String(e.n||'').slice(0,40),t0:performance.now()};return}
+    return ae.apply(this,arguments)}}
+
+  return{cine,skip,flasks,radius,fights:()=>[...fights.values()],mine,fightOf:m=>m&&fights.get(m.id)||null,get banner(){return banner},
     // for the tests: the mist walls and wind-up sectors on screen
     get drawn(){return{walls:walls.size,sectors:[...sectors.values()].filter(s=>s.edge.visible).length}}};
 })();

@@ -1,7 +1,6 @@
 // ===================== BOSS HUNT · ล่าบอส (Arena Royale, owner 2026-12-07) =====================
-// Owner: "อยากได้โหมดใหม่ ทำเป็นเกม เก็บเวลล่าบอส" — chose: alone and with friends (friends come in part 3), the hero and everything it
-// carries kept from day to day, the five bosses the game already has, and getting up again in a village (part 2 adds the bosses'
-// cutscene and a Souls-style fight).
+// Owner: "อยากได้โหมดใหม่ ทำเป็นเกม เก็บเวลล่าบอส" — chose: alone and with friends, the hero and everything it carries kept from day to
+// day, the five bosses the game already has, and getting up again in a village (part 2 adds the bosses' cutscene and a Souls-style fight).
 // Part 1 (this file): alone, on the whole map with no other heroes, no storm, no crates, no bounty and no sky drop: the hero starts in
 // a village. Every camp keeps coming back. Monsters grow with the hero's level instead of the clock; each boss keeps the strength HUNT
 // gives it, so a stronger hero beats it more easily. A kept hero levels past a match's 18 (HUNT.MAXL), from fighting only (no XP for
@@ -13,7 +12,12 @@
 // played; the world's seed too. The boss fights themselves are arena-hunt-boss.js (part 2).
 // Saved every HUNT.SAVE s, on a level, on a boss, when the hero falls, on leaving and when the page goes. Starting a new hero keeps the
 // last one in ar_hunt_prev.
-const HUNT=window.HUNT={MAXL:30,XP:.25,MOB:1,REVIVE:6,BOSSWAIT:180,SAVE:15,
+// Part 3, with friends: a room made with the game set to the Boss Hunt (c.js hostRoom, or the dialog's "เล่นกับเพื่อน") takes HUNT.ROOM
+// players. Each friend's browser offers the hero it keeps ({t:'hh'} in the lobby); the host's browser runs the hunt on the host's world
+// with every hero as its owner kept it, credits each one (bosses, monsters, time), and sends each friend's hero back to be kept there
+// ({t:'hs'}: every HUNT.SAVE s, on a level, a boss, a fall, and when the friend leaves ({t:'hq'})). A friend keeps their own world, village
+// and tracked boss. The host leaving ends the hunt for everyone ({t:'hx'}); a friend leaving takes their hero out of the world.
+const HUNT=window.HUNT={MAXL:30,XP:.25,MOB:1,REVIVE:6,BOSSWAIT:180,SAVE:15,ROOM:4,
   // the bosses in the order the tracker suggests them: kind (CREEPS / the Eclipse kinds), recommended level, strength (a fixed scale).
   // Checked 2026-12-07 with a bot hero (no dodging, no runes or special skill) standing by each boss: at its level with a weapon and
   // armour of the tiers noted it wins Lava Titan Lv5 T1 33 s · Zombie King Lv10 T2 53 s · Ancient Lava Titan Lv15 T2 68 s ·
@@ -24,8 +28,10 @@ const HUNT=window.HUNT={MAXL:30,XP:.25,MOB:1,REVIVE:6,BOSSWAIT:180,SAVE:15,
 const ArenaHunt=window.ArenaHunt=(()=>{
   'use strict';
   const KEY='ar_hunt',PREV='ar_hunt_prev';
-  let req=null,S=null,saveT=0,homeT=0,lastLvl=0,err=0,warned=new Set(),ui=null,uiT=0;
+  let req=null,S=null,saveT=0,homeT=0,err=0,ui=null,uiT=0,offered=null,offeredTo=null,quitT=0;
   const hero=()=>UMAP.get(myId);
+  // whose kept hero a unit plays: this browser's (S); on the host, a friend's rides on its unit (u.hs) and is sent back to be kept there
+  const saveOf=u=>!u||!u.hero?null:u.id===myId?S:u.hs||null;
   const num=(v,a,b,d)=>{v=+v;return Number.isFinite(v)?clamp(v,a,b):d};
   const int=(v,a,b,d)=>Math.round(num(v,a,b,d));
   const byKey=k=>HUNT.BOSS.find(B=>B.key===k);
@@ -52,12 +58,18 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     s.mk=int(o.mk,0,1e9,0);s.home=int(o.home,-1,999,-1);s.play=num(o.play,0,1e10,0);s.made=num(o.made,0,1e15,Date.now());s.saved=num(o.saved,0,1e15,0);
     return s}
   function load(){try{return check(JSON.parse(lsGet(KEY,'null')))}catch(e){return null}}
-  function put(u){
-    S.lvl=u.lvl;S.xp=Math.round(u.xp);S.pts=u.pts|0;S.skl=u.skl.slice(0,3);S.b=[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB].map(v=>+(+v||0).toFixed(4));
-    S.wk=u.wk;S.wt=u.wt;S.wv=u.wv|0;S.wk2=u.wk2;S.wt2=u.wt2;S.wv2=u.wv2|0;S.at=u.at;S.bag=u.bag.slice(0,4);S.gold=Math.floor(u.gold||0);S.xs=u.xs|0;S.xl=u.xl|0}
+  function put(u,s){
+    s.lvl=u.lvl;s.xp=Math.round(u.xp);s.pts=u.pts|0;s.skl=u.skl.slice(0,3);s.b=[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB].map(v=>+(+v||0).toFixed(4));
+    s.wk=u.wk;s.wt=u.wt;s.wv=u.wv|0;s.wk2=u.wk2;s.wt2=u.wt2;s.wv2=u.wv2|0;s.at=u.at;s.bag=u.bag.slice(0,4);s.gold=Math.floor(u.gold||0);s.xs=u.xs|0;s.xl=u.xl|0}
   function save(){
-    if(!S||!MC.hunt||state!=='play')return false;const u=hero();if(!u||!u.hero)return false;
-    put(u);if(!u.dead)S.home=nearVillage(u);S.saved=Date.now();saveT=0;lsSet(KEY,JSON.stringify(S));return true}
+    if(!S||!MC.hunt||state!=='play')return false;
+    // a friend's browser keeps the hero as the host sent it last (its own copy of the unit lacks what snapshots leave out)
+    if(net.mode==='client'){keep();saveT=0;return true}
+    const u=hero();if(u&&u.hero){put(u,S);if(!u.dead)S.home=nearVillage(u);keep()}
+    for(const v of units)if(v.hero&&v.hs)sendBack(v);
+    saveT=0;return!!(u&&u.hero)}
+  function keep(){S.saved=Date.now();lsSet(KEY,JSON.stringify(S))}
+  function sendBack(v){if(!v.ctrl||!net.tr||!net.cl||!net.cl[v.ctrl])return;put(v,v.hs);v.hs.saved=Date.now();try{net.tr.send(v.ctrl,{t:'hs',s:v.hs})}catch(e){}}
   function give(u,s){
     u.lvl=Math.min(s.lvl,MAXL);u.xp=u.lvl>=MAXL?0:s.xp;u.pts=s.pts;u.skl=s.skl.slice();[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB]=s.b;
     u.wk=s.wk;u.wt=s.wt;u.wv=s.wv;u.wk2=s.wk2;u.wt2=s.wt2;u.wv2=s.wv2;u.at=s.at;u.bag=s.bag.slice();u.gold=s.gold;u.xs=s.xs;u.xl=s.xl;
@@ -68,9 +80,10 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     // below ground the nearest village is the one nearest to the stair you came down
     if(inDG(p)&&WD.dg&&WD.dg.ents.length){let e=WD.dg.ents[0];for(const q of WD.dg.ents)if(dist(q,p)<dist(e,p))e=q;p=e}
     let b=0;for(let i=1;i<V.length;i++)if(dist(V[i],p)<dist(V[b],p))b=i;return b}
-  function spot(v){for(let k=0;k<60;k++){const a=k*2.39,d=k?50+k*16:0,p={x:v.x+Math.cos(a)*d,y:v.y+Math.sin(a)*d};
+  // n: the n-th hero placed in this village at once (friends), a few steps further round the same spiral
+  function spot(v,n){const k0=(n|0)*5;for(let k=k0;k<k0+60;k++){const a=k*2.39,d=k?50+k*16:0,p={x:v.x+Math.cos(a)*d,y:v.y+Math.sin(a)*d};
       if(walkable(p.x,p.y,32)&&!inWater(p.x,p.y)&&!houseAt(p))return p}return{x:v.x,y:v.y}}
-  function place(u,i){const V=WD.villages,v=V[i>=0&&i<V.length?i:Math.max(0,V.findIndex(q=>q.main))]||{x:CX,y:CY};const p=spot(v);
+  function place(u,i,n){const V=WD.villages,v=V[i>=0&&i<V.length?i:Math.max(0,V.findIndex(q=>q.main))]||{x:CX,y:CY};const p=spot(v,n);
     u.x=u.tx=p.x;u.y=u.ty=p.y;u.dash=null;u.leap=null;u.kb=null;return v}
 
   // ---------------------------------------------------------------- the match ----------------------------------------------------------------
@@ -80,17 +93,20 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   // the boss units: the vault's Zombie King, not the ones the night raises; the Overlord, not what it summons
   const isBoss=(m,B)=>m.mob&&m.kind===B.kind&&m.camp!==undefined&&m.camp>=0;
   function begin(){
-    const s=req;req=null;S=s||fresh();warned=new Set();saveT=0;homeT=0;
+    const s=req;req=null;S=s||fresh();saveT=0;homeT=0;
     // no storm (the d.js balance sims use the same still circle)
     // phase 0: the music's battle heat (a.js battleHeat) and the final-circle checks read the phase
     zone={x:CX,y:CY,r:99999,sx:CX,sy:CY,sr:99999,tx:CX,ty:CY,tr:99999,ph:0,st:'done',t:0,end:{x:CX,y:CY}};
     for(const c of WD.camps){c.maxRespawn=1e9}   // every camp keeps coming back
     for(const B of HUNT.BOSS)for(const m of units)if(isBoss(m,B)){m.hb=B.key;m.hk=B.k;mobScale(m,B.k);const c=WD.camps[m.camp];if(c)c.wait=HUNT.BOSSWAIT}
-    for(const u of units)if(u.hero)u.team=1;   // one side: the friends of part 3 never hurt each other
-    const u=hero();if(!u)return;give(u,S);const v=place(u,S.home);lastLvl=u.lvl;
+    for(const u of units)if(u.hero)u.team=1;   // one side: friends never hurt each other
+    const u=hero();if(!u)return;give(u,S);const v=place(u,S.home);u.hsL=u.lvl;
+    // friends: each plays the hero its own browser keeps (it came in with the lobby, forRoom), starting by the host
+    let n=0;for(const f of units){if(!f.hero||f===u||!isHuman(f))continue;const p=(net.lobby||[]).find(p=>p.ctrl===f.ctrl);
+      f.hs=p&&p.hs||Object.assign(fresh(),{name:f.name,look:f.look|0});give(f,f.hs);place(f,nearVillage(u),++n);f.hsL=f.lvl}
     if(typeof cam!=='undefined'){cam.x=u.x-W/2/Z;cam.y=u.y-H/2/Z}
-    announce={txt:S.saved?`⚔️ ยินดีต้อนรับกลับ · ${v.name||''} · Lv ${u.lvl}`:'⚔️ ล่าบอส · ฟาร์มมอนสเตอร์เก็บเวล แล้วปราบบอสทั้ง 5',t:6};
-    if(!S.saved)saveT=HUNT.SAVE}   // a new hero is kept on its first frame (the match is not playing yet here)
+    announce={txt:n?`⚔️ ล่าบอสกับเพื่อน · 👥 ${n+1} · Lv ${u.lvl}`:S.saved?`⚔️ ยินดีต้อนรับกลับ · ${v.name||''} · Lv ${u.lvl}`:'⚔️ ล่าบอส · ฟาร์มมอนสเตอร์เก็บเวล แล้วปราบบอสทั้ง 5',t:6};
+    if(!S.saved||n)saveT=HUNT.SAVE}   // a new hero is kept on its first frame, and each friend's goes back then (the match is not playing yet here)
   {const nb=hostNewGame;hostNewGame=function(players,seed,cfg){const r=nb.apply(this,arguments);if(MC.hunt)try{begin()}catch(e){console.warn('hunt',e)}return r}}
   // a hunt start that never reached the world (an error, a menu click) must not turn the next match into a hunt
   {const h2=hostStartMatch2;hostStartMatch2=function(){try{return h2.apply(this,arguments)}finally{req=null}}}
@@ -104,21 +120,28 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     burstE(u.x,u.y,'#ffe27a',30);sndAt('revive',u.x,u.y);fxE('lvl',{id:u.id,x:u.x|0,y:u.y|0});fxE('tp',{x:u.x|0,y:u.y|0});
     emit({t:'a',s:'🏡 ฟื้นคืนชีพ'+(v.name?' · '+v.name:''),d:2.5,v:[u.id]});if(isHuman(u))save()}
   {const k0=kill;kill=function(t,src){const live=!!t&&!t.dead,r=k0.apply(this,arguments);
-    if(live&&t.dead&&MC.hunt&&S&&t.mob)try{
-      if(src&&src.hero&&isHuman(src))S.mk++;
-      const B=t.hb&&byKey(t.hb);if(B){const first=!S.beat[B.key];S.beat[B.key]=1;S.kills[B.key]=(S.kills[B.key]|0)+1;
-        emit({t:'a',s:`⚔️ ${B.n} พ่ายแพ้!`+(first?` · ปราบแล้ว ${beatenN(S)}/${HUNT.BOSS.length}`:''),d:4});
-        if(first&&beatenN(S)===HUNT.BOSS.length)emit({t:'f',s:'👑 ปราบบอสครบทั้ง 5 ตัว! คุณคือตำนานนักล่า'});
-        if(first&&S.track===B.key)delete S.track;save()}}catch(e){}
+    if(live&&t.dead&&MC.hunt&&S&&t.mob&&net.mode!=='client')try{
+      const ks=src&&src.hero&&isHuman(src)?saveOf(src):null;if(ks)ks.mk++;
+      const B=t.hb&&byKey(t.hb);if(B){for(const h of credited(t,src))credit(h,B);save()}}catch(e){}
     return r}}
+  // a boss falls: every hero of its fight (fallen ones too) and every hero near it shares the kill
+  function credited(m,src){const L=new Set(),f=window.ArenaHuntBoss&&ArenaHuntBoss.fightOf(m);
+    if(f)for(const id of f.ids){const u=UMAP.get(id);if(u&&u.hero&&!u.gone)L.add(u)}
+    for(const u of units)if(u.hero&&isHuman(u)&&dist(u,m)<1500)L.add(u);
+    if(src&&src.hero&&isHuman(src))L.add(src);return[...L]}
+  function credit(h,B){const s=saveOf(h);if(!s)return;const first=!s.beat[B.key];s.beat[B.key]=1;s.kills[B.key]=(s.kills[B.key]|0)+1;
+    emit({t:'a',s:`⚔️ ${B.n} พ่ายแพ้!`+(first?` · ปราบแล้ว ${beatenN(s)}/${HUNT.BOSS.length}`:''),d:4,v:[h.id]});
+    if(first&&beatenN(s)===HUNT.BOSS.length)emit({t:'f',s:Object.keys(net.cl||{}).length?`👑 ${h.name} ปราบบอสครบทั้ง 5 ตัว!`:'👑 ปราบบอสครบทั้ง 5 ตัว! คุณคือตำนานนักล่า',v:[h.id]});
+    if(first&&s.track===B.key)delete s.track}
   function tick(dt){
     for(const u of units)if(u.hero&&u.dead&&u.huntT>0){u.huntT-=dt;if(u.huntT<=0)revive(u)}
-    const u=hero();if(!S||!u)return;S.play+=dt;
-    if(u.lvl!==lastLvl){lastLvl=u.lvl;save()}
-    if((saveT+=dt)>=HUNT.SAVE)save();
-    // a boss well above the hero: say so once a visit, as the hero comes near
-    if((homeT+=dt)>=1){homeT=0;if(!u.dead)for(const m of units){if(!m.hb||m.dead||dist(m,u)>1100)continue;const B=byKey(m.hb);
-      if(u.lvl<B.rec-2&&!warned.has(B.key)){warned.add(B.key);emit({t:'a',s:`⚠️ ${B.n} · เลเวลแนะนำ ${B.rec} · เลเวลคุณ ${u.lvl}`,d:3.5,v:[u.id]})}}}}
+    if(!S)return;let up=false;
+    for(const u of units){if(!u.hero||!isHuman(u))continue;const s=saveOf(u);if(!s)continue;s.play+=dt;if(u.hsL!==u.lvl){up=up||u.hsL!==undefined;u.hsL=u.lvl}}
+    if(up||(saveT+=dt)>=HUNT.SAVE)save();
+    // a boss well above a hero: say so once a visit, as that hero comes near
+    if((homeT+=dt)>=1){homeT=0;for(const u of units){if(!u.hero||u.dead||!isHuman(u))continue;const w=u.hw||(u.hw=new Set());
+      for(const m of units){if(!m.hb||m.dead||dist(m,u)>1100)continue;const B=byKey(m.hb);
+        if(u.lvl<B.rec-2&&!w.has(B.key)){w.add(B.key);emit({t:'a',s:`⚠️ ${B.n} · เลเวลแนะนำ ${B.rec} · เลเวลคุณ ${u.lvl}`,d:3.5,v:[u.id]})}}}}}
   {const hu=hostUpdate;hostUpdate=function(dt){const r=hu.apply(this,arguments);if(MC.hunt&&state==='play'&&!gameOver)try{tick(dt)}catch(e){if(!err){err=1;console.warn('hunt',e)}}return r}}
   addEventListener('pagehide',()=>save());
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save()});
@@ -135,8 +158,10 @@ const ArenaHunt=window.ArenaHunt=(()=>{
       if(e)return{x:e.x,y:e.y,stair:inDG(u)?'up':'down',m:best}}
     return{x:p.x,y:p.y,m:best}}
   const meters=d=>{const m=d/10;return m>=1000?(m/1000).toFixed(1)+' km':Math.round(m/10)*10+' m'};   // Latin units: no short Thai keys in the dictionary
-  // a boss of the hunt is fighting a hero: the music turns to the final-circle track (a.js pickMusic)
-  const bossFight=()=>units.some(m=>m.hb&&!m.dead&&m.aggro&&m.aggro.hero&&!m.aggro.dead);
+  // a boss of the hunt is fighting this hero: the music turns to the final-circle track (a.js pickMusic); a friend's screen knows its
+  // fight from the snapshots (arena-hunt-boss.js)
+  const bossFight=()=>{const f=window.ArenaHuntBoss&&ArenaHuntBoss.mine();if(f&&f.st==='fight')return true;
+    const me=hero();return net.mode!=='client'&&!!me&&units.some(m=>m.hb&&!m.dead&&m.aggro===me&&!me.dead)};
   function status(me){return`⚔️ บอส ${beatenN(S)}/${HUNT.BOSS.length}   ${isNight()?'🌙':'☀️'} ${fmtT(gameT)}   👹 ${S?S.mk:0}`}
   function line(me){const B=tracked();if(!B)return'👑 ปราบบอสครบแล้ว · ล่าซ้ำได้';return`🎯 ${B.n} · เลเวลแนะนำ ${B.rec}`+(me&&me.lvl<B.rec?' ⚠️':'')}
 
@@ -181,7 +206,49 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   {const df=drawArenaFeed;drawArenaFeed=function(s){
     const box=MC.hunt&&ui&&ui.root.classList.contains('on')&&feedList.length?ui.root.getBoundingClientRect():null,dy=box&&box.bottom>0?box.bottom+8-115:0;
     if(dy<=0)return df.apply(this,arguments);ctx.save();ctx.translate(0,dy);try{return df.apply(this,arguments)}finally{ctx.restore()}}}
-  function leave(){if(!S||state!=='play')return;AU.play('click');save();S=null;if(ui){ui.root.classList.remove('on');ui.fell.classList.remove('on')}leaveNet();showMenu();card()}
+  // leaving: alone, save and go. A friend asks the host for the hero as it stands ({t:'hq'} → {t:'hs'}) and goes when it comes (or soon
+  // after anyway); the host sends every friend's hero back, tells them the hunt is over ({t:'hx'}) and goes
+  function leave(){if(!S||state!=='play'||quitT)return;AU.play('click');
+    if(net.mode==='client'){quitT=setTimeout(()=>done(),1500);netSend({t:'hq'});return}
+    save();if(net.mode==='host'&&net.tr){for(const cid in net.cl)net.tr.send(cid,{t:'hx'});try{net.tr.flush&&net.tr.flush()}catch(e){}}
+    done()}
+  function done(msg){clearTimeout(quitT);quitT=0;if(S&&net.mode==='client')keep();S=null;
+    if(ui){ui.root.classList.remove('on');ui.fell.classList.remove('on')}leaveNet();showMenu();card();if(msg)menuMsg(msg,'#ffd27a')}
+
+  // ---------------------------------------------------------------- with friends (part 3) ----------------------------------------------------------------
+  // the host: a friend's hero comes in with the lobby (checked like a save from storage); the room starts once every friend's has
+  function lobbyHero(cid,o){const p=(net.lobby||[]).find(p=>p.ctrl===cid);if(!p||state==='play')return;
+    p.hs=check(o)||Object.assign(fresh(),{name:p.name,look:p.look|0});p.lv=p.hs.lvl;pushLobby()}
+  function forRoom(){const wait=net.lobby.filter(p=>p.ctrl!=='host'&&!p.hs);
+    if(wait.length){menuMsg('รอข้อมูลตัวละครของ '+wait.map(p=>p.name).join(', ')+'…');return false}
+    menuMsg('');req=load()||fresh();return true}
+  {const ho=hostOnData;hostOnData=function(cid,d){const r=ho.apply(this,arguments);
+    try{if(d&&d.t==='hh')lobbyHero(cid,d.s);else if(d&&d.t==='hq'&&MC.hunt&&state==='play'){const u=units.find(u=>u.ctrl===cid&&u.hero);if(u&&u.hs)sendBack(u)}}
+    catch(e){if(!err){err=1;console.warn('hunt net',e)}}return r}}
+  // the host's own level shows in the lobby too (pushLobby draws it before sending it)
+  {const rl=renderLobby;renderLobby=function(){try{const h=net.mode==='host'&&net.cfg&&net.cfg.hunt&&net.lobby&&net.lobby.find(p=>p.ctrl==='host');if(h)h.lv=(load()||{lvl:1}).lvl}catch(e){}
+    return rl.apply(this,arguments)}}
+  // a friend leaves: their hero leaves the world with them (no bot takes it over); what it carried went back to them
+  {const hd=hostDrop;hostDrop=function(cid){
+    if(MC.hunt&&state==='play')try{const u=units.find(u=>u.ctrl===cid&&u.hero);if(u){u.ctrl=null;u.gone=1;u.dead=true;u.hp=0;u.huntT=0;u.hs=null;
+      emit({t:'f',s:`👋 ${u.name} ออกจากการล่า`})}}catch(e){}
+    return hd.apply(this,arguments)}}
+  // a friend's browser: in a Boss Hunt room's lobby it offers the hero it keeps (or a new one), once for each room it joins
+  function offer(){if(net.mode!=='client'||!net.cfg||!net.cfg.hunt||offeredTo===net.code)return;offeredTo=net.code;offered=load()||fresh();netSend({t:'hh',s:offered})}
+  // what the host sends back is this browser's hero as it stands: kept here with this browser's own world, village and tracked boss
+  function back(o){if(!S||!MC.hunt||state!=='play')return;const s=check(o);if(!s||s.made!==S.made)return;   // not the hero this browser offered
+    for(const k of ['seed','home','name','look'])s[k]=S[k];
+    if(S.track&&!(s.beat[S.track]&&!S.beat[S.track]))s.track=S.track;else delete s.track;
+    S=s;keep();if(quitT)done()}
+  {const co=clientOnData;clientOnData=function(d){const r=co.apply(this,arguments);
+    try{if(!d)return r;if(d.t==='lobby')offer();else if(d.t==='hs')back(d.s);else if(d.t==='hx'&&MC.hunt&&state==='play'&&S)done('เจ้าของห้องจบการล่าแล้ว · บันทึกตัวละครของคุณแล้ว')}
+    catch(e){if(!err){err=1;console.warn('hunt net',e)}}return r}}
+  {const ln=leaveNet;leaveNet=function(){offeredTo=null;return ln.apply(this,arguments)}}
+  // the match starts on a friend's screen: the hero is the one offered; the bosses are known by their kind as on the host
+  function beginClient(){S=offered&&offeredTo===net.code?offered:load()||fresh();offered=null;offeredTo=null;saveT=0;
+    for(const B of HUNT.BOSS)for(const m of units)if(isBoss(m,B)){m.hb=B.key;m.hk=B.k}
+    announce={txt:`⚔️ ล่าบอสกับเพื่อน · Lv ${S.lvl}`,t:6}}
+  {const cs=clientStart2;clientStart2=function(d){const r=cs.apply(this,arguments);if(MC.hunt)try{beginClient()}catch(e){console.warn('hunt',e)}return r}}
 
   // ---------------------------------------------------------------- the menu ----------------------------------------------------------------
   const huntBtn=$('huntBtn');
@@ -193,12 +260,12 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   function dialog(s){
     if(!dlg){dlg=el('dialog','hunt-dialog');dlg.id='huntDialog';dlg.setAttribute('aria-labelledby','huntDialogTitle');
       const h=el('h2','','⚔️ ล่าบอส');h.id='huntDialogTitle';const sub=el('p','hunt-dialog-sub','ตัวละครที่บันทึกไว้ในเครื่องนี้'),info=el('div','hunt-save');info.id='huntSave';
-      const go=el('button','go hunt-go','เล่นต่อ'),nw=el('button','go ghost hunt-new','เริ่มตัวละครใหม่'),no=el('button','go ghost small hunt-cancel','ยกเลิก');
-      go.id='huntGo';nw.id='huntNew';no.id='huntCancel';for(const b of [go,nw,no])b.type='button';const warn=el('p','hunt-warn');warn.id='huntWarn';
-      go.onclick=()=>{dlg.close();start(false)};no.onclick=()=>dlg.close();
+      const go=el('button','go hunt-go','เล่นต่อ'),fr=el('button','go alt hunt-friends','👥 เล่นกับเพื่อน'),nw=el('button','go ghost hunt-new','เริ่มตัวละครใหม่'),no=el('button','go ghost small hunt-cancel','ยกเลิก');
+      go.id='huntGo';fr.id='huntFriends';nw.id='huntNew';no.id='huntCancel';for(const b of [go,fr,nw,no])b.type='button';const warn=el('p','hunt-warn');warn.id='huntWarn';
+      go.onclick=()=>{dlg.close();start(false)};fr.onclick=()=>{dlg.close();room()};no.onclick=()=>dlg.close();
       nw.onclick=()=>{if(!sure){sure=true;warn.textContent='แตะอีกครั้งเพื่อยืนยัน · ตัวละครเดิมจะถูกแทนที่';nw.classList.add('sure');return}dlg.close();start(true)};
       dlg.addEventListener('close',()=>{sure=false;warn.textContent='';nw.classList.remove('sure')});
-      dlg.append(h,sub,info,go,nw,warn,no);document.body.append(dlg)}
+      dlg.append(h,sub,info,go,fr,nw,warn,no);document.body.append(dlg)}
     const h=Math.floor(s.play/3600),m=Math.floor(s.play%3600/60);
     $('huntSave').replaceChildren(who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length} · เล่นไป ${h?h+' ชั่วโมง ':''}${m} นาที`);
     if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');$('huntGo').focus()}
@@ -206,6 +273,8 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     if(state!=='menu')return;let s=anew?null:load();
     if(anew){const old=lsGet(KEY,null);if(old)lsSet(PREV,old)}
     if(!s)s=fresh();req=s;AU.init();AU.play('click');lsSet('ar_name',myName());leaveNet();net.qm=false;hostStartMatch()}
+  // with friends: a room like any other (c.js hostRoom) with the game set to the Boss Hunt; friends find it in the room list or by its code
+  function room(){if(state!=='menu')return;AU.init();AU.play('click');lsSet('ar_name',myName());hostRoom(0,1)}
   if(huntBtn)huntBtn.onclick=()=>{AU.init();AU.play('click');const s=load();if(s)dialog(s);else start(false)};
   // a battle royale picked after a hunt was asked for (or failed) is a battle royale
   for(const id of ['soloBtn','qmBtn','roomsBtn']){const b=$(id);if(b&&b.addEventListener)b.addEventListener('click',()=>{req=null},true)}
@@ -215,5 +284,5 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   return{pending:()=>!!req,players:()=>[{ctrl:'host',name:req.name,look:req.look}],cfg:n=>({n:Math.max(1,n),size:'L',hunt:1}),
     seed(ms){if(!Number.isInteger(req.seed))req.seed=Number.isInteger(ms)?ms:Math.floor(Math.random()*1e9);return req.seed},
     hasSeed:()=>!!req&&Number.isInteger(req.seed),
-    down,power,status,line,save,load,leave,start,tracked,goal,bossFight,get state(){return S}};
+    down,power,status,line,save,load,leave,start,tracked,goal,bossFight,forRoom,saveOf,check,room,get state(){return S}};
 })();
