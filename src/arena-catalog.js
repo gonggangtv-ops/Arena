@@ -130,6 +130,11 @@ function createArenaCatalog(){
     for(const B of HUNT.BOSS){const e=add('hunt',B.key,B.n+'|'+(english[B.key]||B.key));each(e,B,[['n',null,'huntBossName'],['rec',[1,60,1],'huntBossRec'],['k',[.2,9],'huntBossK']]);
       if(HUNTB&&Object.hasOwn(HUNTB.TITLE,B.key))bind(e,HUNTB.TITLE,B.key,'title',null,'huntBossTitle');
       if(HUNTB&&HUNTB.CAM&&Object.hasOwn(HUNTB.CAM,B.key))bind(e,HUNTB.CAM,B.key,'cam',[40,1200],'huntBossCam')}
+    // the online world (arena-mmo.js, MMORPG part M1): its level cap, players per channel, the lands' levels, and the XP of monsters far below
+    const MMO=window.MMO;
+    if(MMO){each(add('mmo','world','โลกออนไลน์|Online world'),MMO,[['MAXL',[18,999,1],'mmoMaxLevel'],['CAP',[2,40,1],'mmoCap'],['ZMAX',[2,999,1],'mmoZoneMax'],
+        ['Z0',[0,20000,1],'mmoZoneNear'],['Z1',[500,30000,1],'mmoZoneFar'],['GREY',[0,99,1],'mmoGrey']]);
+      const dg=add('mmo','dungeon','ดันเจี้ยนในโลกออนไลน์|Dungeon in the online world');bind(dg,MMO.DG,0,'lo',[1,999,1],'mmoDgLow');bind(dg,MMO.DG,1,'hi',[1,999,1],'mmoDgHigh')}
   }
   if(typeof BOTX!=='undefined')each(add('bots','behavior','พฤติกรรมบอท|Bot behaviour'),BOTX,
     [['think',[.3,4],'botThink'],['skill',[0,4],'botSkill'],['grace',[0,900,1],'botGrace'],['engage',unit,'botEngage'],['far',unit,'botFar'],

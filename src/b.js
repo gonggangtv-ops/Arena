@@ -51,7 +51,7 @@ function setupWorld(seed,cfg,project,strictLayout=false,lootSeed){
   items=WD.items.filter(i=>!i.gone).map(i=>Object.assign({},i));boxes=(WD.boxes||[]).map(b=>Object.assign({},b,{open:!!b.gone}));
   for(const m of WD.mobs)addUnit(mkMob(m));
   genArena(seed,normCfg(cfg),items);buildHide();zid=100000;zWave=null;nightN=0;fuseWarn=0;
-  MAXL=MC.hunt&&typeof HUNT!=='undefined'?HUNT.MAXL:18;   // the Boss Hunt's kept heroes level past a match's 18 (arena-hunt.js)
+  MAXL=MC.mmo&&typeof MMO!=='undefined'?MMO.MAXL:MC.hunt&&typeof HUNT!=='undefined'?HUNT.MAXL:18;   // the Boss Hunt's kept heroes level past a match's 18 (arena-hunt.js), the online world's further (arena-mmo.js)
   gameT=0;shakeA=0;COMBO={n:0,t:0,pop:0,dmg:0};scrFl={a:0,c:'#ffffff'};TGT={id:-1,t:0};hitFl=[];gameOver=false;spectate=null;discovered=new Set();lastNight=false;campT=0;
   announce={txt:'🗡️ เก็บอาวุธใกล้ตัวเพื่อรับสกิล แล้วแตะ ＋ อัปสกิลแรก!',t:6};
   zone={x:ARENA.x,y:ARENA.y,r:ARENA.r,sx:0,sy:0,sr:0,tx:ARENA.x,ty:ARENA.y,tr:PHASES[0].r*ARENA.f,ph:0,st:'wait',t:PHASES[0].w*zTime()};
@@ -221,7 +221,8 @@ function kill(t,src){if(!t||t.dead)return;   // once only: a second kill would c
   if(ARX&&t.mob)mobDeathFx(t,src);
   else{burstE(t.x,t.y,t.def.color||t.def.col,28);fxE('die',{id:t.id,x:t.x|0,y:t.y|0});}
   // fight XP: a kept Boss Hunt hero (arena-hunt.js) gets HUNT.XP of it, so its levels last
-  const fxp=MC.hunt&&typeof HUNT!=='undefined'?HUNT.XP:1;
+  // in the online world (arena-mmo.js) a monster far below the hero gives less
+  const fxp=(MC.hunt&&typeof HUNT!=='undefined'?HUNT.XP:1)*(MC.mmo&&src&&src.hero&&typeof ArenaMMO!=='undefined'?ArenaMMO.xpK(t,src):1);
   if(t.zombie){if(src&&src.hero){gainXp(src,(t.def.xp*1.4*(t.scale||1)+6*src.lvl)*fxp);zombieLoot(t,src)}if(!ARX)sndAt('zdie',t.x,t.y);t.deadAt=gameT;return}
   if(t.mob){if(src&&src.hero)gainXp(src,(t.def.xp*1.6*(t.scale||1)+8*src.lvl)*fxp);if(!ARX)sndAt(t.boss||t.golem?'roar':'mdie',t.x,t.y);
     if(t.boss){const C=WD.castle;const k=C.keep;const fx=k.x+k.w/2,fy=k.y+k.h/2;const tx=lerp(fx,t.x,.45),ty=lerp(fy,t.y,.45);
@@ -842,7 +843,7 @@ function zSpot(){const ok=p=>walkable(p.x,p.y,34)&&!inWater(p.x,p.y)&&!houseAt(p
   if(WD.graves.length&&Math.random()<.4){const gs=WD.graves.filter(g=>inZone(g,200));if(gs.length){const g=gs[Math.floor(Math.random()*gs.length)];for(let t=0;t<12;t++){const a=Math.random()*6.3,d=rand(20,160);const p={x:g.x+Math.cos(a)*d,y:g.y+Math.sin(a)*d};if(ok(p))return p}}}
   const hs=units.filter(u=>u.hero&&!u.dead);if(!hs.length)return null;const h=hs[Math.floor(Math.random()*hs.length)];
   for(let t=0;t<16;t++){const a=Math.random()*6.3,d=rand(visionR()+120,visionR()+650);const p={x:h.x+Math.cos(a)*d,y:h.y+Math.sin(a)*d};if(ok(p)&&!units.some(o=>o.hero&&!o.dead&&dist(o,p)<visionR()))return p}return null}
-function spawnZombie(kind,p){const sc=MC.hunt&&typeof ArenaHunt!=='undefined'?ArenaHunt.power():1+Math.min(2.6,gameT/420);const u=mkZombie(zid++,kind,p.x,p.y,sc);u.atkDmg*=(1+.8*(sc-1))/sc;addUnit(u);fxE('rise',{x:p.x|0,y:p.y|0,big:CREEPS[kind].big?1:0});sndAt('rise',p.x,p.y);return u}
+function spawnZombie(kind,p){const sc=MC.hunt&&typeof ArenaHunt!=='undefined'?ArenaHunt.power(p):1+Math.min(2.6,gameT/420);const u=mkZombie(zid++,kind,p.x,p.y,sc);u.atkDmg*=(1+.8*(sc-1))/sc;addUnit(u);fxE('rise',{x:p.x|0,y:p.y|0,big:CREEPS[kind].big?1:0});sndAt('rise',p.x,p.y);return u}
 function nightTick(dt){
   if(zWave){zWave.t-=dt;if(zWave.t<=0&&zWave.left>0&&isNight()){zWave.t=rand(.28,.65);
       const cap=Math.min(100,6+Math.round(alive*2.7));if(zAlive()<cap){const p=zSpot();if(p){const r=Math.random(),late=nightN>=2;
@@ -918,8 +919,8 @@ function mobPow(t){return 1+2.2*clamp((t-180)/660,0,1)+.8*clamp((t-840)/600,0,1)
 const mobCap=m=>m.boss||m.ecl==='overlord'?2.5:9;
 function mobScale(m,k){const f=m.dead?1:m.hp/Math.max(1,m.maxHp);setMobStats(m,k);m.atkDmg*=(1+.8*(k-1))/k;m.hp=Math.max(1,m.maxHp*f)}
 let mobGrowT=0;
-function campTick(){const P=mobPow(gameT),grow=(mobGrowT-=1)<=0&&P>1;if(grow)mobGrowT=6;
-  for(const c of WD.camps){
+function campTick(){const PM=mobPow(gameT),zone=MC.mmo&&typeof ArenaMMO!=='undefined',grow=(mobGrowT-=1)<=0&&(PM>1||zone);if(grow)mobGrowT=6;
+  for(const c of WD.camps){const P=zone?ArenaMMO.campPow(c):PM;   // the online world: each camp as strong as its land (arena-mmo.js)
     // m.hk: a strength fixed for the match (the Boss Hunt's bosses); c.wait: the camp's own respawn time
     if(c.deadAt<0){if(grow)for(const id of c.mem){const m=UMAP.get(id);if(!m||m.dead||m.aggro||m.pet)continue;const k=m.hk||Math.min(mobCap(m),P*(c.sc||1));if(k>(m.scale||1)*1.03)mobScale(m,k)}continue}
     if(c.respawns>=c.maxRespawn)continue;const wait=c.wait||(c.tier==='boss'?240:75);

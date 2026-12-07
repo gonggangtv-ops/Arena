@@ -80,8 +80,9 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
     for(const u of units){if(!u.hero||u.dead)continue;if(u.sta===undefined)u.sta=100;
       if(gameT-(u.staT??-9)>HUNTB.STARGT&&!u.blk)u.sta=Math.min(100,u.sta+HUNTB.STAREG*dt)}
     if((tick.v=(tick.v||0)+dt)>=1){tick.v=0;
-      for(const u of hunters()){const N=flasks(u);if(u.bag[0]>=N||gameT-u.lastDmgT<2||[...fights.values()].some(f=>f.ids.has(u.id)))continue;
-        if(!WD.villages.some(v=>dist(u,v)<(v.r||400)))continue;u.bag[0]=N;sndAt('chest',u.x,u.y);
+      for(const u of hunters()){if(u.flT===undefined)u.flT=gameT;const N=flasks(u);if(u.bag[0]>=N||gameT-u.lastDmgT<2||[...fights.values()].some(f=>f.ids.has(u.id)))continue;
+        // a hero who has just come into the world (or the online world) fills up without a word: it would cover the welcome
+        if(!WD.villages.some(v=>dist(u,v)<(v.r||400)))continue;u.bag[0]=N;if(gameT-u.flT<3)continue;sndAt('chest',u.x,u.y);
         fxTextFor(u.x,u.y-84,`🧪 เติมยาที่หมู่บ้าน ${N}/${N}`,'#a8ffbc',1.6,[u.id])}}}
   // alone, the world holds still while the cutscene plays (the outermost hostUpdate: nothing else runs)
   {const hu=hostUpdate;hostUpdate=function(dt){

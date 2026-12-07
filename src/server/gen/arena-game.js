@@ -1178,6 +1178,8 @@ let MC={n:TOTAL_HEROES,size:'L',ts:1},ARENA={x:CX,y:CY,r:9400,f:1},ASP=null;
 const autoSize=n=>n<=6?'S':n<=16?'M':'L';
 // ts = team size (1 free-for-all, 2 duo, 4 squad); n is rounded up to whole teams
 function normCfg(c){c=c||{};
+  // the online world (arena-mmo.js): the Boss Hunt's rules for whoever is in the channel (it opens with nobody)
+  if(c.mmo)return{n:clamp(c.n|0,0,64),size:'L',ts:1,hunt:1,mmo:1};
   // the Boss Hunt (arena-hunt.js): only the players' heroes, all on one side, on the full map
   if(c.hunt)return{n:clamp(c.n|0,1,4),size:'L',ts:1,hunt:1};
   const ts=[1,2,4].indexOf(c.ts|0)>=0?c.ts|0:1;let n=clamp((c.n|0)||TOTAL_HEROES,2,TOTAL_HEROES);n=Math.min(TOTAL_HEROES,Math.ceil(n/ts)*ts);if(n/ts<2)n=ts*2;
@@ -1351,7 +1353,7 @@ function setupWorld(seed,cfg,project,strictLayout=false,lootSeed){
   items=WD.items.filter(i=>!i.gone).map(i=>Object.assign({},i));boxes=(WD.boxes||[]).map(b=>Object.assign({},b,{open:!!b.gone}));
   for(const m of WD.mobs)addUnit(mkMob(m));
   genArena(seed,normCfg(cfg),items);buildHide();zid=100000;zWave=null;nightN=0;fuseWarn=0;
-  MAXL=MC.hunt&&typeof HUNT!=='undefined'?HUNT.MAXL:18;   // the Boss Hunt's kept heroes level past a match's 18 (arena-hunt.js)
+  MAXL=MC.mmo&&typeof MMO!=='undefined'?MMO.MAXL:MC.hunt&&typeof HUNT!=='undefined'?HUNT.MAXL:18;   // the Boss Hunt's kept heroes level past a match's 18 (arena-hunt.js), the online world's further (arena-mmo.js)
   gameT=0;shakeA=0;COMBO={n:0,t:0,pop:0,dmg:0};scrFl={a:0,c:'#ffffff'};TGT={id:-1,t:0};hitFl=[];gameOver=false;spectate=null;discovered=new Set();lastNight=false;campT=0;
   announce={txt:'🗡️ เก็บอาวุธใกล้ตัวเพื่อรับสกิล แล้วแตะ ＋ อัปสกิลแรก!',t:6};
   zone={x:ARENA.x,y:ARENA.y,r:ARENA.r,sx:0,sy:0,sr:0,tx:ARENA.x,ty:ARENA.y,tr:PHASES[0].r*ARENA.f,ph:0,st:'wait',t:PHASES[0].w*zTime()};
@@ -1521,7 +1523,8 @@ function kill(t,src){if(!t||t.dead)return;   // once only: a second kill would c
   if(ARX&&t.mob)mobDeathFx(t,src);
   else{burstE(t.x,t.y,t.def.color||t.def.col,28);fxE('die',{id:t.id,x:t.x|0,y:t.y|0});}
   // fight XP: a kept Boss Hunt hero (arena-hunt.js) gets HUNT.XP of it, so its levels last
-  const fxp=MC.hunt&&typeof HUNT!=='undefined'?HUNT.XP:1;
+  // in the online world (arena-mmo.js) a monster far below the hero gives less
+  const fxp=(MC.hunt&&typeof HUNT!=='undefined'?HUNT.XP:1)*(MC.mmo&&src&&src.hero&&typeof ArenaMMO!=='undefined'?ArenaMMO.xpK(t,src):1);
   if(t.zombie){if(src&&src.hero){gainXp(src,(t.def.xp*1.4*(t.scale||1)+6*src.lvl)*fxp);zombieLoot(t,src)}if(!ARX)sndAt('zdie',t.x,t.y);t.deadAt=gameT;return}
   if(t.mob){if(src&&src.hero)gainXp(src,(t.def.xp*1.6*(t.scale||1)+8*src.lvl)*fxp);if(!ARX)sndAt(t.boss||t.golem?'roar':'mdie',t.x,t.y);
     if(t.boss){const C=WD.castle;const k=C.keep;const fx=k.x+k.w/2,fy=k.y+k.h/2;const tx=lerp(fx,t.x,.45),ty=lerp(fy,t.y,.45);
@@ -2142,7 +2145,7 @@ function zSpot(){const ok=p=>walkable(p.x,p.y,34)&&!inWater(p.x,p.y)&&!houseAt(p
   if(WD.graves.length&&Math.random()<.4){const gs=WD.graves.filter(g=>inZone(g,200));if(gs.length){const g=gs[Math.floor(Math.random()*gs.length)];for(let t=0;t<12;t++){const a=Math.random()*6.3,d=rand(20,160);const p={x:g.x+Math.cos(a)*d,y:g.y+Math.sin(a)*d};if(ok(p))return p}}}
   const hs=units.filter(u=>u.hero&&!u.dead);if(!hs.length)return null;const h=hs[Math.floor(Math.random()*hs.length)];
   for(let t=0;t<16;t++){const a=Math.random()*6.3,d=rand(visionR()+120,visionR()+650);const p={x:h.x+Math.cos(a)*d,y:h.y+Math.sin(a)*d};if(ok(p)&&!units.some(o=>o.hero&&!o.dead&&dist(o,p)<visionR()))return p}return null}
-function spawnZombie(kind,p){const sc=MC.hunt&&typeof ArenaHunt!=='undefined'?ArenaHunt.power():1+Math.min(2.6,gameT/420);const u=mkZombie(zid++,kind,p.x,p.y,sc);u.atkDmg*=(1+.8*(sc-1))/sc;addUnit(u);fxE('rise',{x:p.x|0,y:p.y|0,big:CREEPS[kind].big?1:0});sndAt('rise',p.x,p.y);return u}
+function spawnZombie(kind,p){const sc=MC.hunt&&typeof ArenaHunt!=='undefined'?ArenaHunt.power(p):1+Math.min(2.6,gameT/420);const u=mkZombie(zid++,kind,p.x,p.y,sc);u.atkDmg*=(1+.8*(sc-1))/sc;addUnit(u);fxE('rise',{x:p.x|0,y:p.y|0,big:CREEPS[kind].big?1:0});sndAt('rise',p.x,p.y);return u}
 function nightTick(dt){
   if(zWave){zWave.t-=dt;if(zWave.t<=0&&zWave.left>0&&isNight()){zWave.t=rand(.28,.65);
       const cap=Math.min(100,6+Math.round(alive*2.7));if(zAlive()<cap){const p=zSpot();if(p){const r=Math.random(),late=nightN>=2;
@@ -2218,8 +2221,8 @@ function mobPow(t){return 1+2.2*clamp((t-180)/660,0,1)+.8*clamp((t-840)/600,0,1)
 const mobCap=m=>m.boss||m.ecl==='overlord'?2.5:9;
 function mobScale(m,k){const f=m.dead?1:m.hp/Math.max(1,m.maxHp);setMobStats(m,k);m.atkDmg*=(1+.8*(k-1))/k;m.hp=Math.max(1,m.maxHp*f)}
 let mobGrowT=0;
-function campTick(){const P=mobPow(gameT),grow=(mobGrowT-=1)<=0&&P>1;if(grow)mobGrowT=6;
-  for(const c of WD.camps){
+function campTick(){const PM=mobPow(gameT),zone=MC.mmo&&typeof ArenaMMO!=='undefined',grow=(mobGrowT-=1)<=0&&(PM>1||zone);if(grow)mobGrowT=6;
+  for(const c of WD.camps){const P=zone?ArenaMMO.campPow(c):PM;   // the online world: each camp as strong as its land (arena-mmo.js)
     // m.hk: a strength fixed for the match (the Boss Hunt's bosses); c.wait: the camp's own respawn time
     if(c.deadAt<0){if(grow)for(const id of c.mem){const m=UMAP.get(id);if(!m||m.dead||m.aggro||m.pet)continue;const k=m.hk||Math.min(mobCap(m),P*(c.sc||1));if(k>(m.scale||1)*1.03)mobScale(m,k)}continue}
     if(c.respawns>=c.maxRespawn)continue;const wait=c.wait||(c.tier==='boss'?240:75);
@@ -2540,10 +2543,11 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
   host(code,h){this.reset();this.gone=false;this.role='h';this.code=code;this.key=cfId(20);this.h=h;this.connect()},
   // srv: a quick-match room the server itself runs (it is the host; every player is a client)
   // cid: the id this browser had in a match it is coming back to (arena-rejoin.js); the room then gives the hero back
-  join(code,hello,h,quick,srv,cid){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cid||cfId(12);this.rj=!!cid;this.hello=srv?Object.assign({},hello,{acct:this.acct()}):hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.connect()},
+  // world: a channel of the online world (arena-mmo.js), which the server starts for the first player in
+  join(code,hello,h,quick,srv,cid,world){this.reset();this.gone=false;this.role='c';this.code=code;this.cid=cid||cfId(12);this.rj=!!cid;this.hello=srv?Object.assign({},hello,{acct:this.acct()}):hello;this.h=h;this.qw=!!quick;this.srv=!!srv;this.world=!!world;this.connect()},
   // the player's guest account for the leaderboard: made once, kept in this browser; only server-run rooms receive it
   acct(){let a=null;try{a=JSON.parse(lsGet('ar_acct','null'))}catch(e){}if(!a||!/^[a-z0-9]{16}$/.test(a.id||'')||!/^[a-z0-9]{32}$/.test(a.tok||'')){a={id:cfId(16),tok:cfId(32)};lsSet('ar_acct',JSON.stringify(a))}return a.id+'.'+a.tok},
-  connect(){const p=this.role==='h'?'r=h&c='+this.code+'&k='+this.key+'&qm='+(net.qm?1:0):'r=c&c='+this.code+'&i='+this.cid+(this.srv?'&s=1&q=1':this.qw?'&w=1&q=1':'')+(this.opened||this.rj?'&re=1':'');
+  connect(){const p=this.role==='h'?'r=h&c='+this.code+'&k='+this.key+'&qm='+(net.qm?1:0):'r=c&c='+this.code+'&i='+this.cid+(this.srv?'&s=1&q=1':this.qw?'&w=1&q=1':'')+(this.world?'&m=w':'')+(this.opened||this.rj?'&re=1':'');
     let ws;try{ws=new WebSocket(this.base.replace(/^http/,'ws')+'/mp/ws?ns='+encodeURIComponent(NET_PREFIX)+'&'+p)}catch(e){this.lost(0);return}
     this.ws=ws;ws.onmessage=e=>{if(this.ws===ws&&typeof e.data==='string')this.recv(e.data)};ws.onclose=e=>{if(this.ws===ws)this.lost(e.code)};ws.onerror=()=>{}},
   sendable(){const ws=this.ws;return this.up&&!!ws&&ws.readyState===1},
@@ -2584,7 +2588,7 @@ const CfT={kind:'cf',base:null,wait:null,ws:null,role:'',code:'',cid:'',key:'',h
     if(role==='h'){if(!opened)h.error(code===4003?'unavailable-id':'network');else if(h.lost)h.lost()}
     else if(!opened)h.error(code===4004?'peer-unavailable':'network');else h.close()},
   reset(){clearTimeout(this.rt);this.rt=0;const ws=this.ws;this.ws=null;if(ws){ws.onmessage=ws.onclose=ws.onerror=null;try{ws.close(1000,'bye')}catch(e){}}
-    this.role='';this.srv=false;this.qw=false;this.rj=false;this.up=false;this.opened=false;this.gone=true;this.away=false;this.h=null;this.hello=null;this.known=new Set();this.lines=[];this.ctl=[];this.snaps=new Map();
+    this.role='';this.srv=false;this.qw=false;this.rj=false;this.world=false;this.up=false;this.opened=false;this.gone=true;this.away=false;this.h=null;this.hello=null;this.known=new Set();this.lines=[];this.ctl=[];this.snaps=new Map();
     this.retry=0;this.lostAt=0;this.ri='';this.riT=0;this.inp=null;this.outQ=[]},
   // host side: everything sent in one turn of the event loop leaves as one frame
   send(cid,m){const s=this.snaps.get(cid);if(s){this.snaps.delete(cid);this.lines.push(cid,JSON.stringify(s))}   // keeps this player's order
@@ -12149,6 +12153,11 @@ function createArenaCatalog(){
     for(const B of HUNT.BOSS){const e=add('hunt',B.key,B.n+'|'+(english[B.key]||B.key));each(e,B,[['n',null,'huntBossName'],['rec',[1,60,1],'huntBossRec'],['k',[.2,9],'huntBossK']]);
       if(HUNTB&&Object.hasOwn(HUNTB.TITLE,B.key))bind(e,HUNTB.TITLE,B.key,'title',null,'huntBossTitle');
       if(HUNTB&&HUNTB.CAM&&Object.hasOwn(HUNTB.CAM,B.key))bind(e,HUNTB.CAM,B.key,'cam',[40,1200],'huntBossCam')}
+    // the online world (arena-mmo.js, MMORPG part M1): its level cap, players per channel, the lands' levels, and the XP of monsters far below
+    const MMO=window.MMO;
+    if(MMO){each(add('mmo','world','โลกออนไลน์|Online world'),MMO,[['MAXL',[18,999,1],'mmoMaxLevel'],['CAP',[2,40,1],'mmoCap'],['ZMAX',[2,999,1],'mmoZoneMax'],
+        ['Z0',[0,20000,1],'mmoZoneNear'],['Z1',[500,30000,1],'mmoZoneFar'],['GREY',[0,99,1],'mmoGrey']]);
+      const dg=add('mmo','dungeon','ดันเจี้ยนในโลกออนไลน์|Dungeon in the online world');bind(dg,MMO.DG,0,'lo',[1,999,1],'mmoDgLow');bind(dg,MMO.DG,1,'hi',[1,999,1],'mmoDgHigh')}
   }
   if(typeof BOTX!=='undefined')each(add('bots','behavior','พฤติกรรมบอท|Bot behaviour'),BOTX,
     [['think',[.3,4],'botThink'],['skill',[0,4],'botSkill'],['grace',[0,900,1],'botGrace'],['engage',unit,'botEngage'],['far',unit,'botFar'],
@@ -13414,8 +13423,8 @@ window.installArenaMenuUX=function(){
     menu.querySelector('.moonfall-cloak')?.remove();
     for(const [id,graphic,label,description] of [
       ['soloBtn','sword','เข้าสู่สนาม','เล่นคนเดียว · ฝึกฝนกับบอท'],
-      // the Boss Hunt (arena-hunt.js): the description shows the kept hero once there is one
-      ['huntBtn','skull','ล่าบอส','เก็บเวล · ตัวละครถาวร · บอส 5 ตัว'],
+      // the online world (arena-mmo.js) and the Boss Hunt (arena-hunt.js): the description shows the character once there is one
+      ['huntBtn','skull','โลกออนไลน์','MMORPG · เก็บเวลไปเรื่อยๆ · บอส 5 ตัว'],
       ['qmBtn','people','จับคู่ด่วน','ออนไลน์ · ผู้เล่นจริง'],
       ['roomsBtn','gate','ห้องออนไลน์','สร้างห้อง · เล่นกับเพื่อน']
     ]){
@@ -14280,7 +14289,12 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     const u=hero();if(u&&u.hero){put(u,S);if(!u.dead)S.home=nearVillage(u);keep()}
     for(const v of units)if(v.hero&&v.hs)sendBack(v);
     saveT=0;return!!(u&&u.hero)}
-  function keep(){S.saved=Date.now();lsSet(KEY,JSON.stringify(S))}
+  // in the online world (arena-mmo.js) this browser keeps only a copy of its character, for the menu (MMO.KEY), never the offline hero
+  function keep(){S.saved=Date.now();lsSet(MC.mmo&&window.MMO?MMO.KEY:KEY,JSON.stringify(S))}
+  // one hero's save after something it did (a fall, getting up, a level, a boss): this browser's own, or a friend's sent back
+  function saveHero(u){if(!S||!MC.hunt||state!=='play'||!u||!u.hero)return;
+    if(u.id===myId){if(net.mode==='client'){keep();return}put(u,S);if(!u.dead)S.home=nearVillage(u);keep();return}
+    if(u.hs)sendBack(u)}
   function sendBack(v){if(!v.ctrl||!net.tr||!net.cl||!net.cl[v.ctrl])return;put(v,v.hs);v.hs.saved=Date.now();try{net.tr.send(v.ctrl,{t:'hs',s:v.hs})}catch(e){}}
   function give(u,s){
     u.lvl=Math.min(s.lvl,MAXL);u.xp=u.lvl>=MAXL?0:s.xp;u.pts=s.pts;u.skl=s.skl.slice();[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB]=s.b;
@@ -14300,7 +14314,9 @@ const ArenaHunt=window.ArenaHunt=(()=>{
 
   // ---------------------------------------------------------------- the match ----------------------------------------------------------------
   // monsters: as strong as a match would make them by the time a hero reaches this level (b.js mobPow), past 18 a little more each level
-  function power(){let L=1;for(const u of units)if(u.hero&&u.lvl>L)L=u.lvl;return(1+3*clamp((L-1)/17,0,1)+.15*Math.max(0,L-18))*HUNT.MOB}
+  // p: where a monster stands. The online world (arena-mmo.js) sets monsters by the land, not by the heroes in it
+  function power(p){if(MC.mmo&&window.ArenaMMO)return p?ArenaMMO.zonePow(p):1;
+    let L=1;for(const u of units)if(u.hero&&u.lvl>L)L=u.lvl;return(1+3*clamp((L-1)/17,0,1)+.15*Math.max(0,L-18))*HUNT.MOB}
   {const mp=mobPow;mobPow=function(t){return MC.hunt?power():mp(t)}}
   // the boss units: the vault's Zombie King, not the ones the night raises; the Overlord, not what it summons
   const isBoss=(m,B)=>m.mob&&m.kind===B.kind&&m.camp!==undefined&&m.camp>=0;
@@ -14325,16 +14341,16 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   // b.js kill(): a hero of the hunt is down, not out
   function down(t,src){t.huntT=HUNT.REVIVE;t.deadAt=gameT;sndAt('death',t.x,t.y);
     emit({t:'f',s:`💀 ${t.name} ล้มลง`+(src&&src.mob&&src.name?` · ${src.name}`:''),v:[t.id]});
-    if(isHuman(t))save()}
+    if(isHuman(t))saveHero(t)}
   function revive(u){const v=place(u,nearVillage(u));
     u.dead=false;u.huntT=0;u.reviveT=0;u.hp=u.maxHp;u.mp=u.maxMp;u.stunT=0;u.rootT=0;u.slowT=0;u.burnT=0;u.ignT=0;u.ign=0;u.rotT=0;u.chillT=0;u.chill=0;
     u.spinT=0;u.lotusT=0;u.rapid=null;u.shieldHp=0;u.shieldT=0;u.lastDmgT=-99;u.atkCd=0;
     burstE(u.x,u.y,'#ffe27a',30);sndAt('revive',u.x,u.y);fxE('lvl',{id:u.id,x:u.x|0,y:u.y|0});fxE('tp',{x:u.x|0,y:u.y|0});
-    emit({t:'a',s:'🏡 ฟื้นคืนชีพ'+(v.name?' · '+v.name:''),d:2.5,v:[u.id]});if(isHuman(u))save()}
+    emit({t:'a',s:'🏡 ฟื้นคืนชีพ'+(v.name?' · '+v.name:''),d:2.5,v:[u.id]});if(isHuman(u))saveHero(u)}
   {const k0=kill;kill=function(t,src){const live=!!t&&!t.dead,r=k0.apply(this,arguments);
     if(live&&t.dead&&MC.hunt&&S&&t.mob&&net.mode!=='client')try{
       const ks=src&&src.hero&&isHuman(src)?saveOf(src):null;if(ks)ks.mk++;
-      const B=t.hb&&byKey(t.hb);if(B){for(const h of credited(t,src))credit(h,B);save()}}catch(e){}
+      const B=t.hb&&byKey(t.hb);if(B)for(const h of credited(t,src)){credit(h,B);saveHero(h)}}catch(e){}
     return r}}
   // a boss falls: every hero of its fight (fallen ones too) and every hero near it shares the kill
   function credited(m,src){const L=new Set(),f=window.ArenaHuntBoss&&ArenaHuntBoss.fightOf(m);
@@ -14347,9 +14363,9 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     if(first&&s.track===B.key)delete s.track}
   function tick(dt){
     for(const u of units)if(u.hero&&u.dead&&u.huntT>0){u.huntT-=dt;if(u.huntT<=0)revive(u)}
-    if(!S)return;let up=false;
-    for(const u of units){if(!u.hero||!isHuman(u))continue;const s=saveOf(u);if(!s)continue;s.play+=dt;if(u.hsL!==u.lvl){up=up||u.hsL!==undefined;u.hsL=u.lvl}}
-    if(up||(saveT+=dt)>=HUNT.SAVE)save();
+    if(!S)return;
+    for(const u of units){if(!u.hero||!isHuman(u))continue;const s=saveOf(u);if(!s)continue;s.play+=dt;if(u.hsL!==u.lvl){const was=u.hsL;u.hsL=u.lvl;if(was!==undefined)saveHero(u)}}
+    if((saveT+=dt)>=HUNT.SAVE)save();
     // a boss well above a hero: say so once a visit, as that hero comes near
     if((homeT+=dt)>=1){homeT=0;for(const u of units){if(!u.hero||u.dead||!isHuman(u))continue;const w=u.hw||(u.hw=new Set());
       for(const m of units){if(!m.hb||m.dead||dist(m,u)>1100)continue;const B=byKey(m.hb);
@@ -14374,7 +14390,9 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   // fight from the snapshots (arena-hunt-boss.js)
   const bossFight=()=>{const f=window.ArenaHuntBoss&&ArenaHuntBoss.mine();if(f&&f.st==='fight')return true;
     const me=hero();return net.mode!=='client'&&!!me&&units.some(m=>m.hb&&!m.dead&&m.aggro===me&&!me.dead)};
-  function status(me){return`⚔️ บอส ${beatenN(S)}/${HUNT.BOSS.length}   ${isNight()?'🌙':'☀️'} ${fmtT(gameT)}   👹 ${S?S.mk:0}`}
+  // in the online world: the channel and who is in it, and the level of the land where the hero stands
+  function status(me){if(MC.mmo&&window.ArenaMMO)return`🌍 ${ArenaMMO.code} 👥 ${ArenaMMO.here()}   ⚔️ บอส ${beatenN(S)}/${HUNT.BOSS.length}   🧭 พื้นที่ Lv ${me?ArenaMMO.zoneLv(me):1}`;
+    return`⚔️ บอส ${beatenN(S)}/${HUNT.BOSS.length}   ${isNight()?'🌙':'☀️'} ${fmtT(gameT)}   👹 ${S?S.mk:0}`}
   function line(me){const B=tracked();if(!B)return'👑 ปราบบอสครบแล้ว · ล่าซ้ำได้';return`🎯 ${B.n} · เลเวลแนะนำ ${B.rec}`+(me&&me.lvl<B.rec?' ⚠️':'')}
 
   // ---------------------------------------------------------------- HUD ----------------------------------------------------------------
@@ -14448,7 +14466,10 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   // a friend's browser: in a Boss Hunt room's lobby it offers the hero it keeps (or a new one), once for each room it joins
   function offer(){if(net.mode!=='client'||!net.cfg||!net.cfg.hunt||offeredTo===net.code)return;offeredTo=net.code;offered=load()||fresh();netSend({t:'hh',s:offered})}
   // what the host sends back is this browser's hero as it stands: kept here with this browser's own world, village and tracked boss
-  function back(o){if(!S||!MC.hunt||state!=='play')return;const s=check(o);if(!s||s.made!==S.made)return;   // not the hero this browser offered
+  function back(o){if(!MC.hunt||state!=='play')return;const s=check(o);if(!s)return;
+    // the online world: the server's word is the character (the first one names it); this browser keeps a copy for the menu
+    if(MC.mmo){if(S&&s.made!==S.made)return;S=s;keep();if(quitT)done();return}
+    if(!S||s.made!==S.made)return;   // not the hero this browser offered
     for(const k of ['seed','home','name','look'])s[k]=S[k];
     if(S.track&&!(s.beat[S.track]&&!S.beat[S.track]))s.track=S.track;else delete s.track;
     S=s;keep();if(quitT)done()}
@@ -14457,37 +14478,53 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     catch(e){if(!err){err=1;console.warn('hunt net',e)}}return r}}
   {const ln=leaveNet;leaveNet=function(){offeredTo=null;return ln.apply(this,arguments)}}
   // the match starts on a friend's screen: the hero is the one offered; the bosses are known by their kind as on the host
-  function beginClient(){S=offered&&offeredTo===net.code?offered:load()||fresh();offered=null;offeredTo=null;saveT=0;
+  // in the online world the hero is the one the server sends back first ({t:'hs'} right after the start)
+  function beginClient(){S=MC.mmo?null:offered&&offeredTo===net.code?offered:load()||fresh();offered=null;offeredTo=null;saveT=0;
     for(const B of HUNT.BOSS)for(const m of units)if(isBoss(m,B)){m.hb=B.key;m.hk=B.k}
-    announce={txt:`⚔️ ล่าบอสกับเพื่อน · Lv ${S.lvl}`,t:6}}
+    if(S)announce={txt:`⚔️ ล่าบอสกับเพื่อน · Lv ${S.lvl}`,t:6}}
   {const cs=clientStart2;clientStart2=function(d){const r=cs.apply(this,arguments);if(MC.hunt)try{beginClient()}catch(e){console.warn('hunt',e)}return r}}
 
   // ---------------------------------------------------------------- the menu ----------------------------------------------------------------
   const huntBtn=$('huntBtn');
   // a hero's name is the player's own words: never through the dictionary (translate="no")
   const who=s=>{const n=el('span','hunt-who',s.name);n.setAttribute('translate','no');return n};
-  function card(){const d=huntBtn&&huntBtn.querySelector&&huntBtn.querySelector('.arena-action-description');if(!d)return;const s=load();
-    if(s)d.replaceChildren('เล่นต่อ · ',who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length}`);else d.textContent='เก็บเวล · ตัวละครถาวร · บอส 5 ตัว'}
+  const beatOf=s=>s.beatN!==undefined?s.beatN|0:beatenN(s);
+  const played=s=>{const h=Math.floor((s.play||0)/3600),m=Math.floor((s.play||0)%3600/60);return`เล่นไป ${h?h+' ชั่วโมง ':''}${m} นาที`};
+  // the card: the online world's character (arena-mmo.js), else the hero kept in this browser, else what the mode is
+  function card(){const d=huntBtn&&huntBtn.querySelector&&huntBtn.querySelector('.arena-action-description');if(!d)return;
+    const w=window.ArenaMMO&&ArenaMMO.cached(),s=load();
+    if(w)d.replaceChildren('ออนไลน์ · ',who(w),` · Lv ${w.lvl} · บอส ${beatOf(w)}/${HUNT.BOSS.length}`);
+    else if(s)d.replaceChildren('ออฟไลน์ · ',who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length}`);
+    else d.textContent='MMORPG · เก็บเวลไปเรื่อยๆ · บอส 5 ตัว'}
   let dlg=null,sure=false;
-  function dialog(s){
+  // the dialog: the online world first (the server keeps that character), then the hero kept in this browser: alone, or with friends
+  function dialog(){
     if(!dlg){dlg=el('dialog','hunt-dialog');dlg.id='huntDialog';dlg.setAttribute('aria-labelledby','huntDialogTitle');
-      const h=el('h2','','⚔️ ล่าบอส');h.id='huntDialogTitle';const sub=el('p','hunt-dialog-sub','ตัวละครที่บันทึกไว้ในเครื่องนี้'),info=el('div','hunt-save');info.id='huntSave';
-      const go=el('button','go hunt-go','เล่นต่อ'),fr=el('button','go alt hunt-friends','👥 เล่นกับเพื่อน'),nw=el('button','go ghost hunt-new','เริ่มตัวละครใหม่'),no=el('button','go ghost small hunt-cancel','ยกเลิก');
-      go.id='huntGo';fr.id='huntFriends';nw.id='huntNew';no.id='huntCancel';for(const b of [go,fr,nw,no])b.type='button';const warn=el('p','hunt-warn');warn.id='huntWarn';
+      const h=el('h2','','🌍 โลกออนไลน์');h.id='huntDialogTitle';
+      const wsub=el('p','hunt-dialog-sub','MMORPG · ผู้เล่นทุกคนอยู่ในโลกเดียวกัน · ตัวละครเก็บบนเซิร์ฟเวอร์'),winfo=el('div','hunt-save hunt-world-save');winfo.id='huntWorldSave';
+      const wgo=el('button','go hunt-world','🌍 เข้าโลกออนไลน์');wgo.id='huntWorld';
+      const off=el('h3','hunt-dialog-part','เล่นออฟไลน์ · ตัวละครในเครื่องนี้'),info=el('div','hunt-save');info.id='huntSave';
+      const go=el('button','go ghost hunt-go','เล่นคนเดียว'),fr=el('button','go ghost hunt-friends','👥 เล่นกับเพื่อน'),nw=el('button','go ghost hunt-new','เริ่มตัวละครใหม่'),no=el('button','go ghost small hunt-cancel','ยกเลิก');
+      go.id='huntGo';fr.id='huntFriends';nw.id='huntNew';no.id='huntCancel';for(const b of [wgo,go,fr,nw,no])b.type='button';const warn=el('p','hunt-warn');warn.id='huntWarn';
+      wgo.onclick=()=>{dlg.close();if(window.ArenaMMO)ArenaMMO.enter()};
       go.onclick=()=>{dlg.close();start(false)};fr.onclick=()=>{dlg.close();room()};no.onclick=()=>dlg.close();
       nw.onclick=()=>{if(!sure){sure=true;warn.textContent='แตะอีกครั้งเพื่อยืนยัน · ตัวละครเดิมจะถูกแทนที่';nw.classList.add('sure');return}dlg.close();start(true)};
       dlg.addEventListener('close',()=>{sure=false;warn.textContent='';nw.classList.remove('sure')});
-      dlg.append(h,sub,info,go,fr,nw,warn,no);document.body.append(dlg)}
-    const h=Math.floor(s.play/3600),m=Math.floor(s.play%3600/60);
-    $('huntSave').replaceChildren(who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length} · เล่นไป ${h?h+' ชั่วโมง ':''}${m} นาที`);
-    if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');$('huntGo').focus()}
+      const row=el('div','hunt-offline');row.append(go,fr,nw);
+      dlg.append(h,wsub,winfo,wgo,off,info,row,warn,no);document.body.append(dlg)}
+    const world=w=>$('huntWorldSave').replaceChildren(...(w?[who(w),` · Lv ${w.lvl} · บอส ${beatOf(w)}/${HUNT.BOSS.length} · ${played(w)}`]:['ยังไม่มีตัวละครออนไลน์ · สร้างให้เมื่อเข้าโลก']));
+    world(window.ArenaMMO?ArenaMMO.cached():null);if(window.ArenaMMO)ArenaMMO.info(w=>{if(dlg.open)world(w)});   // the copy first, the server's word when it comes
+    const s=load();
+    $('huntSave').replaceChildren(...(s?[who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length} · ${played(s)}`]:['ยังไม่มีตัวละครในเครื่อง · เล่นคนเดียวเพื่อเริ่มตัวใหม่']));
+    $('huntGo').textContent=s?'เล่นคนเดียว':'เล่นคนเดียว (ตัวใหม่)';$('huntNew').classList.toggle('hidden',!s);
+    if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');$('huntWorld').focus()}
   function start(anew){
     if(state!=='menu')return;let s=anew?null:load();
     if(anew){const old=lsGet(KEY,null);if(old)lsSet(PREV,old)}
     if(!s)s=fresh();req=s;AU.init();AU.play('click');lsSet('ar_name',myName());leaveNet();net.qm=false;hostStartMatch()}
   // with friends: a room like any other (c.js hostRoom) with the game set to the Boss Hunt; friends find it in the room list or by its code
   function room(){if(state!=='menu')return;AU.init();AU.play('click');lsSet('ar_name',myName());hostRoom(0,1)}
-  if(huntBtn)huntBtn.onclick=()=>{AU.init();AU.play('click');const s=load();if(s)dialog(s);else start(false)};
+  if(huntBtn)huntBtn.onclick=()=>{AU.init();AU.play('click');dialog()};
   // a battle royale picked after a hunt was asked for (or failed) is a battle royale
   for(const id of ['soloBtn','qmBtn','roomsBtn']){const b=$(id);if(b&&b.addEventListener)b.addEventListener('click',()=>{req=null},true)}
   {const sm=showMenu;showMenu=function(){const r=sm.apply(this,arguments);try{card()}catch(e){}return r}}
@@ -14496,7 +14533,9 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   return{pending:()=>!!req,players:()=>[{ctrl:'host',name:req.name,look:req.look}],cfg:n=>({n:Math.max(1,n),size:'L',hunt:1}),
     seed(ms){if(!Number.isInteger(req.seed))req.seed=Number.isInteger(ms)?ms:Math.floor(Math.random()*1e9);return req.seed},
     hasSeed:()=>!!req&&Number.isInteger(req.seed),
-    down,power,status,line,save,load,leave,start,tracked,goal,bossFight,forRoom,saveOf,check,room,get state(){return S}};
+    down,power,status,line,save,load,leave,start,tracked,goal,bossFight,forRoom,saveOf,check,room,
+    // for the online world (arena-mmo.js)
+    fresh,give,place,sendBack,nearVillage,card,get state(){return S}};
 })();
 
 // ===================== BOSS HUNT · the boss fights (part 2): cutscene, a wall of mist and a Souls-style fight (owner 2026-12-07) =====================
@@ -14581,8 +14620,9 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
     for(const u of units){if(!u.hero||u.dead)continue;if(u.sta===undefined)u.sta=100;
       if(gameT-(u.staT??-9)>HUNTB.STARGT&&!u.blk)u.sta=Math.min(100,u.sta+HUNTB.STAREG*dt)}
     if((tick.v=(tick.v||0)+dt)>=1){tick.v=0;
-      for(const u of hunters()){const N=flasks(u);if(u.bag[0]>=N||gameT-u.lastDmgT<2||[...fights.values()].some(f=>f.ids.has(u.id)))continue;
-        if(!WD.villages.some(v=>dist(u,v)<(v.r||400)))continue;u.bag[0]=N;sndAt('chest',u.x,u.y);
+      for(const u of hunters()){if(u.flT===undefined)u.flT=gameT;const N=flasks(u);if(u.bag[0]>=N||gameT-u.lastDmgT<2||[...fights.values()].some(f=>f.ids.has(u.id)))continue;
+        // a hero who has just come into the world (or the online world) fills up without a word: it would cover the welcome
+        if(!WD.villages.some(v=>dist(u,v)<(v.r||400)))continue;u.bag[0]=N;if(gameT-u.flT<3)continue;sndAt('chest',u.x,u.y);
         fxTextFor(u.x,u.y-84,`🧪 เติมยาที่หมู่บ้าน ${N}/${N}`,'#a8ffbc',1.6,[u.id])}}}
   // alone, the world holds still while the cutscene plays (the outermost hostUpdate: nothing else runs)
   {const hu=hostUpdate;hostUpdate=function(dt){
@@ -14728,6 +14768,124 @@ const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
   return{cine,skip,flasks,radius,fights:()=>[...fights.values()],mine,fightOf:m=>m&&fights.get(m.id)||null,get banner(){return banner},
     // for the tests: the mist walls and wind-up sectors on screen
     get drawn(){return{walls:walls.size,sectors:[...sectors.values()].filter(s=>s.edge.visible).length}}};
+})();
+
+// ===================== THE ONLINE WORLD · โลกออนไลน์ (MMORPG, owner 2026-12-07) =====================
+// Owner: "ผมอยากเปลี่ยนให้มันเป็นเกม mmorpg เก็บเวลไปเรื่อยๆ ในmap open word" — chose: one world on the server, characters kept on the
+// server, PvP in some areas (part M2), built on the Boss Hunt (arena-hunt.js, arena-hunt-boss.js), which stays to play offline.
+// Part M1 (this file, with src/server/arena-server.js and game-host.js):
+//  · the world runs on the server (ArenaRoom.startWorld → game-host openWorld → open() here): a channel WRL01–WRL99 of the Boss
+//    Hunt's rules (no storm, villages, the five bosses and their Souls fights) with nobody in it; players come and go. The lobby
+//    (ArenaLobby.world) sends each player to the fullest channel with room (MMO.CAP heroes).
+//  · a player's hello carries their guest account (ar_acct): the room checks it, reads their character (ArenaStats chars) and then
+//    their hero comes in (join here): placed in the village it last stood in, every other screen told ({t:'hj'}), and the world as it
+//    is now brought to their screen with the start (arena-rejoin.js's catch-up: chests, items, trees, tombs). Leaving takes the hero
+//    out ({t:'hl'}).
+//  · the character is the Boss Hunt's kept hero: the world sends it back as it stands ({t:'hs'}: every HUNT.SAVE s, on a level, a boss,
+//    a fall, when getting up, when leaving) and the room keeps it on the account (ArenaRoom.keepChar). The player's browser keeps a copy
+//    (MMO.KEY) for the menu only.
+//  · monsters by zone: a camp is as strong as the land it stands in, set by its distance from the starting town (MMO.Z0–Z1 →
+//    level 1–MMO.ZMAX); the dungeon is MMO.DG; night zombies take the level of where they rise. A monster far below a hero gives
+//    little (MMO.GREY). Levels go to MMO.MAXL.
+const MMO=window.MMO={MAXL:60,CAP:40,SEED:12345,ZMAX:40,Z0:1200,Z1:11000,DG:[10,20],GREY:5,KEY:'ar_mmo'};
+const ArenaMMO=window.ArenaMMO=(()=>{
+  'use strict';
+  let err=0,nextId=600000,zWD=null,zMain=null,cap=MMO.CAP;
+  const warn=(k,e)=>{if(!err){err=1;console.warn('mmo '+k,e)}};
+
+  // ---------------------------------------------------------------- zones ----------------------------------------------------------------
+  function town(){if(zWD!==WD){zWD=WD;zMain=WD&&WD.villages&&(WD.villages.find(v=>v.main)||WD.villages[0])||{x:CX,y:CY}}return zMain}
+  // the level of the land at p: from the starting town outwards; below ground, from the dungeon's stairs inwards
+  function zoneLv(p){
+    if(!p||!WD)return 1;
+    if(inDG(p)&&WD.dg){const D=WD.dg,L=D.ports&&D.ports.length?D.ports:[{x:D.x,y:D.y}];let d=1e9;for(const q of L)d=Math.min(d,Math.hypot(p.x-q.x,p.y-q.y));
+      return Math.round(MMO.DG[0]+(MMO.DG[1]-MMO.DG[0])*clamp(d/Math.max(1,Math.hypot(D.w,D.h)*.8),0,1))}
+    const t=town(),d=Math.hypot(p.x-t.x,p.y-t.y);
+    return Math.round(1+(MMO.ZMAX-1)*clamp((d-MMO.Z0)/Math.max(1,MMO.Z1-MMO.Z0),0,1))}
+  // a monster's strength at a level: the Boss Hunt's curve (arena-hunt.js power), by the land's level instead of the heroes'
+  const pow=L=>(1+3*clamp((L-1)/17,0,1)+.15*Math.max(0,L-18))*HUNT.MOB;
+  const campPow=c=>pow(c.zl===undefined?(c.zl=zoneLv(c)):c.zl);
+  const zonePow=p=>pow(zoneLv(p));
+  // a monster far below the hero that killed it gives less: GREY levels under, then 15% less a level, a tenth at the least
+  function xpK(t,src){if(!t||!src)return 1;let L;
+    if(t.hb){const B=HUNT.BOSS.find(b=>b.key===t.hb);L=B?B.rec:1}
+    else{const c=t.camp>=0&&WD&&WD.camps[t.camp];L=t.zl||(c&&c.zl)||zoneLv(t.home||t)}
+    const dl=(src.lvl|0)-L;return dl<=MMO.GREY?1:Math.max(.1,1-(dl-MMO.GREY)*.15)}
+  // night zombies: as strong as where they rise (b.js spawnZombie reads ArenaHunt.power(p)); their level is kept for the XP
+  {const sz=spawnZombie;spawnZombie=function(kind,p){const u=sz.apply(this,arguments);if(MC.mmo&&u&&p)u.zl=zoneLv(p);return u}}
+
+  // ---------------------------------------------------------------- the world (the server) ----------------------------------------------------------------
+  // a channel opens with nobody in it: the Boss Hunt's world on MMO.SEED (or the World Editor's map seed)
+  // n: the server's most per channel; the World Editor's MMO.CAP (set as the game data loads) can only make it smaller
+  function open(n){const pj=ARX?ArenaProject.forMatch():null;net.pv=ARX?ArenaProject.lastVersion():0;
+    hostNewGame([],pj&&pj.seed!=null?pj.seed:MMO.SEED,{n:0,size:'L',ts:1,hunt:1,mmo:1},pj);enterPlay();
+    cap=Math.max(1,Math.min(n||MMO.CAP,MMO.CAP|0||n||40))}
+  // a player's hero comes in: their character as their account keeps it (ch, checked like any save) or a new one
+  function join(cid,d,ch){
+    const tr=net.tr;if(!tr||state!=='play'||net.cl[cid])return;
+    if(!d||d.v!==VER){tr.send(cid,{t:'ver'});tr.kick(cid);return}
+    if(units.filter(u=>u.hero).length>=cap){tr.send(cid,{t:'full'});tr.kick(cid);return}
+    const kept=ArenaHunt.check(ch),look=clamp(d.look|0,0,LOOKS.length-1),
+      name=kept?kept.name:cleanName(d.name).slice(0,12)||'นักผจญภัย',s=kept||Object.assign(ArenaHunt.fresh(),{name,look,made:Date.now()});
+    const u=mkHero(nextId++,name,cid,kept?kept.look:look,1);addUnit(u);u.hs=s;
+    ArenaHunt.give(u,s);ArenaHunt.place(u,s.home,units.filter(q=>q.hero).length%7);u.hsL=u.lvl;
+    net.cl[cid]={q:[],seq:0,ea:0,seen:performance.now()+30000};net.lobby.push({ctrl:cid,name,look:u.look,team:1});
+    tr.send(cid,{t:'start',seed:net.rjSeed,...(WD.lootSeed===undefined?{}:{lootSeed:WD.lootSeed}),...(net.pv?{pv:net.pv}:{}),cfg:MC,you:u.id,ch:net.code,
+      heroes:units.filter(q=>q.hero).map(q=>[q.id,q.name,q.look,q.ctrl?1:0,q.team]),rj:window.ArenaRejoin&&ArenaRejoin.state?ArenaRejoin.state():undefined});
+    for(const o in net.cl)if(o!==cid)tr.send(o,{t:'hj',h:[u.id,u.name,u.look,1,1]});
+    emit({t:'f',s:`🌍 ${u.name} เข้าสู่โลก`});
+    ArenaHunt.sendBack(u)}   // the first save: a new character is on the account from its first moment
+  // a player leaves: what the hero carries goes back to their account, and the hero leaves the world (every other screen told)
+  {const hd=hostDrop;hostDrop=function(cid){
+    if(!MC.mmo||state!=='play'||net.mode!=='host')return hd.apply(this,arguments);
+    try{const u=units.find(q=>q.hero&&q.ctrl===cid);
+      if(u){if(u.hs)ArenaHunt.sendBack(u);
+        if(window.ArenaHuntBoss)for(const f of ArenaHuntBoss.fights())f.ids.delete(u.id);
+        units=units.filter(q=>q!==u);UMAP.delete(u.id);
+        for(const o in net.cl)if(o!==cid)net.tr.send(o,{t:'hl',id:u.id});
+        emit({t:'f',s:`👋 ${u.name} ออกจากโลก`})}}catch(e){warn('leave',e)}
+    delete net.inputs[cid];delete net.cl[cid];delete net.spec[cid];net.lobby=net.lobby.filter(p=>p.ctrl!==cid)}}
+
+  // ---------------------------------------------------------------- a player's screen ----------------------------------------------------------------
+  let code='';   // the channel this screen is in
+  // the menu's world button: the lobby names the channel, then the server checks the account and brings the hero in
+  function enter(){
+    if(state!=='menu')return;AU.init();AU.play('click');lsSet('ar_name',myName());
+    if(CfT.hold(()=>enter()))return;
+    if(!CfT.ok()){menuMsg('โลกออนไลน์ต้องต่อเซิร์ฟเวอร์ของเกม ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง');return}
+    menuMsg('กำลังเข้าโลกออนไลน์…','#9fb6b8');
+    CfT.api('/mp/world?v='+encodeURIComponent(String(VER)),r=>{
+      if(state!=='menu')return;
+      if(!r||typeof r.code!=='string'){menuMsg(r&&r.err==='version'?'เกมในเครื่องนี้ไม่ใช่เวอร์ชันล่าสุด โหลดหน้าใหม่แล้วลองอีกครั้ง':'เข้าโลกออนไลน์ไม่ได้ ลองอีกครั้ง');return}
+      leaveNet();net.qm=false;net.tr=CfT;net.mode='client';net.code=r.code;net.jw=true;net.chat=[];net.rname='';
+      const fail=setTimeout(()=>{if(net.mode==='client'&&net.jw&&state!=='play'){menuMsg('เข้าโลกออนไลน์ไม่สำเร็จ ลองอีกครั้ง');leaveNet();showMenu()}},30000);
+      CfT.join(r.code,{t:'hello',v:VER,name:myName(),look:chosenLook,mmo:1},clientHandlers(r.code,fail),true,true,undefined,true)})}
+  // the start: this screen is in the world (no rejoin ticket: the hero is kept on the account, not in a match to come back to)
+  {const cs=clientStart2;clientStart2=function(d){const r=cs.apply(this,arguments);
+    try{if(MC.mmo){code=String(d&&d.ch||net.code||'');net.jw=false;if(window.ArenaRejoin&&ArenaRejoin.clear)ArenaRejoin.clear();
+      announce={txt:`🌍 โลกออนไลน์ · ${code}`,t:5}}}catch(e){warn('start',e)}
+    return r}}
+  // heroes coming and going (the server's join/leave above)
+  {const co=clientOnData;clientOnData=function(d){
+    if(d&&MC.mmo&&state==='play'&&net.mode==='client')try{
+      if(d.t==='hj'&&Array.isArray(d.h)){const h=d.h;if(!UMAP.get(h[0]))addUnit(mkHero(h[0]|0,cleanName(h[1]).slice(0,12)||'?',h[3]?'remote':null,h[2]|0,h[4]|0||1));return}
+      if(d.t==='hl'){const u=UMAP.get(d.id|0);if(u&&u.hero&&u.id!==myId){units=units.filter(q=>q!==u);UMAP.delete(u.id)}return}}catch(e){warn('net',e)}
+    return co.apply(this,arguments)}}
+  // why the world turned this player away
+  {const co=clientOnData;clientOnData=function(d){
+    if(d&&d.t==='kick'&&(d.why==='twice'||d.why==='acct')){leaveNet();showMenu();
+      menuMsg(d.why==='twice'?'ตัวละครนี้เข้าโลกจากอีกที่หนึ่ง จึงออกจากที่นี่':'ยืนยันบัญชีของเครื่องนี้ไม่ได้ ลองอีกครั้ง');return}
+    return co.apply(this,arguments)}}
+  // the menu: this account's character in the world (the server's answer, or the copy this browser kept)
+  function cached(){try{const s=JSON.parse(lsGet(MMO.KEY,'null'));return s&&typeof s==='object'&&s.v===1?s:null}catch(e){return null}}
+  function info(cb){const c=cached();cb(c);
+    if(!CfT.base||typeof fetch!=='function')return;
+    try{fetch(CfT.base+'/mp/char?ns='+encodeURIComponent(NET_PREFIX),{headers:{Authorization:'Bearer '+CfT.acct()}}).then(r=>r.json()).then(j=>{
+      if(j&&j.lvl){const s=Object.assign(c||{v:1},{name:j.name,lvl:j.lvl,beatN:j.beat,play:j.play});cb(s)}else if(j&&j.none&&c)cb(null)}).catch(()=>{})}catch(e){}}
+
+  // who is in this channel, for the status line
+  const here=()=>units.filter(u=>u.hero).length;
+  return{MMO,open,join,enter,zoneLv,zonePow,campPow,xpK,info,cached,here,get code(){return code},get cap(){return cap}};
 })();
 
 // Skill slots (owner 2026-12-05: "ปรับระยะสกิว เปลี่ยนสกิว"): a weapon's Q / E / R running another weapon's skill, as the World
@@ -15462,7 +15620,7 @@ moody=lsGet('ar_tone2','dark')==='dark';syncTone();installArenaMenuUX();
 installMoonfallInventory();installArenaHud();installArenaVitals();installArenaCombatControls();installMoonfallLoading();
 
 // Appended by src/build.py inside the game's own scope in src/server/gen/arena-game.js (not a module of its own).
-// The Cloudflare room becomes the quick-match host: it runs the same host code as the room creator's browser (hostJoin,
+// The Cloudflare room becomes the quick-match host (or a channel of the online world, openWorld): it runs the same host code as the room creator's browser (hostJoin,
 // hostOnData, hostDrop, the lobby countdown in c.js's heartbeat, hostStartMatch2, hostUpdate, broadcastSnaps) with no player
 // of its own. ArenaRoom passes in a transport whose send/snap/kick reach the players' sockets.
 R3.ok = false; view3D = false;                                   // nothing is drawn here
@@ -15488,7 +15646,13 @@ kill = (orig => function (t, src) {
   return r;
 })(kill);
 const human = u => typeof u.ctrl === 'string' && u.ctrl !== 'host' || !!u.rjCid;
-let projErr = '';
+let projErr = '', world = null;   // world: a channel of the online world (arena-mmo.js), {cap}
+function useProject(pj) {
+  // the game data published from the World Editor: checked here like any player's game would; the build's own if it fails
+  projErr = '';
+  if (pj && pj.v) try { ArenaProject.addVersion(pj.v, typeof pj.data === 'string' ? JSON.parse(pj.data) : pj.data); ArenaProject.setLive(pj.v) }
+    catch (e) { projErr = String(e && e.message || e); ArenaProject.setLive(0) }
+}
 return {
   ver: VER,
   // a new quick-match lobby with nobody in it yet; the first join starts the usual 30 s countdown
@@ -15497,19 +15661,29 @@ return {
     net.lobby = []; net.cl = {}; net.inputs = {}; net.spec = {}; net.chat = []; net.chatT = {}; net.starting = false; net.snapT = 0;
     done.clear(); wkills.clear();
     net.qmEnd = performance.now() + (opt.wait || QM_WAIT) * 1000; state = 'lobby'; gameOver = false;   // the back office sets the countdown
-    // the game data published from the World Editor: checked here like any player's game would; the build's own if it fails
-    projErr = '';
-    const pj = opt.project;
-    if (pj && pj.v) try { ArenaProject.addVersion(pj.v, typeof pj.data === 'string' ? JSON.parse(pj.data) : pj.data); ArenaProject.setLive(pj.v) }
-      catch (e) { projErr = String(e && e.message || e); ArenaProject.setLive(0) }
+    world = null;
+    useProject(opt.project);
   },
+  // a channel of the online world (MMORPG): the world plays from now on with nobody in it; players come and go (join, leave)
+  openWorld(code, tr, opt = {}) {
+    net.mode = 'host'; net.qm = false; net.srv = true; net.code = code; net.tr = tr; net.pub = false; net.pw = '';
+    net.lobby = []; net.cl = {}; net.inputs = {}; net.spec = {}; net.chat = []; net.chatT = {}; net.starting = false; net.snapT = 0;
+    done.clear(); wkills.clear(); gameOver = false;
+    world = { cap: opt.cap || 40 };
+    useProject(opt.project);
+    ArenaMMO.open(world.cap);
+    world.cap = ArenaMMO.cap;   // the World Editor's MMO.CAP may make a channel smaller, never bigger
+  },
+  // every hero in the world sent back as it stands (the room keeps them on their accounts) before the channel closes
+  saveAll() { if (world && state === 'play') ArenaHunt.save() },
   // the version the match plays (0 = the build's own) and why a published one was turned down
   project() { return { v: ArenaProject.liveVersion(), err: projErr } },
-  join(cid, hello) { hostJoin(cid, hello) },
+  // ch: in the online world, the player's character as their account keeps it (null: a new one)
+  join(cid, hello, ch) { if (world) ArenaMMO.join(cid, hello, ch); else hostJoin(cid, hello) },
   msg(cid, d) { hostOnData(cid, d) },
   knows(cid) { return !!net.cl[cid] },
   // a player whose hero is still in the match: worth keeping the room for when they leave (arena-rejoin.js brings them back)
-  holds(cid) { return state === 'play' && !gameOver && units.some(u => u.hero && !u.dead && (u.ctrl === cid || u.rjCid === cid)) },
+  holds(cid) { return !world && state === 'play' && !gameOver && units.some(u => u.hero && !u.dead && (u.ctrl === cid || u.rjCid === cid)) },
   // the players' places once the match is over: those out earlier, then whoever is still standing (the winners)
   results() {
     if (!gameOver) return null;
@@ -15547,6 +15721,28 @@ return {
       items: WD.items.length, itemIds: WD.items.map(i => i.id), live: items.length, liveIds: items.map(i => i.id), openBoxes: boxes.filter(b => b.open).map(b => b.id),
       rocksGone: WD.rocks.filter(r => r.gone).length };
   },
+  // the online world as it stands, for the tests: its heroes, and each camp's monsters against the strength of their land
+  mmo() {
+    if (!world || !WD) return null;
+    const t = WD.villages.find(v => v.main) || WD.villages[0];
+    const heroes = units.filter(u => u.hero).map(u => ({ name: u.name, lvl: u.lvl, wt: u.wt, gold: u.gold | 0, village: ArenaHunt.nearVillage(u),
+      town: Math.round(Math.hypot(u.x - t.x, u.y - t.y)) }));
+    let near = null, far = null, off = 0;
+    for (const c of WD.camps) {
+      if (c.tier === 'boss') continue;
+      const P = ArenaMMO.campPow(c), lv = c.zl;
+      for (const id of c.mem) {
+        const m = UMAP.get(id);
+        if (!m || m.dead || m.hk || m.aggro) continue;
+        const k = +(m.scale / (c.sc || 1)).toFixed(2);
+        if (!near || lv < near.lv) near = { lv, scale: k };
+        if (!far || lv > far.lv) far = { lv, scale: k };
+        if (lv >= 12) { const want = Math.min(m.boss || m.ecl === 'overlord' ? 2.5 : 9, P * (c.sc || 1)); off = Math.max(off, Math.abs(m.scale - want) / want) }
+      }
+    }
+    const m0 = units.find(u => u.mob && !u.hb && u.camp >= 0 && WD.camps[u.camp] && WD.camps[u.camp].zl <= 3);
+    return { heroes, maxl: MAXL, wk: WK[0], zones: { near, far, off: +off.toFixed(3), greyXp: m0 ? +ArenaMMO.xpK(m0, { lvl: 30 }).toFixed(2) : null, fairXp: m0 ? ArenaMMO.xpK(m0, { lvl: 4 }) : null } };
+  },
   // the day/night clock's shift, for the tests
   clock() { return { night: isNight(), off: DN_OFF, zone: zone.st, zt: zone.t } },
   // the numbers this match runs with that the World Editor sets (match events, loot, bots), for the tests
@@ -15569,7 +15765,7 @@ return {
   stats() { return { state, over: !!gameOver, humans: net.lobby.length, clients: Object.keys(net.cl).length, units: units.length, world: !!WD,
     drop: typeof DROP !== 'undefined' ? DROP.st : '', alive: units.filter(u => u.hero && !u.dead).length } },
   get state() { return state }, get over() { return !!gameOver }, get humans() { return net.lobby.length },
-  card() { return { qm: 1, srv: 1, v: VER, n: net.lobby.length, max: MAX_HUMANS, st: roomSt() } }
+  card() { return world ? { world: 1, srv: 1, v: VER, n: net.lobby.length, max: world.cap, st: 'play' } : { qm: 1, srv: 1, v: VER, n: net.lobby.length, max: MAX_HUMANS, st: roomSt() } }
 };
 
   })();

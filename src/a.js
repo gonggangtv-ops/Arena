@@ -1166,6 +1166,8 @@ let MC={n:TOTAL_HEROES,size:'L',ts:1},ARENA={x:CX,y:CY,r:9400,f:1},ASP=null;
 const autoSize=n=>n<=6?'S':n<=16?'M':'L';
 // ts = team size (1 free-for-all, 2 duo, 4 squad); n is rounded up to whole teams
 function normCfg(c){c=c||{};
+  // the online world (arena-mmo.js): the Boss Hunt's rules for whoever is in the channel (it opens with nobody)
+  if(c.mmo)return{n:clamp(c.n|0,0,64),size:'L',ts:1,hunt:1,mmo:1};
   // the Boss Hunt (arena-hunt.js): only the players' heroes, all on one side, on the full map
   if(c.hunt)return{n:clamp(c.n|0,1,4),size:'L',ts:1,hunt:1};
   const ts=[1,2,4].indexOf(c.ts|0)>=0?c.ts|0:1;let n=clamp((c.n|0)||TOTAL_HEROES,2,TOTAL_HEROES);n=Math.min(TOTAL_HEROES,Math.ceil(n/ts)*ts);if(n/ts<2)n=ts*2;

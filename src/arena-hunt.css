@@ -54,3 +54,14 @@
 .hunt-dialog .go{display:block;width:100%;margin:0 0 8px;box-sizing:border-box}
 .hunt-dialog .hunt-new.sure{border-color:#e08a8a;color:#ffd0c8}
 .hunt-warn{min-height:1.2em;margin:0 0 8px;color:#ffb2a6;font-size:12px}
+/* the online world (arena-mmo.js) first; the hero kept in this browser below it */
+.hunt-dialog{width:min(460px,94vw);max-height:94vh;overflow-y:auto}
+.hunt-dialog .hunt-world{min-height:48px;font-size:16px}
+.hunt-world-save{margin-bottom:10px;border-color:#7fb3d9aa}
+.hunt-dialog-part{margin:14px 0 6px;padding-top:12px;border-top:1px solid #ffffff1f;color:#c9b98f;font-size:13px;font-weight:600;letter-spacing:.02em}
+.hunt-dialog .hunt-save:not(.hunt-world-save){margin-bottom:10px;font-weight:500;font-size:13px}
+.hunt-offline{display:flex;gap:6px;flex-wrap:wrap}
+.hunt-dialog .hunt-offline .go{flex:1 1 30%;width:auto;margin:0;min-height:40px;font-size:12px;padding-left:6px;padding-right:6px}
+.hunt-dialog .hunt-offline .go.hidden{display:none}
+@media(max-height:500px){.hunt-dialog{padding:14px 18px 10px}.hunt-dialog h2{font-size:18px}.hunt-dialog-sub{margin-bottom:6px}.hunt-dialog .hunt-world{min-height:40px}
+  .hunt-dialog-part{margin-top:8px;padding-top:8px}.hunt-save{padding:6px 10px}}

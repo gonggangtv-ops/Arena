@@ -195,6 +195,8 @@ def main():
         mobile.on('pageerror', lambda e: errors.append(str(e)))
         ready(mobile, origin)
         mobile.locator('#huntBtn').tap()
+        mobile.wait_for_selector('#huntDialog[open]')   # the online world first (arena-mmo.js); "เล่นคนเดียว" plays here
+        mobile.locator('#huntGo').tap()
         mobile.wait_for_function("state==='play'&&document.getElementById('loading').classList.contains('hidden')", polling=200)
         assert mobile.evaluate(ENTER, 'titan')['full']
         mobile.wait_for_function("document.querySelector('.hunt-cine.on')", polling=50)

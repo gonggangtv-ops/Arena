@@ -40,6 +40,9 @@ const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const HOST_GRACE = 20000;            // a host that drops (not a deliberate leave) has this long to reconnect
 const RJ_HOLD = 360000;              // a server-run match with nobody left waits this long for a player whose hero is still in it
 const CL_MAX = 40;                   // sockets per room (the game allows 32 players)
+// the online world (MMORPG, arena-mmo.js): channels WRL01–WRL99 the server runs, WORLD_CAP heroes each. Their codes hold L, 0 and 1,
+// which code5() never makes, so a player's room can never take one. A character is kept in ArenaStats (chars), at most CHAR_MAX
+const WORLD_RE = /^WRL\d\d$/, WORLD_CAP = 40, CHAR_MAX = 16384;
 const BUF_TTL = 15000, BUF_CID = 1500000, BUF_ALL = 8000000;   // host messages kept for a client that is reconnecting
 const LIST_TTL = 45000, WAIT_TTL = 8000, HOLD_MS = 10000;      // room cards expire unless the host refreshes them
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
@@ -63,6 +66,7 @@ function card(d, code) {
     st: ['lobby', 'play', 'full'].includes(d.st) ? d.st : 'lobby' };
   if (!qm) Object.assign(c, { name: str(d.name, 24), host: str(d.host, 16), lock: d.lock ? 1 : 0, fill: int(d.fill, 0, 64),
     size: ['A', 'S', 'M', 'L'].includes(d.size) ? d.size : 'A', ts: [1, 2, 4].includes(d.ts | 0) ? d.ts | 0 : 1, hunt: d.hunt ? 1 : 0 });   // hunt: a Boss Hunt room (arena-hunt.js)
+  if (d.world && WORLD_RE.test(code)) c.world = 1;   // a channel of the online world
   return c;
 }
 
@@ -141,6 +145,12 @@ export default {
     if (p.startsWith('/mp/admin/')) return adminApi(req, env, p);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Max-Age': '86400' } });
     if (req.method !== 'GET') return json({ err: 'method' }, 405);
+    if (p === '/mp/char') {
+      // the online world's character of the account in the Authorization header (the menu shows it), or nothing
+      const [id, tok] = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').split('.');
+      if (!ACCT_RE.test(id || '') || !TOK_RE.test(tok || '')) return json({ err: 'account' }, 400);
+      return json(await env.STATS.get(env.STATS.idFromName('stats')).charInfo(id, tok));
+    }
     if (p === '/mp/rank') {
       // the leaderboard; with the player's own account in the Authorization header, also their numbers and recent matches
       const [id, tok] = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').split('.');
@@ -173,6 +183,12 @@ export default {
     }
     const lobby = env.LOBBY.get(env.LOBBY.idFromName(ns));
     if (p === '/mp/rooms') return json(await lobby.list());
+    if (p === '/mp/world') {
+      // the online world's channel to enter: only the server's own game version plays there
+      const v = str(q.get('v'), 40);
+      if (String(v) !== String(GAME_VER)) return json({ err: 'version' });
+      return json(await lobby.world(v));
+    }
     if (p === '/mp/qm') {
       const v = str(q.get('v'), 40);
       if (!v) return json({ err: 'v' }, 400);
@@ -202,6 +218,8 @@ export class ArenaRoom extends DurableObject {
     this.kicked = new Set();     // client ids the back office took out: they cannot come back to this room
     this.joins = 0; this.st = 'lobby'; this.pub = 0; this.hostName = ''; this.censusT = 0;
     this.rl = new WeakMap();
+    // the online world (startWorld): a player's hero comes in once their account is checked and their character read
+    this.world = false; this.authP = new Map(); this.joining = new Set(); this.charSave = new Map();
     // what this room costs on the Durable Objects quota since its last report (the back office's usage graph):
     // rq requests to Durable Objects (into this room, and its calls to the lobby and the leaderboard), wm WebSocket
     // messages it received (billed 20:1), s seconds the server-run match kept it awake
@@ -279,6 +297,13 @@ export class ArenaRoom extends DurableObject {
       if (!CID_RE.test(cid)) return this.refuse(4400, 'bad');
       if (this.kicked.has(cid)) return this.refuse(4003, 'kicked');
       const wait = q.get('w') === '1' || q.get('re') === '1', quick = q.get('q') === '1';
+      // a channel of the online world: the first player in starts it again, whenever it last closed
+      if (q.get('s') === '1' && q.get('m') === 'w' && WORLD_RE.test(code) && !this.host && !this.game) {
+        let cfg = null, pj = null;
+        try { cfg = await this.admin().cfg() } catch (e) {}
+        if (cfg && cfg.pv) try { pj = await this.admin().liveProject() } catch (e) {}
+        if (!this.game && !this.host) this.startWorld(pj);
+      }
       // a quick-match room the server runs: the first player opens it; a reconnect to a room that is gone is turned away
       if (q.get('s') === '1' && !this.host && !this.game) {
         if (q.get('re') === '1' || this.ended || !quick) return this.refuse(4004, 'none');
@@ -377,6 +402,7 @@ export class ArenaRoom extends DurableObject {
       return;
     }
     if (msg.length > 8192) return;
+    if (this.world && this.joining.has(a.i)) return;   // the online world is still reading this player's character
     if (msg.startsWith('{"t":"hello"')) msg = this.hello(a.i, msg);   // without the account token
     if (this.game) return this.toGame(ws, a.i, msg);
     if (this.host) send(this.host, a.i + '\n' + msg);
@@ -454,6 +480,61 @@ export class ArenaRoom extends DurableObject {
     this.loop = setInterval(() => this.step(), 33);
   }
 
+  // ---- the online world (MMORPG, arena-mmo.js): a channel the server runs with no end; heroes come and go ----
+  startWorld(project) {
+    const tr = { kind: 'cf', budget: 1e9, rate: 15, up: true,
+      send: (cid, m) => { if (m && m.t === 'hs') this.keepChar(cid, m.s); this.toClient(cid, JSON.stringify(m)) },
+      snap: (cid, s) => this.toClient(cid, JSON.stringify(s)),
+      kick: cid => { this.forget(cid); const c = this.cl.get(cid); if (c) { this.cl.delete(cid); this.waiting.delete(cid); shut(c, 4001, 'kick') } },
+      setState: () => this.gameCard(), card: () => this.gameCard(), close() {} };
+    this.world = true; this.meta.qm = 0; this.ended = false; this.errs = 0; this.cardK = ''; this.cardT = 0; this.emptyAt = 0; this.overAt = 0;
+    this.authP.clear(); this.joining.clear();
+    this.game = createGame();
+    this.game.openWorld(this.meta.code, tr, { project, cap: WORLD_CAP });
+    this.last = this.useAt = Date.now();
+    this.loop = setInterval(() => this.step(), 33);
+    this.gameCard();
+  }
+
+  // a player's hello: their account must check out, then their character is read and their hero comes in. An account already in
+  // this channel on another connection (a second tab) leaves it first
+  async worldJoin(cid, d, ws) {
+    if (this.joining.has(cid)) return;
+    this.joining.add(cid);
+    try {
+      const id = await (this.authP.get(cid) || Promise.resolve(null));
+      if (!this.game || this.cl.get(cid) !== ws) return;
+      if (!id) { send(ws, JSON.stringify({ t: 'kick', why: 'acct' })); this.cl.delete(cid); this.forget(cid); shut(ws, 4001, 'acct'); return }
+      for (const [c, a] of this.accts) if (a === id && c !== cid && this.cl.has(c)) {
+        const o = this.cl.get(c);
+        send(o, JSON.stringify({ t: 'kick', why: 'twice' })); this.cl.delete(c); this.forget(c); this.run(() => this.game.leave(c)); shut(o, 4001, 'twice');
+      }
+      let ch = null;
+      this.use.rq++;
+      try { ch = await this.stats().charGet(id) } catch (e) {}
+      if (!this.game || this.cl.get(cid) !== ws) return;
+      this.run(() => this.game.join(cid, d, ch));
+      this.touch();
+    } finally { this.joining.delete(cid); this.authP.delete(cid) }
+  }
+
+  // the game sends each hero back as it stands (arena-hunt.js {t:'hs'}): kept on their account, one write at a time per account
+  keepChar(cid, s) {
+    const id = this.accts.get(cid);
+    if (!id || !s || typeof s !== 'object') return;
+    const text = JSON.stringify(s);
+    if (text.length > CHAR_MAX) return;
+    const w = this.charSave.get(id);
+    if (w) { w.next = text; return }
+    const run = t => {
+      const o = { next: null };
+      this.charSave.set(id, o);
+      this.use.rq++;
+      this.stats().charPut(id, t).catch(() => {}).finally(() => { if (o.next) run(o.next); else this.charSave.delete(id) });
+    };
+    run(text);
+  }
+
   // a game call that throws loses only itself; a room that keeps throwing is closed
   run(f) {
     try { return f() } catch (e) {
@@ -469,6 +550,7 @@ export class ArenaRoom extends DurableObject {
     try { d = JSON.parse(msg) } catch (e) { return }
     if (!d || typeof d.t !== 'string') return;
     const g = this.game;
+    if (this.world && d.t === 'hello') { if (!g.knows(cid)) this.worldJoin(cid, d, ws).catch(() => {}); return }
     if (d.t === 'hello' && d.rj) this.run(() => g.join(cid, d));   // back after a refresh: the game hands the hero back
     else if (g.knows(cid)) this.run(() => g.msg(cid, d));
     else if (d.t === 'hello') this.run(() => g.join(cid, d));
@@ -483,9 +565,10 @@ export class ArenaRoom extends DurableObject {
     this.last = now;
     if (now - this.useSent > 60000) this.touch();
     this.run(() => g.tick(dt));
+    if (this.world && now - this.cardT > 10000) this.gameCard();   // the lobby forgets a channel that stops reporting
     const st = g.over ? 'over' : g.state;
     if (st !== this.st) { this.st = st; this.touch() }
-    if (!this.cl.size) { if (!this.emptyAt) this.emptyAt = now; if (now - this.emptyAt > 15000 && !(this.rjUntil > now)) return this.endRoom(4000, 'empty').catch(() => {}) }
+    if (!this.cl.size && !this.joining.size) { if (!this.emptyAt) this.emptyAt = now; if (now - this.emptyAt > 15000 && !(this.rjUntil > now)) return this.endRoom(4000, 'empty').catch(() => {}) }
     else this.emptyAt = 0;
     if (g.over) {
       if (!this.overAt) { this.overAt = now; this.record().catch(() => {}) }
@@ -506,7 +589,8 @@ export class ArenaRoom extends DurableObject {
 
   async endRoom(code, why) {
     clearTimeout(this.idleT); this.idleT = 0; this.ended = true;
-    if (this.game) { clearInterval(this.loop); this.loop = 0; const g = this.game; this.game = null; try { g.dispose() } catch (e) {} }
+    if (this.game) { clearInterval(this.loop); this.loop = 0; const g = this.game; this.game = null; try { if (this.world) g.saveAll(); g.dispose() } catch (e) {} }
+    this.world = false;
     const host = this.host;
     this.host = null;
     if (host) shut(host, code, why);
@@ -533,7 +617,8 @@ export class ArenaRoom extends DurableObject {
     delete d.acct;
     if (this.game && ACCT_RE.test(id || '') && TOK_RE.test(tok || '')) {
       this.use.rq++;
-      this.stats().auth(id, tok, str(d.name, 12)).then(ok => { if (ok) this.accts.set(cid, id) }).catch(() => {});
+      const p = this.stats().auth(id, tok, str(d.name, 12)).then(ok => { if (ok) this.accts.set(cid, id); return ok ? id : null }).catch(() => null);
+      if (this.world) this.authP.set(cid, p);   // the online world waits for it before the hero comes in (worldJoin)
       // an account the back office banned does not play quick match until the ban ends
       this.bannedNow(id).then(b => { if (b) this.adminKick(cid, 0, 'ban') }).catch(() => {});
     }
@@ -702,6 +787,24 @@ export class ArenaLobby extends DurableObject {
       L.push({ t: 'ri', v: r.v, c: r.c, name: r.name, host: r.host, n: r.n, max: r.max, st: r.st, lock: r.lock, fill: r.fill, size: r.size, ts: r.ts, hunt: r.hunt ? 1 : 0, at: r.born });
     L.sort((a, b) => b.at - a.at);
     return L.slice(0, 60);
+  }
+
+  // the online world's channel to enter: the fullest one with room (players meet), else the first number no channel uses
+  world(v) {
+    meter(this, this.env);
+    const now = Date.now();
+    this.sweep(now);
+    let best = null;
+    const used = new Set();
+    for (const r of this.rooms.values()) {
+      if (!r.world) continue;
+      used.add(r.c);
+      if (String(r.v) !== String(v) || r.n + this.holds(r.c, now) >= r.max) continue;
+      if (!best || r.n > best.n || (r.n === best.n && r.c < best.c)) best = r;
+    }
+    if (best) { this.hold(best.c, now); return { code: best.c } }
+    for (let i = 1; i < 100; i++) { const c = 'WRL' + String(i).padStart(2, '0'); if (!used.has(c)) { this.hold(c, now); return { code: c } } }
+    return { err: 'full' };
   }
 
   // a seeker with the server's own game version plays in a room the server runs; any other version has a player host it
@@ -928,7 +1031,32 @@ export class ArenaStats extends DurableObject {
       CREATE INDEX IF NOT EXISTS history_id ON history(id, at DESC);
       CREATE TABLE IF NOT EXISTS wstat(day TEXT, w TEXT, h INTEGER, n INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, top5 INTEGER DEFAULT 0,
         psum INTEGER DEFAULT 0, kills INTEGER DEFAULT 0, lsum INTEGER DEFAULT 0, kw INTEGER DEFAULT 0, PRIMARY KEY(day, w, h));
-      CREATE TABLE IF NOT EXISTS wname(w TEXT PRIMARY KEY, name TEXT, ic TEXT);`);
+      CREATE TABLE IF NOT EXISTS wname(w TEXT PRIMARY KEY, name TEXT, ic TEXT);
+      CREATE TABLE IF NOT EXISTS chars(id TEXT PRIMARY KEY, data TEXT, lvl INTEGER, at INTEGER);`);
+  }
+
+  // ---- the online world's characters (arena-mmo.js): one per guest account, as the world's game last sent it ----
+  charGet(id) {
+    if (!ACCT_RE.test(id || '')) return null;
+    const r = this.sql.exec('SELECT data FROM chars WHERE id = ?', id).toArray()[0];
+    try { return r ? JSON.parse(r.data) : null } catch (e) { return null }
+  }
+  charPut(id, text) {
+    if (!ACCT_RE.test(id || '') || typeof text !== 'string' || text.length > CHAR_MAX) return false;
+    let lvl = 1;
+    try { lvl = int(JSON.parse(text).lvl, 1, 999) } catch (e) { return false }
+    this.sql.exec('INSERT INTO chars(id, data, lvl, at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, lvl = excluded.lvl, at = excluded.at', id, text, lvl, Date.now());
+    return true;
+  }
+  // the menu's line for this account's character (its token must match)
+  async charInfo(id, tok) {
+    meter(this, this.env);
+    const p = this.sql.exec('SELECT tok FROM players WHERE id = ?', id).toArray()[0];
+    if (!p || p.tok !== await sha(tok)) return { none: 1 };
+    const c = this.charGet(id);
+    if (!c) return { none: 1 };
+    const beat = c.beat && typeof c.beat === 'object' ? Object.keys(c.beat).length : 0;
+    return { name: str(c.name, 12), lvl: int(c.lvl, 1, 999), beat, play: Math.max(0, +c.play || 0) | 0, saved: +c.saved || 0 };
   }
 
   // one server-run match: every hero's weapon at the end (n), its place (wins, top 5, place sum), the hero's kills and level,
