@@ -144,7 +144,7 @@ def main():
           const on=[HUNT.MAXL,HUNT.BOSS.find(B=>B.key==='queen').rec,HUNT.BOSS.find(B=>B.key==='queen').k];ArenaCatalog.activate({});
           let bad='';try{ArenaCatalog.validate({'hunt.rules.MAXL':10})}catch(e){bad=e.message}
           return {ids,on,off:[HUNT.MAXL,HUNT.BOSS.find(B=>B.key==='queen').rec],bad}}""")
-        assert tuned['ids'] == ['hunt.rules', 'hunt.magma', 'hunt.zlord', 'hunt.titan', 'hunt.overlord', 'hunt.queen'], tuned
+        assert tuned['ids'] == ['hunt.rules', 'hunt.fight', 'hunt.magma', 'hunt.zlord', 'hunt.titan', 'hunt.overlord', 'hunt.queen'], tuned
         assert tuned['on'] == [40, 26, 1.5] and tuned['off'] == [30, 27] and tuned['bad'], tuned
 
         # ---- leaving saves; the dialog continues the hero after a reload ----
@@ -169,7 +169,8 @@ def main():
         assert back['hunt'] == 1 and back['lvl'] == 12 and back['skl'] == [3, 2, 1] and back['wk'] == 'sword' and back['wt'] == 2, back
         assert back['wv'] == 3 | 5 << 3 | 2 << 7 and back['wk2'] == 'bow' and back['at'] == 2, back
         assert back['gold'] == left['gold'] > 777 and abs(back['xp'] - left['xp']) <= 1, (back, left)
-        assert back['bag'] == [3, 2, 1, 0] and back['xs'] == 2 and back['xl'] == 2 and back['dmgB'] == 0.1, back
+        # health potions: as saved (3), or topped up in the village to the flasks of part 2 (3 + 1 boss beaten = 4)
+        assert back['bag'][0] in (3, 4) and back['bag'][1:] == [2, 1, 0] and back['xs'] == 2 and back['xl'] == 2 and back['dmgB'] == 0.1, back
         assert back['beat'] == {'magma': 1} and back['fromHome'] < 900 and back['hp'] and back['tracked'] == 'zlord', back
         page.locator('#huntQuit').click()
         page.wait_for_function("state==='menu'", polling=100)

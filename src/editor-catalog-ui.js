@@ -27,7 +27,13 @@ function installEditorLibrary(api){
     huntMaxLevel:'เลเวลสูงสุดของตัวละครถาวร|Level cap of a kept hero',huntXp:'ตัวคูณ EXP จากการสู้ (× · น้อย = เลเวลขึ้นช้า)|Fight EXP (× · less = slower levels)',
     huntMob:'ความแกร่งมอนสเตอร์ทั่วไป (×)|Ordinary monster strength (×)',huntRevive:'ฟื้นที่หมู่บ้านหลังล้ม (วิ)|Back up in a village after (s)',
     huntBossWait:'บอสกลับมาหลังถูกปราบ (วิ)|A beaten boss returns after (s)',huntSave:'บันทึกอัตโนมัติทุก (วิ)|Autosave every (s)',
-    huntBossName:'ชื่อในรายการล่าบอส|Name in the hunt list',huntBossRec:'เลเวลแนะนำ|Recommended level',huntBossK:'ความแกร่ง (× ค่าพื้นฐานของบอส)|Strength (× the boss base stats)'};
+    huntBossName:'ชื่อในรายการล่าบอส|Name in the hunt list',huntBossRec:'เลเวลแนะนำ|Recommended level',huntBossK:'ความแกร่ง (× ค่าพื้นฐานของบอส)|Strength (× the boss base stats)',
+    huntBossTitle:'ฉายาในคัตซีน|Title in the cutscene',huntWind:'บอสง้างท่าโจมตีนาน (วิ)|Boss swing wind-up (s)',huntFlask:'ขวดยาที่หมู่บ้านเติมให้ (เริ่มต้น)|Flasks a village fills (to start)',
+    huntFlaskMax:'ขวดยาสูงสุด (+1 ต่อบอสที่ชนะ)|Most flasks (+1 per boss beaten)',huntRoll:'กลิ้งใช้ความอึด|Stamina per roll',huntRollCd:'กลิ้งซ้ำได้ทุก (วิ)|Roll again after (s)',
+    huntStaRegen:'ความอึดฟื้นต่อวินาที|Stamina back per second',huntStaRest:'ความอึดเริ่มฟื้นหลังพัก (วิ)|Stamina starts coming back after (s)',
+    huntIntro:'คัตซีนครั้งแรก (วิ)|First cutscene (s)',huntShort:'คัตซีนครั้งต่อไป (วิ)|Later cutscenes (s)',
+    huntCamDist:'กล้องคัตซีนห่างบอส (เท่าของความสูง)|Cutscene camera distance (boss heights)',huntCamLift:'กล้องคัตซีนมองที่ความสูงของบอส (0–1)|Cutscene camera looks this far up the boss (0–1)',
+    huntCamEl:'มุมก้มกล้องคัตซีน (เรเดียน)|Cutscene camera pitch (radians)',huntBossCam:'ความสูงของบอสสำหรับกล้องคัตซีน|Boss height for the cutscene camera'};
   function option(node,value,label){node.add(new Option(label,value))}
   for(const [key,title] of Object.entries(groups))option(category,key,pair(title));
   for(const [key,title] of Object.entries(mapGroups))option(group,key,pair(title));

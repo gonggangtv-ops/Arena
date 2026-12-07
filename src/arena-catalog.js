@@ -121,7 +121,15 @@ function createArenaCatalog(){
     each(add('hunt','rules','กติกาโหมดล่าบอส|Boss Hunt rules'),HUNT,[['MAXL',[18,60,1],'huntMaxLevel'],['XP',[.01,5],'huntXp'],['MOB',[.2,5],'huntMob'],
       ['REVIVE',[1,60],'huntRevive'],['BOSSWAIT',[10,3600,1],'huntBossWait'],['SAVE',[5,300],'huntSave']]);
     const english={magma:'Lava Titan',zlord:'Zombie King',titan:'Ancient Lava Titan',overlord:'Celestial Overlord',queen:'Snow Queen'};
-    for(const B of HUNT.BOSS)each(add('hunt',B.key,B.n+'|'+(english[B.key]||B.key)),B,[['n',null,'huntBossName'],['rec',[1,60,1],'huntBossRec'],['k',[.2,9],'huntBossK']]);
+    // the boss fights (arena-hunt-boss.js, part 2): the wind-up, the flasks, the roll and stamina, the cutscene and its camera; each boss's
+    // title and how tall it stands for that camera
+    const HUNTB=window.HUNTB;
+    if(HUNTB)each(add('hunt','fight','การต่อสู้กับบอส|Boss fights'),HUNTB,[['WIND',[.3,3],'huntWind'],['FLASK',[0,9,1],'huntFlask'],['FLASKMAX',[1,9,1],'huntFlaskMax'],
+      ['ROLL',[0,100],'huntRoll'],['ROLLCD',[.1,10],'huntRollCd'],['STAREG',[1,200],'huntStaRegen'],['STARGT',[0,5],'huntStaRest'],['INTRO',[1,12],'huntIntro'],['SHORT',[.5,6],'huntShort'],
+      ['CAMD',[1,6],'huntCamDist'],['LIFT',[0,1],'huntCamLift'],['EL',[.15,1.4],'huntCamEl']]);
+    for(const B of HUNT.BOSS){const e=add('hunt',B.key,B.n+'|'+(english[B.key]||B.key));each(e,B,[['n',null,'huntBossName'],['rec',[1,60,1],'huntBossRec'],['k',[.2,9],'huntBossK']]);
+      if(HUNTB&&Object.hasOwn(HUNTB.TITLE,B.key))bind(e,HUNTB.TITLE,B.key,'title',null,'huntBossTitle');
+      if(HUNTB&&HUNTB.CAM&&Object.hasOwn(HUNTB.CAM,B.key))bind(e,HUNTB.CAM,B.key,'cam',[40,1200],'huntBossCam')}
   }
   if(typeof BOTX!=='undefined')each(add('bots','behavior','พฤติกรรมบอท|Bot behaviour'),BOTX,
     [['think',[.3,4],'botThink'],['skill',[0,4],'botSkill'],['grace',[0,900,1],'botGrace'],['engage',unit,'botEngage'],['far',unit,'botFar'],

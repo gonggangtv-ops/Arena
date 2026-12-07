@@ -380,12 +380,13 @@ Object.assign(R3,{
     if(!this.ok)return draw2D();this.sync();this.kkLoad();
     ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);
     if(H>W*1.05&&state!=='editor'){ctx.fillStyle='#0a1214';ctx.fillRect(0,0,W,H);ctx.fillStyle='#ffd35a';ctx.font='bold 22px sans-serif';ctx.textAlign='center';ctx.fillText('📱 หมุนมือถือเป็นแนวนอน',W/2,H/2);return}
-    this.t+=dt;const T=this.t,me=ME(),L=listener()||me;if(!L)return;const G=this.G;
+    // cine: the Boss Hunt's cutscene camera (arena-hunt-boss.js): where to look, from which side, how high, how near and how far up the boss
+    this.t+=dt;const T=this.t,me=ME(),cine=window.ArenaHuntBoss?.cine?.()||null,L=cine||listener()||me;if(!L)return;const G=this.G;
     const k=1-Math.pow(.0008,dt);this.tx=this.tx?lerp(this.tx,L.x,k):L.x;this.ty=this.ty?lerp(this.ty,L.y,k):L.y;if(Math.hypot(this.tx-L.x,this.ty-L.y)>900){this.tx=L.x;this.ty=L.y}
     const gyL=Math.max(this.gY(this.tx,this.ty),-8);this.ly=this.ly===undefined?gyL:lerp(this.ly,gyL,1-Math.pow(.02,dt));
     const studio=(state==='editor'||state==='bossTrial')&&window.ArenaBossTrial?.camera;
-    const yaw=studio?studio.yaw:0,D=(studio?studio.distance:1)*(camNear?.76:1)*1060*(W/H<1.6?1.16:1)*(this.camK||1),el=studio?studio.pitch:camNear?1.04:1.0;/* camK: arena-drop.js pulls the camera far out for the sky drop */const sx=(Math.random()-.5)*shakeA,sy=(Math.random()-.5)*shakeA;
-    this.cam.position.set(this.tx+sx+Math.sin(yaw)*Math.cos(el)*D,this.ly+Math.sin(el)*D+sy,this.ty+Math.cos(yaw)*Math.cos(el)*D);this.cam.lookAt(this.tx+sx,this.ly,this.ty);
+    const yaw=studio?studio.yaw:cine?cine.yaw:0,D=(studio?studio.distance:1)*(camNear?.76:1)*1060*(W/H<1.6?1.16:1)*(this.camK||1)*(cine?cine.k:1),el=studio?studio.pitch:cine?cine.el:camNear?1.04:1.0,lift=cine&&cine.lift||0;/* camK: arena-drop.js pulls the camera far out for the sky drop; lift: the cutscene looks at a boss's body, not its feet */const sx=(Math.random()-.5)*shakeA,sy=(Math.random()-.5)*shakeA;
+    this.cam.position.set(this.tx+sx+Math.sin(yaw)*Math.cos(el)*D,this.ly+lift+Math.sin(el)*D+sy,this.ty+Math.cos(yaw)*Math.cos(el)*D);this.cam.lookAt(this.tx+sx,this.ly+lift,this.ty);
     // day / night / dusk
     const dk=this.dayK(),du=this.duskK(),inCave=WD.caves.some(c=>dist(L,c)<c.R+6)||inDG(L);
     this.sun.color.copy(this.c1.set('#8aa4ff')).lerp(this.c2.set('#fff0d8'),dk).lerp(this.c2.set('#ffb070'),du*.6);this.sun.intensity=lerp(inCave?.2:.8,inCave?.35:2.8,dk);
@@ -466,7 +467,7 @@ Object.assign(R3,{
     if(isNight()&&this.graveFx)for(const g of this.graveFx){if(Math.abs(g.x-L.x)>1700||Math.abs(g.y-L.y)>1300)continue;if(Math.random()<dt*7)this.sp(false,{x:g.x+rand(-170,170),y:this.gY(g.x,g.y)+rand(5,25),z:g.y+rand(-170,170),vx:rand(-15,15),vz:rand(-15,15),vy:rand(2,8),l:rand(2,3.5),s:60,s1:150,c:'#8affa0',a:.16,sp:2,dr:.2})}
     this.effects(T,dt,me,L);this.stepP(this.PA,dt);this.stepP(this.PB,dt);this.stepDecals(dt);this.stepTrails(dt);
     this.draw();
-    if(state!=='editor'){this.overlay(me,L);if(state==='bossTrial')this.eclHud?.(me,L,dt);else drawHUD()}
+    if(state!=='editor'){if(!cine)this.overlay(me,L);/* the cutscene shows no health bars */if(state==='bossTrial')this.eclHud?.(me,L,dt);else drawHUD()}
   },
   animHum(o,u,T,dt){const k=o.mvK,ph=o.walk,s=Math.sin(ph);const A=o.arms;const R=A[0],Lh=A[1];
     if(o.legs&&o.legs.length){o.legs[0].hip.rotation.x=-s*.72*k;o.legs[1].hip.rotation.x=s*.72*k;o.legs[0].knee.rotation.x=Math.max(0,s)*1.0*k+.05;o.legs[1].knee.rotation.x=Math.max(0,-s)*1.0*k+.05}

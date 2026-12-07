@@ -110,7 +110,8 @@
     const sun = this.sun, hemi = this.hemi, fog = this.scene.fog;
     const outdoors = sun.intensity > 0.4;
     const day = state === 'play' ? this.dayK() : 1;
-    if (state === 'play' && camNear) {
+    // the Boss Hunt's cutscene (arena-hunt-boss.js) turns the camera round the boss: this straight-ahead aim would undo the turn
+    if (state === 'play' && camNear && !window.ArenaHuntBoss?.cine?.()) {
       // Keep the same camera for the render, HUD projection, and aim rays.
       const camera = this.cam;
       camera.position.y = this.ly + (camera.position.y - this.ly) * .94;

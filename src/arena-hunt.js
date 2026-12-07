@@ -9,7 +9,8 @@
 // Falling: nothing drops and nobody is out (b.js kill hands the hero here); a few seconds later the hero gets up in the village nearest
 // to where it fell (to the dungeon's nearest stair when it fell below ground), with everything it had.
 // Kept in this browser (localStorage ar_hunt): level, xp, skill points and ranks, the five bonuses, both weapons with their traits and
-// runes, armour, bag, coins, the special skill and its rank, the bosses beaten, monsters slain and time played; the world's seed too.
+// runes, armour, bag, coins, the special skill and its rank, the bosses beaten (and whose cutscene was seen), monsters slain and time
+// played; the world's seed too. The boss fights themselves are arena-hunt-boss.js (part 2).
 // Saved every HUNT.SAVE s, on a level, on a boss, when the hero falls, on leaving and when the page goes. Starting a new hero keeps the
 // last one in ar_hunt_prev.
 const HUNT=window.HUNT={MAXL:30,XP:.25,MOB:1,REVIVE:6,BOSSWAIT:180,SAVE:15,
@@ -32,7 +33,7 @@ const ArenaHunt=window.ArenaHunt=(()=>{
 
   // ---------------------------------------------------------------- the kept hero ----------------------------------------------------------------
   function fresh(){return{v:1,seed:null,name:myName(),look:chosenLook,lvl:1,xp:0,pts:1,skl:[0,0,0],b:[0,0,0,0,0],wk:null,wt:-1,wv:0,wk2:null,wt2:-1,wv2:0,
-    at:-1,bag:[1,1,0,0],gold:0,xs:0,xl:0,beat:{},kills:{},mk:0,home:-1,play:0,made:Date.now(),saved:0}}
+    at:-1,bag:[1,1,0,0],gold:0,xs:0,xl:0,beat:{},seen:{},kills:{},mk:0,home:-1,play:0,made:Date.now(),saved:0}}
   // what comes back from storage is checked like anything else from outside: a bad field falls back, a bad file is no hero
   function check(o){
     if(!o||typeof o!=='object'||o.v!==1)return null;const s=fresh();
@@ -45,7 +46,8 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     s.wk2=wk(o.wk2);s.wt2=s.wk2?int(o.wt2,0,TIERS.length-1,0):-1;s.wv2=s.wk2?int(o.wv2,0,2147483647,0):0;
     s.at=int(o.at,-1,ARMORS.length-1,-1);s.bag=[0,1,2,3].map(i=>int(o.bag&&o.bag[i],0,BAG[i]?BAG[i].max:9,0));s.gold=int(o.gold,0,1e9,0);
     s.xs=SPX[int(o.xs,0,SPX.length-1,0)]?int(o.xs,0,SPX.length-1,0):0;s.xl=s.xs?int(o.xl,1,3,1):0;
-    for(const B of HUNT.BOSS){if(o.beat&&o.beat[B.key])s.beat[B.key]=1;const k=int(o.kills&&o.kills[B.key],0,1e6,0);if(k)s.kills[B.key]=k}
+    // seen: the bosses whose full cutscene this hero has watched (arena-hunt-boss.js)
+    for(const B of HUNT.BOSS){if(o.beat&&o.beat[B.key])s.beat[B.key]=1;if(o.seen&&o.seen[B.key])s.seen[B.key]=1;const k=int(o.kills&&o.kills[B.key],0,1e6,0);if(k)s.kills[B.key]=k}
     if(typeof o.track==='string'&&byKey(o.track))s.track=o.track;
     s.mk=int(o.mk,0,1e9,0);s.home=int(o.home,-1,999,-1);s.play=num(o.play,0,1e10,0);s.made=num(o.made,0,1e15,Date.now());s.saved=num(o.saved,0,1e15,0);
     return s}
@@ -175,6 +177,10 @@ const ArenaHunt=window.ArenaHunt=(()=>{
         ctx.fillStyle=tg?'#ffd87a':done?'#c9c9c9':'#ff8a7a';ctx.fillText(g.stair?'⛓':'☠',x,y+.5);ctx.globalAlpha=1}
       ctx.restore()}catch(e){}
     return R}}
+  // the feed (arena-hud.js) is written from y 115 down the right edge, where the tracker sits: below the tracker while it shows
+  {const df=drawArenaFeed;drawArenaFeed=function(s){
+    const box=MC.hunt&&ui&&ui.root.classList.contains('on')&&feedList.length?ui.root.getBoundingClientRect():null,dy=box&&box.bottom>0?box.bottom+8-115:0;
+    if(dy<=0)return df.apply(this,arguments);ctx.save();ctx.translate(0,dy);try{return df.apply(this,arguments)}finally{ctx.restore()}}}
   function leave(){if(!S||state!=='play')return;AU.play('click');save();S=null;if(ui){ui.root.classList.remove('on');ui.fell.classList.remove('on')}leaveNet();showMenu();card()}
 
   // ---------------------------------------------------------------- the menu ----------------------------------------------------------------

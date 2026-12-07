@@ -1517,5 +1517,16 @@
   "เลเวลคุณ": "your level",
   "ลงคุกใต้ดิน": "Down into the dungeon",
   "ขึ้นจากคุกใต้ดิน": "Up out of the dungeon",
-  "ใกล้แล้ว": "Close"
+  "ใกล้แล้ว": "Close",
+  "สิ้นชีพ": "You died",
+  "ปราบสำเร็จ": "Victory",
+  "เหนื่อย!": "Out of breath!",
+  "เติมยาที่หมู่บ้าน": "Flasks refilled in the village",
+  "กลับสู่ที่มั่น": "goes back to its lair",
+  "ข้าม ▸": "Skip ▸",
+  "ผู้พิทักษ์แดนเถ้าถ่าน": "Warden of the Ashen Wastes",
+  "จ้าวแห่งห้องสมบัติใต้ดิน": "Lord of the Buried Vault",
+  "ผู้เฝ้าปราสาทลาวา": "Keeper of the Lava Castle",
+  "เจ้าแห่งแท่นสุริยคราส": "Lord of the Eclipse Altar",
+  "ผู้ครองบัลลังก์น้ำแข็ง": "Ruler of the Frozen Throne"
 }
