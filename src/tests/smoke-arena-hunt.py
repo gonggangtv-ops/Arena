@@ -11,6 +11,7 @@ Runs the real index.html over HTTP and drives it like a player (the menu card, t
   · a new hero asks twice and keeps the old one in ar_hunt_prev; a broken save is no hero
   · the World Editor's game data reaches the hunt (catalog entries hunt.*)
   · English: the tracker, the dialog, the menu card and the status lines read without Thai (names aside)
+  · the menu card opens the dialog every time (the online world first, arena-mmo.js); "เล่นคนเดียว" plays the hero kept here
   · a phone in landscape: the tracker shows the tracked boss only, inside the screen
 Screenshots go to a temporary folder (printed at the end). Run: python3 src/tests/smoke-arena-hunt.py
 """
@@ -60,6 +61,13 @@ def desc(page):
     return page.evaluate("document.querySelector('#huntBtn .arena-action-description').textContent")
 
 
+def solo(page, tap=False):
+    """The card opens the dialog (the online world first, arena-mmo.js); its offline "เล่นคนเดียว" starts or continues the hero."""
+    (page.locator('#huntBtn').tap if tap else page.locator('#huntBtn').click)()
+    page.wait_for_selector('#huntDialog[open]')
+    (page.locator('#huntGo').tap if tap else page.locator('#huntGo').click)()
+
+
 def main():
     server = Server(('127.0.0.1', 0), partial(Files, directory=str(SITE)))
     Thread(target=server.serve_forever, daemon=True).start()
@@ -77,9 +85,9 @@ def main():
 
         # ---- a first hunt ----
         ready(page, origin)
-        assert desc(page) == 'เก็บเวล · ตัวละครถาวร · บอส 5 ตัว', desc(page)
+        assert desc(page) == 'MMORPG · เก็บเวลไปเรื่อยๆ · บอส 5 ตัว', desc(page)
         shot(page, 'menu-th')
-        page.locator('#huntBtn').click()
+        solo(page)
         playing(page)
         first = page.evaluate("""() => {const me=ME(),main=WD.villages.find(v=>v.main)||WD.villages[0];
           const tags={};for(const u of units)if(u.hb){tags[u.hb]=tags[u.hb]||[];tags[u.hb].push([u.hk,u.scale])}
@@ -153,10 +161,10 @@ def main():
         page.locator('#huntQuit').click()
         page.wait_for_function("state==='menu'", polling=100)
         assert not page.evaluate("document.getElementById('huntPanel').classList.contains('on')")
-        assert 'Lv 12 · บอส 1/5' in desc(page), desc(page)
+        assert desc(page).startswith('ออฟไลน์ · ') and 'Lv 12 · บอส 1/5' in desc(page), desc(page)
         home = page.evaluate("JSON.parse(localStorage.getItem('ar_hunt')).home")
         ready(page, origin)
-        assert 'Lv 12 · บอส 1/5' in desc(page), desc(page)
+        assert desc(page).startswith('ออฟไลน์ · ') and 'Lv 12 · บอส 1/5' in desc(page), desc(page)
         page.locator('#huntBtn').click()
         page.wait_for_selector('#huntDialog[open]')
         assert 'Lv 12 · บอส 1/5 · เล่นไป' in page.locator('#huntSave').inner_text()
@@ -201,8 +209,8 @@ def main():
         page.wait_for_function("state==='menu'", polling=100)
         page.evaluate("localStorage.setItem('ar_hunt','{broken')")
         ready(page, origin)
-        assert desc(page) == 'เก็บเวล · ตัวละครถาวร · บอส 5 ตัว', desc(page)
-        page.locator('#huntBtn').click()
+        assert desc(page) == 'MMORPG · เก็บเวลไปเรื่อยๆ · บอส 5 ตัว', desc(page)
+        solo(page)
         playing(page)
         assert page.evaluate("ME().lvl===1&&MC.hunt===1")
 
@@ -220,7 +228,7 @@ def main():
             fell:ArenaLanguage.text('💀 คุณล้มลง · ฟื้นที่หมู่บ้านใน 6 วิ'),beat:ArenaLanguage.text('⚔️ ราชินีหิมะ พ่ายแพ้! · ปราบแล้ว 5/5')}}"""))
         thai = [k for k, v in english.items() if any('฀' <= ch <= '๿' for ch in v)]
         assert not thai, (thai, english)
-        assert 'Boss Hunt' in english['panel'] and 'Continue' in english['card'], english
+        assert 'Boss Hunt' in english['panel'] and 'Offline' in english['card'] and 'Online World' in english['dialog'], english
         shot(page, 'hunt-en')
         out['english'] = english
 
@@ -231,7 +239,7 @@ def main():
         mobile = phone.new_page(); mobile.set_default_timeout(240000)
         mobile.on('pageerror', lambda e: errors.append(str(e)))
         ready(mobile, origin)
-        mobile.locator('#huntBtn').tap()
+        solo(mobile, tap=True)
         playing(mobile)
         mobile.wait_for_timeout(600)
         layout = mobile.evaluate("""() => {const p=document.getElementById('huntPanel').getBoundingClientRect(),g=document.getElementById('arenaGold')?.getBoundingClientRect();
