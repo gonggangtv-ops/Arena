@@ -247,11 +247,14 @@ function hostHandlers(onTaken){let opened=false;return{
   error:t=>{if(t==='unavailable-id'&&onTaken&&!opened){onTaken();return}
     if(opened||NONFATAL.indexOf(t)>=0)return;   // once the lobby is up, keep it: signalling hiccups and dead probes don't matter
     if(state==='lobby'||state==='menu'){menuMsg(t==='room'?'ห้องออนไลน์ของหน้านี้ใช้ไม่ได้ (ต้องล็อกอิน Claude และได้รับเชิญ)':'เชื่อมต่อเซิร์ฟเวอร์ห้องไม่ได้ ตรวจอินเทอร์เน็ต');leaveNet();showMenu()}}}}
-function hostRoom(retry){
-  if(CfT.hold(()=>hostRoom(retry)))return;
+// hunt: 1 makes a Boss Hunt room whatever the form says (arena-hunt.js, the hunt dialog's "เล่นกับเพื่อน")
+function hostRoom(retry,hunt){
+  if(CfT.hold(()=>hostRoom(retry,hunt)))return;
   const T=mpTransport();if(!T){menuMsg(MP_HINT);return}
   leaveNet();net.qm=false;net.tr=T;net.mode='host';net.code=randCode();net.chat=[];
-  if(!retry){net.rname=cleanName($('rname').value)||myName()+(window.ArenaLanguage?.text(' ห้อง')||' ห้อง');net.pw=$('rpw').value.trim().slice(0,12);net.pub=$('rpub').checked;net.lock=!!net.pw}
+  if(!retry){net.rname=cleanName($('rname').value)||myName()+(window.ArenaLanguage?.text(' ห้อง')||' ห้อง');net.pw=$('rpw').value.trim().slice(0,12);net.pub=$('rpub').checked;net.lock=!!net.pw;
+    // the game: a battle royale, or a Boss Hunt with friends (arena-hunt.js), HUNT.ROOM players at most
+    const h=hunt!==undefined?(hunt?1:0):$('rgame')&&$('rgame').value==='1'?1:0;net.cfg=Object.assign({},net.cfg,{hunt:h});if(h)net.cfg.max=huntRoomMax()}
   menuMsg('กำลังสร้างห้อง…','#9fb6b8');
   T.host(T.kind==='peer'?NET_PREFIX+net.code:net.code,hostHandlers(()=>{if((retry||0)<4)hostRoom((retry||0)+1);else{menuMsg('สร้างห้องไม่สำเร็จ ลองอีกครั้ง');leaveNet();showMenu()}}))}
 // ---- quick match: find strangers to play with ----
@@ -320,7 +323,7 @@ function hostDrop(cid){
   const u=units.find(u=>u.ctrl===cid);if(u&&state==='play'){u.ctrl=null;u.bot=true;u.ai.pref=u.wk||WK[0];u.name+=' (บอท)';emit({t:'f',s:`${p?p.name:'เพื่อน'} หลุดจากเกม`})}
   if(state==='lobby')pushLobby();else if(!$('end').classList.contains('hidden'))endButtons()}
 function pushLobby(){renderLobby();if(!net.tr)return;net.tr.setState(roomSt());advertise();
-  const m={t:'lobby',players:net.lobby.map(p=>({name:p.name,look:p.look,team:p.team|0})),code:net.code,qm:net.qm?1:0,qt:net.qm?qmLeft():0,name:net.rname,cfg:net.cfg,lock:net.pw?1:0,srv:net.srv?1:0};
+  const m={t:'lobby',players:net.lobby.map(p=>Object.assign({name:p.name,look:p.look,team:p.team|0},net.cfg.hunt&&p.lv?{lv:p.lv|0}:{})),code:net.code,qm:net.qm?1:0,qt:net.qm?qmLeft():0,name:net.rname,cfg:net.cfg,lock:net.pw?1:0,srv:net.srv?1:0};
   for(const cid in net.cl){m.you=net.lobby.findIndex(p=>p.ctrl===cid);net.tr.send(cid,m)}}
 // ---- teams in the lobby: duo / squad rooms let players pick a team; bots fill the rest ----
 function nTeams(){const g=cfgGame(net.cfg,net.lobby.length);return Math.max(2,Math.round(normCfg(g).n/(net.cfg.ts||1)))}
@@ -330,15 +333,17 @@ function setTeam(p,k){const ts=net.cfg.ts||1;if(ts<=1||k<0||k>=nTeams()||(p.team
 function fixTeams(){const ts=net.cfg.ts||1;if(ts<=1){for(const p of net.lobby)p.team=0;return}const N=nTeams();const seen={};
   for(const p of net.lobby){let k=p.team|0;if(k>=N||(seen[k]||0)>=ts){k=-1;for(let j=0;j<N;j++)if((seen[j]||0)<ts){k=j;break}if(k<0)k=0}p.team=k;seen[k]=(seen[k]||0)+1}}
 // ---- online rooms: room card, settings, chat ----
-function roomMax(){return net.qm?MAX_HUMANS:clamp(net.cfg.max|0,2,MAX_HUMANS)}
+function roomMax(){return net.qm?MAX_HUMANS:clamp(net.cfg.max|0,2,net.cfg.hunt?huntRoomMax():MAX_HUMANS)}
+// a Boss Hunt room (arena-hunt.js) takes HUNT.ROOM players at most
+const huntRoomMax=()=>window.HUNT&&HUNT.ROOM||4;
 const TS_N={1:'ทุกคนเป็นศัตรู',2:'ทีมละ 2 คน',4:'ทีมละ 4 คน'};
 function roomSt(){return state==='play'||net.starting?'play':net.lobby.length>=roomMax()?'full':'lobby'}
-function roomInfo(){return{t:'ri',v:VER,c:net.code,name:net.rname,host:myName(),n:net.lobby.length,max:roomMax(),st:roomSt(),lock:net.pw?1:0,fill:net.cfg.fill|0,size:net.cfg.size,ts:net.cfg.ts||1}}
+function roomInfo(){return{t:'ri',v:VER,c:net.code,name:net.rname,host:myName(),n:net.lobby.length,max:roomMax(),st:roomSt(),lock:net.pw?1:0,fill:net.cfg.fill|0,size:net.cfg.size,ts:net.cfg.ts||1,hunt:net.cfg.hunt?1:0}}
 function advertise(){if(net.mode!=='host'||!net.tr)return;if(net.tr.kind==='cf'){net.tr.card();return}if(!net.qm&&net.pub&&net.tr.kind==='room')RoomT.advert(roomInfo())}
 const cleanName=s=>String(s==null?'':s).replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,20);
 const cleanMsg=s=>String(s==null?'':s).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,80);
-function cfgGame(c,hum){const f=c.fill|0;return{n:f?Math.max(f,hum):hum,size:c.size,ts:c.ts||1}}
-function cfgText(c,hum){const g=normCfg(cfgGame(c,Math.max(2,hum))),sz=c.size==='A'?'อัตโนมัติ ('+SIZE_N[g.size]+')':SIZE_N[c.size]||'อัตโนมัติ';
+function cfgGame(c,hum){if(c.hunt)return{n:Math.max(1,hum),size:'L',ts:1,hunt:1};const f=c.fill|0;return{n:f?Math.max(f,hum):hum,size:c.size,ts:c.ts||1}}
+function cfgText(c,hum){if(c.hunt)return`👑 ล่าบอสด้วยกัน · 👥 คนจริงสูงสุด ${clamp(c.max|0,2,huntRoomMax())} · ทุกคนใช้ตัวละครที่เก็บไว้ในเครื่องตัวเอง · โลกของเจ้าของห้อง`;const g=normCfg(cfgGame(c,Math.max(2,hum))),sz=c.size==='A'?'อัตโนมัติ ('+SIZE_N[g.size]+')':SIZE_N[c.size]||'อัตโนมัติ';
   return `⚔️ ${TS_N[c.ts||1]} · 👥 คนจริงสูงสุด ${clamp(c.max|0,2,MAX_HUMANS)} · 🤖 ${c.fill?'เติมบอทให้ครบ '+(c.fill|0)+' คน':'ไม่มีบอท'} · 🗺️ แมพ${sz}`}
 function hostChat(n,k,s,sys){const m={n:String(n).slice(0,12),k:k|0,s:String(s).slice(0,80),y:sys?1:0};chatAdd(m);if(net.tr)for(const cid in net.cl)net.tr.send(cid,{t:'ch',m})}
 function chatAdd(m){net.chat.push(m);if(net.chat.length>40)net.chat.splice(0,net.chat.length-40);renderChat()}
@@ -380,8 +385,8 @@ function joinRoom(code,pw){
   T.join(code,{t:'hello',v:VER,name:myName(),look:chosenLook,pw:String(pw||'').slice(0,12)},clientHandlers(code,fail))}
 function clientOnData(d){if(!d||!d.t)return;
   switch(d.t){case 'lobby':net.jw=false;net.lobby=Array.isArray(d.players)?d.players:[];net.qm=!!d.qm;net.rname=cleanName(d.name);net.lock=!!d.lock;
-      if(d.cfg&&typeof d.cfg==='object')net.cfg={max:clamp(d.cfg.max|0,2,MAX_HUMANS),fill:clamp(d.cfg.fill|0,0,TOTAL_HEROES),size:SIZE_F[d.cfg.size]||d.cfg.size==='A'?d.cfg.size:'A',ts:[1,2,4].indexOf(d.cfg.ts|0)>=0?d.cfg.ts|0:1};
-      net.lobby=net.lobby.map(p=>({name:cleanName(p&&p.name).slice(0,12)||'?',look:clamp(p&&p.look|0,0,LOOKS.length-1),team:clamp(p&&p.team|0,0,15)}));net.youI=d.you|0;net.srvRoom=!!d.srv;if(d.qm)net.qmEnd=performance.now()+clamp(+d.qt||0,0,120)*1000;if(state!=='lobby'){showLobby();menuMsg('')}else renderLobby();break;
+      if(d.cfg&&typeof d.cfg==='object')net.cfg={max:clamp(d.cfg.max|0,2,MAX_HUMANS),fill:clamp(d.cfg.fill|0,0,TOTAL_HEROES),size:SIZE_F[d.cfg.size]||d.cfg.size==='A'?d.cfg.size:'A',ts:[1,2,4].indexOf(d.cfg.ts|0)>=0?d.cfg.ts|0:1,hunt:d.cfg.hunt?1:0};
+      net.lobby=net.lobby.map(p=>({name:cleanName(p&&p.name).slice(0,12)||'?',look:clamp(p&&p.look|0,0,LOOKS.length-1),team:clamp(p&&p.team|0,0,15),lv:clamp(p&&p.lv|0,0,99)}));net.youI=d.you|0;net.srvRoom=!!d.srv;if(d.qm)net.qmEnd=performance.now()+clamp(+d.qt||0,0,120)*1000;if(state!=='lobby'){showLobby();menuMsg('')}else renderLobby();break;
     case 'full':if(net.qm){qmRequeue();break}menuMsg('ห้องเต็มแล้ว');leaveNet();showMenu();break;
     case 'busy':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้กำลังเล่นอยู่ รอจบเกมก่อน');leaveNet();showMenu();break;
     case 'ver':if(net.qm){qmRequeue();break}menuMsg('ห้องนี้ใช้เกมคนละเวอร์ชัน ให้ทุกคนอัปเดต');leaveNet();showMenu();break;
@@ -438,14 +443,19 @@ function broadcastSnaps(){for(const cid in net.cl){const c=net.cl[cid];try{net.t
 function withLoading(fn){$('loading').classList.remove('hidden');setTimeout(()=>{try{fn()}finally{$('loading').classList.add('hidden')}},40)}
 function hostStartMatch(){if(net.starting)return;net.starting=true;withLoading(()=>{try{hostStartMatch2()}finally{net.starting=false}})}
 function hostStartMatch2(){
-  const players=net.mode==='host'?net.lobby.slice(0,MAX_HUMANS):[{ctrl:'host',name:myName(),look:chosenLook}];
-  let ms;if(typeof R3!=='undefined'&&R3.menuReady&&!R3.menuUsed&&view3D){ms=R3.menuSeed;R3.menuUsed=true}
-  let cfg={n:TOTAL_HEROES,size:'L'};
+  // the Boss Hunt (arena-hunt.js): alone, the kept hero on its own world; in a Boss Hunt room, every player brings the hero kept in their
+  // own browser to the host's world (it waits until every friend's hero has come in)
+  const room=ARX&&net.mode==='host'&&!net.qm&&!!net.cfg.hunt&&!!window.ArenaHunt;if(room&&!ArenaHunt.forRoom())return;
+  const hunt=room||ARX&&net.mode!=='host'&&!!window.ArenaHunt?.pending();
+  const players=net.mode==='host'?net.lobby.slice(0,MAX_HUMANS):hunt?ArenaHunt.players():[{ctrl:'host',name:myName(),look:chosenLook}];
+  // the menu's world is ready to play: a battle royale or a new hunt hero takes it; a kept hunt hero goes back to its own world
+  let ms;if(!(hunt&&ArenaHunt.hasSeed())&&typeof R3!=='undefined'&&R3.menuReady&&!R3.menuUsed&&view3D){ms=R3.menuSeed;R3.menuUsed=true}
+  let cfg=hunt?ArenaHunt.cfg(players.length):{n:TOTAL_HEROES,size:'L'};
   if(net.mode==='host'&&net.qm)cfg={n:Math.max(QM_TOTAL,players.length),size:'A'};
-  else if(net.mode==='host'){if(!(net.cfg.fill|0)&&players.length<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 คน — รอเพื่อนหรือเปิดบอท');return}
+  else if(net.mode==='host'&&!hunt){if(!(net.cfg.fill|0)&&players.length<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 คน — รอเพื่อนหรือเปิดบอท');return}
     fixTeams();if((net.cfg.ts|0)>1&&!(net.cfg.fill|0)&&new Set(players.map(p=>p.team|0)).size<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 ทีม');return}cfg=cfgGame(net.cfg,players.length)}
   const project=ARX?ArenaProject.forMatch():null;net.pv=ARX?ArenaProject.lastVersion():0;   // the game data version: players load the same
-  const seed=hostNewGame(players,project?.seed??ms,cfg,project);if(view3D&&has3D()&&R3.ok)R3.sync();
+  const seed=hostNewGame(players,project?.seed??(hunt?ArenaHunt.seed(ms):ms),cfg,project);if(view3D&&has3D()&&R3.ok)R3.sync();
   // building the world can freeze a slow device for many seconds: nobody is dropped for silence while the match loads
   for(const cid in net.cl){const c=net.cl[cid];c.q=[];c.seq=0;c.ea=0;if(c.seen)c.seen=Math.max(c.seen,performance.now()+30000);const u=units.find(u=>u.ctrl===cid);net.tr.send(cid,{t:'start',seed,...(WD.lootSeed===undefined?{}:{lootSeed:WD.lootSeed}),...(net.pv?{pv:net.pv}:{}),cfg:MC,you:u?u.id:0,heroes:units.filter(u=>u.hero).map(u=>[u.id,u.name,u.look,u.ctrl?1:0,u.team])})}
   enterPlay();if(net.tr)net.tr.setState('play');
@@ -649,8 +659,10 @@ function drawHUD(){
   // match status sits under the minimap: players left · clock · kills, then the zone and fusion lines
   {const x=mmR.x-2,st=(t,y,f,c,al)=>{ctx.font=f;ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.8)';ctx.globalAlpha=al===undefined?1:al;ctx.strokeText(t,x,y);ctx.fillStyle=c;ctx.fillText(t,x,y);ctx.globalAlpha=1};let y=mmR.y+mmR.h+15*s;
     ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.lineJoin='round';
-    st(`${MC.ts>1?'🛡️ '+teamsLeft()+' ทีม':'👥 '+alive}   ${isNight()?'🌙':'☀️'} ${fmtT(gameT)}   💀 ${me.kills}`,y,`bold ${12.5*s}px system-ui,sans-serif`,'#e8e4d8');y+=15*s;
-    const zt=zone.st==='wait'?`⏳ วงหดใน ${Math.ceil(zone.t)} วิ`:zone.st==='shrink'?'⚠️ วงกำลังหด':'🔥 วงสุดท้าย';st(zt,y,`bold ${11*s}px system-ui,sans-serif`,zone.st==='shrink'?'#ffb0f0':'#d8d8d8');y+=14*s;
+    // the Boss Hunt (arena-hunt.js) has no circle and nobody left to count: bosses beaten and the boss being tracked instead
+    const hunt=MC.hunt&&typeof ArenaHunt!=='undefined';
+    st(hunt?ArenaHunt.status(me):`${MC.ts>1?'🛡️ '+teamsLeft()+' ทีม':'👥 '+alive}   ${isNight()?'🌙':'☀️'} ${fmtT(gameT)}   💀 ${me.kills}`,y,`bold ${12.5*s}px system-ui,sans-serif`,'#e8e4d8');y+=15*s;
+    const zt=hunt?ArenaHunt.line(me):zone.st==='wait'?`⏳ วงหดใน ${Math.ceil(zone.t)} วิ`:zone.st==='shrink'?'⚠️ วงกำลังหด':'🔥 วงสุดท้าย';st(zt,y,`bold ${11*s}px system-ui,sans-serif`,hunt?'#ffd9a0':zone.st==='shrink'?'#ffb0f0':'#d8d8d8');y+=14*s;
     const fl=fuseLine(me);if(fl&&!me.dead){const parts=fl.t.split(' · ');for(const p of parts){st(p,y,`bold ${10*s}px system-ui,sans-serif`,fl.c,fl.p?.65+.35*Math.sin(performance.now()/150):.92);y+=12.5*s}}}
   drawTarget(me,s,fr);drawCombo(s);drawFury(me,s);
   if(scrFl.a>0){ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.1,W/2,H/2,Math.max(W,H)*.7);g.addColorStop(0,hexA(scrFl.c,0));g.addColorStop(1,hexA(scrFl.c,scrFl.a));ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.restore()}
@@ -869,18 +881,22 @@ function renderLobby(){const host=net.mode==='host',search=net.mode==='search',q
   $('lobbyCode').textContent=qm?'⏱ '+qmLeft():net.code;
   $('lobbyTitle').translate=!(room&&net.rname);
   $('lobbyTitle').textContent=room?(net.lock?'🔒 ':'')+(net.rname||'ห้อง '+net.code):qm?'⚡ ดวลผู้เล่นจริง':'';
-  const plRow=(p,i)=>`<div class="pl"><span class="dot" style="background:${LOOKS[clamp(p.look|0,0,7)].c}"></span><span id="roomPlayer-${i}" translate="no">${escapeHtml(p.name)}</span>${i===0&&!net.srvRoom?' 👑':''}${host&&room&&i>0&&p.ctrl?`<button class="kick" data-k="${escapeHtml(p.ctrl)}" title="เชิญออก" aria-label="เชิญออก" aria-describedby="roomPlayer-${i}">✕</button>`:''}</div>`;
-  const ts=room?(net.cfg.ts||1):1;const myI=host?0:(net.youI|0),myT=net.lobby[myI]?net.lobby[myI].team|0:-1;
+  const hunt=room&&!!net.cfg.hunt;
+  const plRow=(p,i)=>`<div class="pl"><span class="dot" style="background:${LOOKS[clamp(p.look|0,0,7)].c}"></span><span id="roomPlayer-${i}" translate="no">${escapeHtml(p.name)}</span>${i===0&&!net.srvRoom?' 👑':''}${hunt&&p.lv?` <small class="lv">Lv ${p.lv|0}</small>`:''}${host&&room&&i>0&&p.ctrl?`<button class="kick" data-k="${escapeHtml(p.ctrl)}" title="เชิญออก" aria-label="เชิญออก" aria-describedby="roomPlayer-${i}">✕</button>`:''}</div>`;
+  const ts=room&&!hunt?(net.cfg.ts||1):1;const myI=host?0:(net.youI|0),myT=net.lobby[myI]?net.lobby[myI].team|0:-1;
   if(search)$('lobbyList').innerHTML='';
   else if(ts>1){const N=nTeams();let h='<div class="teams">';
     for(let k=0;k<N;k++){const mem=net.lobby.map((p,i)=>[p,i]).filter(q=>(q[0].team|0)===k);if(!mem.length&&k>=Math.ceil(net.lobby.length/ts)+1&&k!==myT)continue;
       h+=`<div class="team${k===myT?' me':''}"><h4><span>ทีม ${k+1}</span>${k!==myT&&mem.length<ts?`<button data-t="${k}">เข้าทีม</button>`:''}</h4>`+mem.map(q=>plRow(q[0],q[1])).join('')+'<div class="slot">'+'· ว่าง (บอท)<br>'.repeat(Math.max(0,ts-mem.length))+'</div></div>'}
     $('lobbyList').innerHTML=h+'</div>'}
   else $('lobbyList').innerHTML=net.lobby.map(plRow).join('');
-  $('lobbyStart').classList.toggle('hidden',!host);$('lobbyStart').textContent=qm?'เริ่มเลย':'เริ่มเกม';$('lobbyLeave').textContent=search||qm?'ยกเลิก':'ออกจากห้อง';
+  $('lobbyStart').classList.toggle('hidden',!host);$('lobbyStart').textContent=qm?'เริ่มเลย':hunt?'เริ่มล่าบอส':'เริ่มเกม';$('lobbyLeave').textContent=search||qm?'ยกเลิก':'ออกจากห้อง';
   $('cfgBox').classList.toggle('hidden',!(host&&room));
   if(host&&room){$('cfgMax').value=String(net.cfg.max);$('cfgFill').value=String(net.cfg.fill);$('cfgSize').value=net.cfg.size;$('cfgMode').value=String(net.cfg.ts||1);
-    for(const o of $('cfgMax').options)o.disabled=+o.value<net.lobby.length}
+    $('cfgGame').value=hunt?'1':'0';for(const o of $('cfgGame').options)o.disabled=o.value==='1'&&net.lobby.length>huntRoomMax();
+    // a Boss Hunt room: no teams, bots or map size to pick, and only as many players as HUNT.ROOM
+    for(const id of ['cfgMode','cfgFill','cfgSize'])$(id).closest('label').classList.toggle('hidden',hunt);
+    for(const o of $('cfgMax').options)o.disabled=+o.value<net.lobby.length||hunt&&+o.value>huntRoomMax()}
   const hum=net.lobby.length,mx=roomMax();
   $('lobbyNote').textContent=search?'กำลังค้นหาผู้เล่นจริงที่รออยู่…':qm?`ผู้เล่นจริง ${hum}/${MAX_HUMANS} · หมดเวลาแล้วเริ่มทันที คนไม่ครบเติมบอท (รวม ${Math.max(QM_TOTAL,hum)} คน) · ทุกคนเป็นศัตรู`:
     `ผู้เล่น ${hum}/${mx} · ${cfgText(net.cfg,hum)}`+(host?'':' · รอเจ้าของห้องกดเริ่ม…');
@@ -969,8 +985,10 @@ $('roomsBack').onclick=()=>{AU.play('click');roomsCtx=false;menuMsg('');showMenu
 $('roomsRefresh').onclick=()=>{AU.play('click');listRooms(true)};
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();sendChat()});
 $('lobbyList').addEventListener('click',e=>{const b=e.target.closest('.kick');if(b){AU.play('click');kickPlayer(b.dataset.k)}});
-for(const [id,k] of [['cfgMode','ts'],['cfgMax','max'],['cfgFill','fill'],['cfgSize','size']])$(id).addEventListener('change',()=>{if(net.mode!=='host'||net.qm)return;const v=$(id).value;
-  net.cfg=Object.assign({},net.cfg,{[k]:k==='size'?v:+v});if(k==='ts'||k==='fill'||k==='max')fixTeams();lsSet('ar_cfg',JSON.stringify(net.cfg));AU.play('click');pushLobby()});
+for(const [id,k] of [['cfgGame','hunt'],['cfgMode','ts'],['cfgMax','max'],['cfgFill','fill'],['cfgSize','size']])$(id).addEventListener('change',()=>{if(net.mode!=='host'||net.qm)return;const v=$(id).value;
+  if(k==='hunt'&&+v&&net.lobby.length>huntRoomMax()){renderLobby();return}
+  net.cfg=Object.assign({},net.cfg,{[k]:k==='size'?v:+v});if(net.cfg.hunt)net.cfg.max=Math.min(net.cfg.max|0,huntRoomMax());   // a Boss Hunt room keeps HUNT.ROOM players
+  if(k==='ts'||k==='fill'||k==='max'||k==='hunt')fixTeams();if(!net.cfg.hunt)lsSet('ar_cfg',JSON.stringify(net.cfg));AU.play('click');pushLobby()});   // a hunt room's settings are not the next battle royale's
 try{const c=JSON.parse(lsGet('ar_cfg','null'));if(c&&typeof c==='object')net.cfg={max:[2,4,8,16,32].indexOf(c.max|0)>=0?c.max|0:16,fill:[0,8,16,24,32].indexOf(c.fill|0)>=0?c.fill|0:32,size:['A','S','M','L'].indexOf(c.size)>=0?c.size:'A',ts:[1,2,4].indexOf(c.ts|0)>=0?c.ts|0:1}}catch(e){}
 // team pick buttons in the lobby
 $('lobbyList').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;AU.play('click');const k=+b.dataset.t;
@@ -982,7 +1000,7 @@ function listRooms(force){if(!$('rooms')||$('rooms').classList.contains('hidden'
   const now=performance.now();if(!force&&now-listAt<2500)return;listAt=now;const tok=++listTok;
   $('roomsNote').textContent='กำลังค้นหาห้อง…';$('roomsRefresh').disabled=true;if(!roomRows.length)$('roomList').innerHTML='<div class="empty"><div class="spin" style="margin:0 auto 8px;width:28px;height:28px"></div>กำลังค้นหาห้องออนไลน์…</div>';
   T.list((L,ok)=>{if(tok!==listTok)return;$('roomsRefresh').disabled=false;listAt=performance.now();
-    roomRows=L.filter(r=>r&&typeof r.c==='string'&&/^[A-Z0-9]{5}$/.test(r.c)).map(r=>({c:r.c,v:r.v,name:cleanName(r.name)||'ห้อง '+r.c,host:cleanName(r.host).slice(0,12),n:clamp(r.n|0,0,MAX_HUMANS),max:clamp(r.max|0,2,MAX_HUMANS),ts:[1,2,4].indexOf(r.ts|0)>=0?r.ts|0:1,st:['lobby','play','full'].indexOf(r.st)>=0?r.st:'lobby',lock:!!r.lock,fill:clamp(r.fill|0,0,TOTAL_HEROES),size:['A','S','M','L'].indexOf(r.size)>=0?r.size:'A'}));
+    roomRows=L.filter(r=>r&&typeof r.c==='string'&&/^[A-Z0-9]{5}$/.test(r.c)).map(r=>({c:r.c,v:r.v,name:cleanName(r.name)||'ห้อง '+r.c,host:cleanName(r.host).slice(0,12),n:clamp(r.n|0,0,MAX_HUMANS),max:clamp(r.max|0,2,MAX_HUMANS),ts:[1,2,4].indexOf(r.ts|0)>=0?r.ts|0:1,st:['lobby','play','full'].indexOf(r.st)>=0?r.st:'lobby',lock:!!r.lock,fill:clamp(r.fill|0,0,TOTAL_HEROES),size:['A','S','M','L'].indexOf(r.size)>=0?r.size:'A',hunt:!!r.hunt}));
     const seen=new Set();roomRows=roomRows.filter(r=>!seen.has(r.c)&&seen.add(r.c));
     roomRows.sort((a,b)=>(a.v===VER?0:1)-(b.v===VER?0:1)||(a.st==='lobby'?0:1)-(b.st==='lobby'?0:1)||b.n-a.n);
     $('roomsNote').textContent=!ok?'เชื่อมต่อเซิร์ฟเวอร์ห้องไม่ได้ ตรวจอินเทอร์เน็ต':roomRows.length?`พบ ${roomRows.length} ห้อง · อัปเดตอัตโนมัติ`:'ยังไม่มีห้องเปิดอยู่';
@@ -991,7 +1009,7 @@ function renderRooms(){const box=$('roomList');
   if(!roomRows.length){box.innerHTML='<div class="empty">ยังไม่มีห้องที่เปิดให้เห็นตอนนี้<br>สร้างห้องของคุณเองทางขวา แล้วให้เพื่อนกดเข้าจากรายการนี้</div>';return}
   box.innerHTML=roomRows.map((r,i)=>{const old=r.v!==VER,can=!old&&r.st==='lobby';
     const chip=old?'<span class="chip f">คนละเวอร์ชัน</span>':r.st==='play'?'<span class="chip p">กำลังเล่น</span>':r.st==='full'?'<span class="chip f">เต็ม</span>':'<span class="chip l">รอผู้เล่น</span>';
-    return `<div class="room"><div class="ri"><b>${r.lock?'🔒 ':''}<span id="listedRoom-${i}" translate="no">${escapeHtml(r.name)}</span>${chip}</b><small>⚔️ ${TS_N[r.ts]} · 👑 <span translate="no">${escapeHtml(r.host||'-')}</span> · 👥 ${r.n}/${r.max} · 🤖 ${r.fill?'บอทเติมครบ '+r.fill:'ไม่มีบอท'} · 🗺️ ${r.size==='A'?'อัตโนมัติ':SIZE_N[r.size]} · #${r.c}</small></div>`+
+    return `<div class="room"><div class="ri"><b>${r.lock?'🔒 ':''}<span id="listedRoom-${i}" translate="no">${escapeHtml(r.name)}</span>${chip}</b><small>${r.hunt?'👑 ล่าบอสด้วยกัน':'⚔️ '+TS_N[r.ts]} · 👑 <span translate="no">${escapeHtml(r.host||'-')}</span> · 👥 ${r.n}/${r.max}${r.hunt?'':` · 🤖 ${r.fill?'บอทเติมครบ '+r.fill:'ไม่มีบอท'} · 🗺️ ${r.size==='A'?'อัตโนมัติ':SIZE_N[r.size]}`} · #${r.c}</small></div>`+
       (r.lock&&can?`<input class="pw" data-pw="${i}" aria-describedby="listedRoom-${i}" maxlength="12" placeholder="รหัสผ่าน" aria-label="รหัสผ่านห้อง">`:'')+
       `<button class="go small" data-j="${i}" ${can?'':'disabled'}>เข้า</button></div>`}).join('')}
 $('roomList').addEventListener('click',e=>{const b=e.target.closest('[data-j]');if(!b||b.disabled)return;const r=roomRows[+b.dataset.j];if(!r)return;AU.init();AU.play('click');

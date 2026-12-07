@@ -92,6 +92,8 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-o
 .cfg label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--mute);text-align:left}
 select{font-family:inherit;font-size:14px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#120e0a;color:var(--ink)}
 .pl .kick{background:none;border:0;color:#ff9a9a;font-size:13px;padding:0 0 0 4px;cursor:pointer}
+.rgame{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute);text-align:left}.rgame select{width:100%;min-height:44px}
+.pl .lv{color:#ffd77a;font-weight:600;margin-left:6px}
 #lobbyList{max-height:max(110px,calc(100vh - 300px));overflow:auto}
 .teams{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:560px}
 .team{background:rgba(20,16,12,.8);border:1px solid #4a3c22;border-radius:9px;padding:5px 7px;min-width:118px;text-align:left}
@@ -130,6 +132,7 @@ body.moody #vig{background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,0) 38%,
   <div class="row">
     <button class="go qm" id="qmBtn">⚡ จับคู่ด่วน</button>
     <button class="go ghost" id="soloBtn">เล่นคนเดียว</button>
+    <button class="go ghost" id="huntBtn">⚔️ ล่าบอส</button>
     <button class="go alt" id="roomsBtn">🏠 ห้องออนไลน์</button>
   </div>
   <div class="row">
@@ -168,6 +171,7 @@ body.moody #vig{background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,0) 38%,
       <div class="fh">＋ สร้างห้องใหม่</div>
       <input id="rname" maxlength="20" placeholder="ชื่อห้อง" autocomplete="off" aria-label="ชื่อห้อง">
       <input id="rpw" maxlength="12" placeholder="รหัสผ่าน (เว้นว่าง = ไม่ล็อก)" autocomplete="off" aria-label="รหัสผ่านห้อง">
+      <label class="rgame">เกมในห้องนี้<select id="rgame"><option value="0">⚔️ แบทเทิลรอยัล</option><option value="1">👑 ล่าบอสด้วยกัน (2–4 คน)</option></select></label>
       <label class="chk"><input type="checkbox" id="rpub" checked> แสดงในรายการห้อง</label>
       <button class="go alt" id="hostBtn">สร้างห้อง</button>
       <div class="fh" style="margin-top:6px">🔑 เข้าด้วยรหัสห้อง</div>
@@ -186,6 +190,7 @@ body.moody #vig{background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,0) 38%,
     <section class="lcol">
       <div class="plist" id="lobbyList"></div>
       <div class="cfg hidden" id="cfgBox">
+        <label>เกมในห้องนี้<select id="cfgGame"><option value="0">แบทเทิลรอยัล</option><option value="1">ล่าบอสด้วยกัน</option></select></label>
         <label>โหมด<select id="cfgMode"><option value="1">ทุกคนเป็นศัตรู</option><option value="2">ทีมละ 2 คน</option><option value="4">ทีมละ 4 คน</option></select></label>
         <label>คนจริงสูงสุด<select id="cfgMax"><option value="2">2 คน</option><option value="4">4 คน</option><option value="8">8 คน</option><option value="16">16 คน</option><option value="32">32 คน</option></select></label>
         <label>บอทเติมให้ครบ<select id="cfgFill"><option value="0">ไม่มีบอท</option><option value="8">8 คน</option><option value="16">16 คน</option><option value="24">24 คน</option><option value="32">32 คน</option></select></label>

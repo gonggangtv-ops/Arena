@@ -113,6 +113,24 @@ function createArenaCatalog(){
     each(add('loot','odds','โอกาสดรอป|Drop chances'),LOOT_ODDS,[['chest',unit,'oddsChest'],['vaultWeaponSsr',unit,'oddsVaultWeapon'],
       ['vaultArmorSsr',unit,'oddsVaultArmor'],['wardenSsr',unit,'oddsWarden'],['zombieSsr',[0,.09],'oddsZombie']]);
   }
+  // the Boss Hunt (arena-hunt.js, owner 2026-12-07): its rules, and each boss's name, recommended level and strength
+  // read through window: a catalog built while the page is still loading (a published project with tuning) skips it instead of
+  // touching the const before arena-hunt.js has run
+  const HUNT=window.HUNT;
+  if(HUNT){
+    each(add('hunt','rules','กติกาโหมดล่าบอส|Boss Hunt rules'),HUNT,[['MAXL',[18,60,1],'huntMaxLevel'],['XP',[.01,5],'huntXp'],['MOB',[.2,5],'huntMob'],
+      ['REVIVE',[1,60],'huntRevive'],['BOSSWAIT',[10,3600,1],'huntBossWait'],['SAVE',[5,300],'huntSave']]);
+    const english={magma:'Lava Titan',zlord:'Zombie King',titan:'Ancient Lava Titan',overlord:'Celestial Overlord',queen:'Snow Queen'};
+    // the boss fights (arena-hunt-boss.js, part 2): the wind-up, the flasks, the roll and stamina, the cutscene and its camera; each boss's
+    // title and how tall it stands for that camera
+    const HUNTB=window.HUNTB;
+    if(HUNTB)each(add('hunt','fight','การต่อสู้กับบอส|Boss fights'),HUNTB,[['WIND',[.3,3],'huntWind'],['FLASK',[0,9,1],'huntFlask'],['FLASKMAX',[1,9,1],'huntFlaskMax'],
+      ['ROLL',[0,100],'huntRoll'],['ROLLCD',[.1,10],'huntRollCd'],['STAREG',[1,200],'huntStaRegen'],['STARGT',[0,5],'huntStaRest'],['INTRO',[1,12],'huntIntro'],['SHORT',[.5,6],'huntShort'],
+      ['CAMD',[1,6],'huntCamDist'],['LIFT',[0,1],'huntCamLift'],['EL',[.15,1.4],'huntCamEl']]);
+    for(const B of HUNT.BOSS){const e=add('hunt',B.key,B.n+'|'+(english[B.key]||B.key));each(e,B,[['n',null,'huntBossName'],['rec',[1,60,1],'huntBossRec'],['k',[.2,9],'huntBossK']]);
+      if(HUNTB&&Object.hasOwn(HUNTB.TITLE,B.key))bind(e,HUNTB.TITLE,B.key,'title',null,'huntBossTitle');
+      if(HUNTB&&HUNTB.CAM&&Object.hasOwn(HUNTB.CAM,B.key))bind(e,HUNTB.CAM,B.key,'cam',[40,1200],'huntBossCam')}
+  }
   if(typeof BOTX!=='undefined')each(add('bots','behavior','พฤติกรรมบอท|Bot behaviour'),BOTX,
     [['think',[.3,4],'botThink'],['skill',[0,4],'botSkill'],['grace',[0,900,1],'botGrace'],['engage',unit,'botEngage'],['far',unit,'botFar'],
      ['near',[100,3000,1],'botNear'],['huntMax',[1,180],'botHunt'],['chestR',[0,8000,1],'botChest'],['shopGold',[0,100000,1],'botShopGold'],['shopEvery',[5,900],'botShopEvery']]);

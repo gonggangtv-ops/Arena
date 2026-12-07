@@ -23,7 +23,7 @@ const BTY = { id: 0, k: 0, MIN: 3, G0: 60, GK: 30, XK: 60, t: 0, gold: k => BTY.
     return a && a.kills >= BTY.MIN && a.kills > second ? a : null;
   }
   function tick(dt) {
-    if (state !== 'play' || gameOver || sim()) return;
+    if (state !== 'play' || gameOver || sim() || MC.hunt) return;   // the Boss Hunt has no rivals to put a price on
     if ((BTY.t -= dt || 0) > 0) return;
     BTY.t = 1;
     const L = leader(), id = L ? L.id : 0, k = L ? L.kills : 0;

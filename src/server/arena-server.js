@@ -62,7 +62,7 @@ function card(d, code) {
   const c = { c: code, qm, srv: d.srv ? 1 : 0, pub: d.pub ? 1 : 0, v: typeof d.v === 'number' ? d.v : str(d.v, 40), n: int(d.n, 0, 64), max: int(d.max, 2, 64),
     st: ['lobby', 'play', 'full'].includes(d.st) ? d.st : 'lobby' };
   if (!qm) Object.assign(c, { name: str(d.name, 24), host: str(d.host, 16), lock: d.lock ? 1 : 0, fill: int(d.fill, 0, 64),
-    size: ['A', 'S', 'M', 'L'].includes(d.size) ? d.size : 'A', ts: [1, 2, 4].includes(d.ts | 0) ? d.ts | 0 : 1 });
+    size: ['A', 'S', 'M', 'L'].includes(d.size) ? d.size : 'A', ts: [1, 2, 4].includes(d.ts | 0) ? d.ts | 0 : 1, hunt: d.hunt ? 1 : 0 });   // hunt: a Boss Hunt room (arena-hunt.js)
   return c;
 }
 
@@ -699,7 +699,7 @@ export class ArenaLobby extends DurableObject {
     this.sweep(now);
     const L = [];
     for (const r of this.rooms.values()) if (!r.qm && r.pub && r.st !== 'wait')
-      L.push({ t: 'ri', v: r.v, c: r.c, name: r.name, host: r.host, n: r.n, max: r.max, st: r.st, lock: r.lock, fill: r.fill, size: r.size, ts: r.ts, at: r.born });
+      L.push({ t: 'ri', v: r.v, c: r.c, name: r.name, host: r.host, n: r.n, max: r.max, st: r.st, lock: r.lock, fill: r.fill, size: r.size, ts: r.ts, hunt: r.hunt ? 1 : 0, at: r.born });
     L.sort((a, b) => b.at - a.at);
     return L.slice(0, 60);
   }

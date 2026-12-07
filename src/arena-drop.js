@@ -51,7 +51,7 @@ DROP.toFall=function(){const taken=[],L=new Map(),heroes=units.filter(u=>u.hero&
   const me=ME();if(me&&typeof cam!=='undefined'){cam.x=me.x-W/2/Z;cam.y=me.y-H/2/Z}};
 DROP.skip=function(){if(this.st!=='pick'&&this.st!=='fall'&&this.st!=='wait')return;if(net.mode==='client'){this.st='off';this.fall=null;return}if(this.st==='pick')this.toFall();
   if(this.fall)for(const q of this.fall.L.values())q.d=-9;this.st='done';this.bcast()};
-{const _nb=hostNewGame;hostNewGame=function(players,seed,cfg){const r=_nb.apply(this,arguments);try{if(typeof simMode!=='undefined'&&simMode)DROP.st='off';else DROP.start()}catch(e){DROP.st='off'}return r}}
+{const _nb=hostNewGame;hostNewGame=function(players,seed,cfg){const r=_nb.apply(this,arguments);try{if(typeof simMode!=='undefined'&&simMode||MC.hunt/* the Boss Hunt starts in a village (arena-hunt.js) */)DROP.st='off';else DROP.start()}catch(e){DROP.st='off'}return r}}
 {const _hu=hostUpdate;hostUpdate=function(dt){if(DROP.st!=='pick'&&DROP.st!=='fall')return _hu(dt);
   DROP.t-=dt;DROP.bc-=dt;
   if(DROP.st==='pick'){for(const u of units)if(u.hero&&!isHuman(u)&&u.dropAt!==undefined&&DROP.tot-DROP.t>=u.dropAt&&!DROP.picks.has(u.id)){const p=dropRandomLand();if(MC.ts===1)DROP.picks.set(u.id,clampZ(p))}
@@ -62,7 +62,8 @@ DROP.skip=function(){if(this.st!=='pick'&&this.st!=='fall'&&this.st!=='wait')ret
 {const _hd=hostOnData;hostOnData=function(cid,d){if(d&&(d.t==='land'||d.t==='dready')){const u=units.find(q=>q.ctrl===cid);if(u)DROP.pick(u,d.t==='land'?d:null,d.t==='dready'||!!d.r);return}
   if(d&&(DROP.st==='pick'||DROP.st==='fall')&&['k','u','dg','xs','buy','ob','pk','sw','l'].includes(d.t))return;return _hd(cid,d)}}
 // --------------------------------------------------------------- client ---------------------------------------------------------------
-{const _cs=clientStart2;clientStart2=function(d){DROP.st='wait';DROP.waitT=4;DROP.fall=null;DROP.mine=null;DROP.mates=[];return _cs.apply(this,arguments)}}
+// a Boss Hunt with friends (arena-hunt.js) starts in a village: no drop to wait for
+{const _cs=clientStart2;clientStart2=function(d){DROP.st=d&&d.cfg&&d.cfg.hunt?'off':'wait';DROP.waitT=4;DROP.fall=null;DROP.mine=null;DROP.mates=[];return _cs.apply(this,arguments)}}
 {const _ae=applyEvent;applyEvent=function(e){if(!e||e.t!=='drop')return _ae(e);if(net.mode!=='client')return;
   if(e.st==='pick'){DROP.st='pick';DROP.t=e.T;DROP.tot=e.tot||DROP.tot||e.T;const me=ME();DROP.mates=(e.m||[]).filter(q=>me&&q[3]===me.team&&q[0]!==myId)}
   else if(e.st==='fall'){const L=new Map();for(const q of e.L||[])L.set(q[0],{x:q[1],y:q[2],d:q[3]});const old=DROP.fall;
