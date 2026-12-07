@@ -51,6 +51,7 @@ function setupWorld(seed,cfg,project,strictLayout=false,lootSeed){
   items=WD.items.filter(i=>!i.gone).map(i=>Object.assign({},i));boxes=(WD.boxes||[]).map(b=>Object.assign({},b,{open:!!b.gone}));
   for(const m of WD.mobs)addUnit(mkMob(m));
   genArena(seed,normCfg(cfg),items);buildHide();zid=100000;zWave=null;nightN=0;fuseWarn=0;
+  MAXL=MC.hunt&&typeof HUNT!=='undefined'?HUNT.MAXL:18;   // the Boss Hunt's kept heroes level past a match's 18 (arena-hunt.js)
   gameT=0;shakeA=0;COMBO={n:0,t:0,pop:0,dmg:0};scrFl={a:0,c:'#ffffff'};TGT={id:-1,t:0};hitFl=[];gameOver=false;spectate=null;discovered=new Set();lastNight=false;campT=0;
   announce={txt:'🗡️ เก็บอาวุธใกล้ตัวเพื่อรับสกิล แล้วแตะ ＋ อัปสกิลแรก!',t:6};
   zone={x:ARENA.x,y:ARENA.y,r:ARENA.r,sx:0,sy:0,sr:0,tx:ARENA.x,ty:ARENA.y,tr:PHASES[0].r*ARENA.f,ph:0,st:'wait',t:PHASES[0].w*zTime()};
@@ -138,7 +139,8 @@ const isHuman=u=>!!u.ctrl;
 
 // ===================== STATS / LEVELS / SKILLS =====================
 const armorRed=a=>.06*a/(1+.06*Math.abs(a));
-const needXp=L=>90+45*L;
+// the Boss Hunt's kept heroes (arena-hunt.js) climb past 18, each level a quarter harder than the last
+const needXp=L=>(90+45*L)*(MC.hunt&&L>=18?1+(L-17)*.25:1);
 const spellAmp=u=>u.hero?(.012*u.lvl+(u.wk&&u.wt>=0?TIERS[u.wt].sa:0)+u.dmgB):0;
 const cdMul=u=>u.wk&&u.wt>=3?(u.wt===4?.78:.85):1;
 function speedOf(u){let s=u.spdBase*(1+u.spdB);if(u.spdPT>0)s*=1.35;if(u.mob&&!u.zombie&&isNight())s*=1.15;if(u.slowT>0)s*=1-u.slowAmt;if(u.atkSlowT>0)s*=.5;if(u.buffT>0)s*=1.3;if(u.invisT>0)s*=1+u.invisSpd;if(u.spinT>0)s*=.85;if(u.wet)s*=.72;return s}
@@ -218,8 +220,10 @@ function kill(t,src){if(!t||t.dead)return;   // once only: a second kill would c
   t.dead=true;t.spinT=0;t.lotusT=0;t.leap=null;t.dash=null;t.kb=null;t.rapid=null;t.fuseT=0;
   if(ARX&&t.mob)mobDeathFx(t,src);
   else{burstE(t.x,t.y,t.def.color||t.def.col,28);fxE('die',{id:t.id,x:t.x|0,y:t.y|0});}
-  if(t.zombie){if(src&&src.hero){gainXp(src,t.def.xp*1.4*(t.scale||1)+6*src.lvl);zombieLoot(t,src)}if(!ARX)sndAt('zdie',t.x,t.y);t.deadAt=gameT;return}
-  if(t.mob){if(src&&src.hero)gainXp(src,t.def.xp*1.6*(t.scale||1)+8*src.lvl);if(!ARX)sndAt(t.boss||t.golem?'roar':'mdie',t.x,t.y);
+  // fight XP: a kept Boss Hunt hero (arena-hunt.js) gets HUNT.XP of it, so its levels last
+  const fxp=MC.hunt&&typeof HUNT!=='undefined'?HUNT.XP:1;
+  if(t.zombie){if(src&&src.hero){gainXp(src,(t.def.xp*1.4*(t.scale||1)+6*src.lvl)*fxp);zombieLoot(t,src)}if(!ARX)sndAt('zdie',t.x,t.y);t.deadAt=gameT;return}
+  if(t.mob){if(src&&src.hero)gainXp(src,(t.def.xp*1.6*(t.scale||1)+8*src.lvl)*fxp);if(!ARX)sndAt(t.boss||t.golem?'roar':'mdie',t.x,t.y);
     if(t.boss){const C=WD.castle;const k=C.keep;const fx=k.x+k.w/2,fy=k.y+k.h/2;const tx=lerp(fx,t.x,.45),ty=lerp(fy,t.y,.45);
       dropItem({k:'a',x:t.x,y:t.y});dropItem({k:'c',x:tx+60,y:ty,n:3,gold:true});dropItem({k:'w',x:tx-60,y:ty,wk:WK[Math.floor(Math.random()*WK.length)],tier:3});dropItem({k:'r',x:tx,y:ty+60,tier:4});dropItem({k:'i',x:tx,y:ty-60,it:'tome'});
       emit({t:'f',s:`🐉 ${src&&src.hero?src.name:'ใครบางคน'} ปราบมังกรเพลิง! สมบัติอยู่ในปราสาท`});emit({t:'a',s:'🐉 มังกรเพลิงพ่ายแพ้!',d:3})}
@@ -230,6 +234,8 @@ function kill(t,src){if(!t||t.dead)return;   // once only: a second kill would c
     const c=WD.camps[t.camp];if(c&&c.mem.every(id=>{const m=UMAP.get(id);return !m||m.dead}))c.deadAt=gameT;
     return}
   if(state==='bossTrial')return; // Trial challengers use their own victory condition.
+  // the Boss Hunt: nobody is out and nothing drops; the hero gets up again in a village (arena-hunt.js)
+  if(MC.hunt&&typeof ArenaHunt!=='undefined'){ArenaHunt.down(t,src);return}
   const killer=src&&src.hero&&isEnemy(src,t)?src:(t.lastHit&&gameT-t.lastHit.time<8&&!t.lastHit.src.dead?t.lastHit.src:null);
   alive=units.filter(u=>u.hero&&(!u.dead||u.reviveT>0)).length;t.rank=alive+1;deathOrder.push(t.id);   // counted, not decremented: it can never drift from who is really leftsndAt('death',t.x,t.y);
   KLOG.push({t:Math.round(gameT),v:(t.wk||'none')+t.lvl,k:killer?(killer.wk||'none')+killer.lvl:(src?src.kind||src.type:'zone'),zone:!src});
@@ -836,7 +842,7 @@ function zSpot(){const ok=p=>walkable(p.x,p.y,34)&&!inWater(p.x,p.y)&&!houseAt(p
   if(WD.graves.length&&Math.random()<.4){const gs=WD.graves.filter(g=>inZone(g,200));if(gs.length){const g=gs[Math.floor(Math.random()*gs.length)];for(let t=0;t<12;t++){const a=Math.random()*6.3,d=rand(20,160);const p={x:g.x+Math.cos(a)*d,y:g.y+Math.sin(a)*d};if(ok(p))return p}}}
   const hs=units.filter(u=>u.hero&&!u.dead);if(!hs.length)return null;const h=hs[Math.floor(Math.random()*hs.length)];
   for(let t=0;t<16;t++){const a=Math.random()*6.3,d=rand(visionR()+120,visionR()+650);const p={x:h.x+Math.cos(a)*d,y:h.y+Math.sin(a)*d};if(ok(p)&&!units.some(o=>o.hero&&!o.dead&&dist(o,p)<visionR()))return p}return null}
-function spawnZombie(kind,p){const sc=1+Math.min(2.6,gameT/420);const u=mkZombie(zid++,kind,p.x,p.y,sc);u.atkDmg*=(1+.8*(sc-1))/sc;addUnit(u);fxE('rise',{x:p.x|0,y:p.y|0,big:CREEPS[kind].big?1:0});sndAt('rise',p.x,p.y);return u}
+function spawnZombie(kind,p){const sc=MC.hunt&&typeof ArenaHunt!=='undefined'?ArenaHunt.power():1+Math.min(2.6,gameT/420);const u=mkZombie(zid++,kind,p.x,p.y,sc);u.atkDmg*=(1+.8*(sc-1))/sc;addUnit(u);fxE('rise',{x:p.x|0,y:p.y|0,big:CREEPS[kind].big?1:0});sndAt('rise',p.x,p.y);return u}
 function nightTick(dt){
   if(zWave){zWave.t-=dt;if(zWave.t<=0&&zWave.left>0&&isNight()){zWave.t=rand(.28,.65);
       const cap=Math.min(100,6+Math.round(alive*2.7));if(zAlive()<cap){const p=zSpot();if(p){const r=Math.random(),late=nightN>=2;
@@ -914,10 +920,11 @@ function mobScale(m,k){const f=m.dead?1:m.hp/Math.max(1,m.maxHp);setMobStats(m,k
 let mobGrowT=0;
 function campTick(){const P=mobPow(gameT),grow=(mobGrowT-=1)<=0&&P>1;if(grow)mobGrowT=6;
   for(const c of WD.camps){
-    if(c.deadAt<0){if(grow)for(const id of c.mem){const m=UMAP.get(id);if(!m||m.dead||m.aggro||m.pet)continue;const k=Math.min(mobCap(m),P*(c.sc||1));if(k>(m.scale||1)*1.03)mobScale(m,k)}continue}
-    if(c.respawns>=c.maxRespawn)continue;const wait=c.tier==='boss'?240:75;
+    // m.hk: a strength fixed for the match (the Boss Hunt's bosses); c.wait: the camp's own respawn time
+    if(c.deadAt<0){if(grow)for(const id of c.mem){const m=UMAP.get(id);if(!m||m.dead||m.aggro||m.pet)continue;const k=m.hk||Math.min(mobCap(m),P*(c.sc||1));if(k>(m.scale||1)*1.03)mobScale(m,k)}continue}
+    if(c.respawns>=c.maxRespawn)continue;const wait=c.wait||(c.tier==='boss'?240:75);
   if(gameT-c.deadAt>wait&&!units.some(u=>u.hero&&!u.dead&&dist(u,c)<750)){const sc=Math.max(1.15,P*1.1);
-    for(const id of c.mem){const m=UMAP.get(id);if(!m)continue;mobScale(m,Math.min(mobCap(m),sc*(c.sc||1)));m.dead=false;m.x=m.home.x;m.y=m.home.y;m.aggro=null;m.stunT=0;m.rootT=0;m.slowT=0;m.burnT=0;m.kb=null}
+    for(const id of c.mem){const m=UMAP.get(id);if(!m)continue;mobScale(m,m.hk||Math.min(mobCap(m),sc*(c.sc||1)));m.dead=false;m.x=m.home.x;m.y=m.home.y;m.aggro=null;m.stunT=0;m.rootT=0;m.slowT=0;m.burnT=0;m.kb=null}
     c.deadAt=-1;c.respawns++;if(c.tier==='boss')emit({t:'f',s:'🐉 มังกรเพลิงกลับมาเฝ้าปราสาท!'})}}}
 let avgLvl=1,frameN=0;
 const HEROES=[],tickHeroes=[];
@@ -960,7 +967,7 @@ function hostUpdate(dt){
       let hr=u.hpRegen;const ooc=gameT-u.lastDmgT;if(ooc>6)hr+=u.maxHp*.01;if(u.rotT>0)hr*=.5;
       u.hp=Math.min(u.maxHp,u.hp+hr*dt);u.mp=Math.min(u.maxMp,u.mp+u.mpRegen*dt);
       for(const s of WD.shrines)if(Math.abs(u.x-s.x)<s.r&&dist(u,s)<s.r&&ooc>3){u.hp=Math.min(u.maxHp,u.hp+u.maxHp*.06*dt);u.mp=Math.min(u.maxMp,u.mp+u.maxMp*.06*dt);if(Math.random()<dt*5)burstE(u.x,u.y,'#8cffb0',3)}
-      gainXp(u,3.2*dt*(1+.12*Math.max(0,avgLvl-u.lvl)));
+      if(!MC.hunt)gainXp(u,3.2*dt*(1+.12*Math.max(0,avgLvl-u.lvl)));   // a kept Boss Hunt hero levels from fighting, not from waiting
       if(u.spinT>0){u.spinT-=dt;u.spinTick-=dt;if(u.spinTick<=0){u.spinTick=.25;let tot=0;const sr=u.spinR||190;for(const o of units){if(o.dead||!isEnemy(u,o)||Math.abs(o.x-u.x)>sr+60||dist(u,o)>sr+o.r*.6)continue;
         const hp=o.hp,damage=dealDamage(o,u.spinDmg,'p',u,true);tot+=damage;
         if(ARX&&damage>0)damageNumber(o,damage,'p',u,false,o.hp===hp,false)}if(tot>0){heal(u,tot*.15);sndAt('hit',u.x,u.y)}}}

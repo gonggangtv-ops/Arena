@@ -44,7 +44,7 @@ const SUP = { list: [], next: 0, AT: [150, 300, 450, 0, 0, 0], WARN: 25, FALL: 8
     emit({ t: 'f', s: '📦 กล่องเสบียงจะลงในอีก ' + SUP.WARN + ' วินาที' });
   }
   function tick() {
-    if (state !== 'play' || gameOver || sim() || !WD || !zone) return;
+    if (state !== 'play' || gameOver || sim() || !WD || !zone || MC.hunt) return;   // no crates in the Boss Hunt
     const at = SUP.AT.filter(t => t > 0).sort((a, b) => a - b);
     if (SUP.next < at.length && gameT >= at[SUP.next] - SUP.WARN) {
       SUP.next++;

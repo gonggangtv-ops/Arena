@@ -13,7 +13,7 @@ window.installMoonfallLoading=function(){
       layer.appendChild(ember);
     }
   }
-  const ids=['soloBtn','qmBtn','hostBtn','joinBtn','lobbyStart','moonfallBtn'];
+  const ids=['soloBtn','huntBtn','qmBtn','hostBtn','joinBtn','lobbyStart','moonfallBtn'];   // huntBtn: the Boss Hunt (arena-hunt.js)
   const original={host:hostStartMatch,host2:hostStartMatch2,client:clientStart,enter:enterPlay,menu:R3.menuFrame,qnSetup:R3.qnSetup,quick:quickMatch,room:hostRoom,join:joinRoom};
   let ready=false,failed=false,launchBusy=false,phase='loading',packDone=0,musicDone=0,artDone=0,renderDone=0,fontsDone=0,total=0,clientToken=0;
   let resolveReady;const whenReady=new Promise(resolve=>{resolveReady=resolve;});

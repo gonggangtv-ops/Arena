@@ -185,7 +185,9 @@ const LOOKS=[{n:'แดง',c:'#b8322e'},{n:'น้ำเงิน',c:'#2e5cb8'}
 // Arena Royale (owner 2026-11-21, ARX = index only): the map grows north by one step, an old town on a plateau above the waterfall.
 // The world square is 22000 there with the valley moved 2000 south (CY) to make room; The Cursed Realm and classic keep 20000.
 const ARX=CURSED&&!MOON;
-const MS=2,WORLD=ARX?22000:20000,CX=WORLD/2,CY=ARX?12000:10000,MAXL=18,TOTAL_HEROES=32,MAX_HUMANS=32,WL=-5;
+const MS=2,WORLD=ARX?22000:20000,CX=WORLD/2,CY=ARX?12000:10000,TOTAL_HEROES=32,MAX_HUMANS=32,WL=-5;
+// the level cap: 18 in a match; the Boss Hunt (arena-hunt.js) raises it for its kept heroes (setupWorld sets it per match)
+let MAXL=18;
 let DAY=150,NIGHT=100;
 const PHASES=[{w:165,s:84,r:6600},{w:110,s:70,r:4900},{w:88,s:62,r:3500},{w:72,s:55,r:2400},{w:60,s:47,r:1520},{w:50,s:39,r:840},{w:38,s:30,r:360},{w:28,s:28,r:0}];
 const BOT_NAMES=['พายุ','ไฟป่า','เงามืด','สายฟ้า','หมาป่า','นินจา','ทอร์นาโด','เพชฌฆาต','มังกร','ฟีนิกซ์','อสุรา','กระทิง','พยัคฆ์','ราชสีห์','ภูตพราย','นาคา','อัศวินดำ','จิ้งจอก','เหยี่ยว','พรานป่า',
@@ -354,7 +356,8 @@ const AU={ctx:null,mode:lsGet('ar_mute','0')==='1'?2:(+lsGet('ar_snd','0')||0), 
   pickMusic(){if(!this.ctx)return;let m='menu',a=null;
     if(arenaInCombat()&&WD){const me=ME(),L=listener();
       if(me&&!me.dead&&L){for(const u of units){if(!u.hero||u===me||u.dead||!isEnemy(me,u)||Math.abs(u.x-me.x)>700||Math.abs(u.y-me.y)>700)continue;if(dist(u,me)<650){this.combatT=gameT;break}}}
-      const fin=state==='play'&&zone&&(zone.ph>=6||alive<=4),hot=gameT-this.combatT<10||battleHeat()>=1;
+      // the Boss Hunt (arena-hunt.js) has one hero and a still circle: its final track is a boss fight
+      const fin=state==='play'&&zone&&(MC.hunt?typeof ArenaHunt!=='undefined'&&ArenaHunt.bossFight():zone.ph>=6||alive<=4),hot=gameT-this.combatT<10||battleHeat()>=1;
       m=gameOver?null:fin?'final':isNight()?'night':hot?'battle':'day';
       if(this.inCave){a='cave';if(m==='day')m=null}else a=isNight()||gameOver?null:'wind'}
     this.setMusic(m);this.setAmb(this.mode===2?null:a)},
@@ -1174,7 +1177,10 @@ const SIZE_F={S:.27,M:.52,L:1},SIZE_N={S:'เล็ก',M:'กลาง',L:'ใ�
 let MC={n:TOTAL_HEROES,size:'L',ts:1},ARENA={x:CX,y:CY,r:9400,f:1},ASP=null;
 const autoSize=n=>n<=6?'S':n<=16?'M':'L';
 // ts = team size (1 free-for-all, 2 duo, 4 squad); n is rounded up to whole teams
-function normCfg(c){c=c||{};const ts=[1,2,4].indexOf(c.ts|0)>=0?c.ts|0:1;let n=clamp((c.n|0)||TOTAL_HEROES,2,TOTAL_HEROES);n=Math.min(TOTAL_HEROES,Math.ceil(n/ts)*ts);if(n/ts<2)n=ts*2;
+function normCfg(c){c=c||{};
+  // the Boss Hunt (arena-hunt.js): only the players' heroes, all on one side, on the full map
+  if(c.hunt)return{n:clamp(c.n|0,1,4),size:'L',ts:1,hunt:1};
+  const ts=[1,2,4].indexOf(c.ts|0)>=0?c.ts|0:1;let n=clamp((c.n|0)||TOTAL_HEROES,2,TOTAL_HEROES);n=Math.min(TOTAL_HEROES,Math.ceil(n/ts)*ts);if(n/ts<2)n=ts*2;
   return{n,size:SIZE_F[c.size]?c.size:autoSize(n),ts}}
 function genArena(seed,cfg,items){MC=cfg;const f=SIZE_F[cfg.size];ASP=null;ARENA={x:CX,y:CY,r:(cfg.size==='L'&&WD&&WD.city?Math.max(9400,WD.city.far+250,WD.fort?WD.fort.far+250:0):9400)*f,f};   // a full match's first circle covers the Old Town and the Snow Queen's fort (index)if(cfg.size==='L')return;   // no squad starter kits either (2026-11-23)
   let s=((seed|0)^0x5bd1e995^(cfg.n*7919))>>>0;const R=()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
@@ -1345,6 +1351,7 @@ function setupWorld(seed,cfg,project,strictLayout=false,lootSeed){
   items=WD.items.filter(i=>!i.gone).map(i=>Object.assign({},i));boxes=(WD.boxes||[]).map(b=>Object.assign({},b,{open:!!b.gone}));
   for(const m of WD.mobs)addUnit(mkMob(m));
   genArena(seed,normCfg(cfg),items);buildHide();zid=100000;zWave=null;nightN=0;fuseWarn=0;
+  MAXL=MC.hunt&&typeof HUNT!=='undefined'?HUNT.MAXL:18;   // the Boss Hunt's kept heroes level past a match's 18 (arena-hunt.js)
   gameT=0;shakeA=0;COMBO={n:0,t:0,pop:0,dmg:0};scrFl={a:0,c:'#ffffff'};TGT={id:-1,t:0};hitFl=[];gameOver=false;spectate=null;discovered=new Set();lastNight=false;campT=0;
   announce={txt:'🗡️ เก็บอาวุธใกล้ตัวเพื่อรับสกิล แล้วแตะ ＋ อัปสกิลแรก!',t:6};
   zone={x:ARENA.x,y:ARENA.y,r:ARENA.r,sx:0,sy:0,sr:0,tx:ARENA.x,ty:ARENA.y,tr:PHASES[0].r*ARENA.f,ph:0,st:'wait',t:PHASES[0].w*zTime()};
@@ -1432,7 +1439,8 @@ const isHuman=u=>!!u.ctrl;
 
 // ===================== STATS / LEVELS / SKILLS =====================
 const armorRed=a=>.06*a/(1+.06*Math.abs(a));
-const needXp=L=>90+45*L;
+// the Boss Hunt's kept heroes (arena-hunt.js) climb past 18, each level a quarter harder than the last
+const needXp=L=>(90+45*L)*(MC.hunt&&L>=18?1+(L-17)*.25:1);
 const spellAmp=u=>u.hero?(.012*u.lvl+(u.wk&&u.wt>=0?TIERS[u.wt].sa:0)+u.dmgB):0;
 const cdMul=u=>u.wk&&u.wt>=3?(u.wt===4?.78:.85):1;
 function speedOf(u){let s=u.spdBase*(1+u.spdB);if(u.spdPT>0)s*=1.35;if(u.mob&&!u.zombie&&isNight())s*=1.15;if(u.slowT>0)s*=1-u.slowAmt;if(u.atkSlowT>0)s*=.5;if(u.buffT>0)s*=1.3;if(u.invisT>0)s*=1+u.invisSpd;if(u.spinT>0)s*=.85;if(u.wet)s*=.72;return s}
@@ -1512,8 +1520,10 @@ function kill(t,src){if(!t||t.dead)return;   // once only: a second kill would c
   t.dead=true;t.spinT=0;t.lotusT=0;t.leap=null;t.dash=null;t.kb=null;t.rapid=null;t.fuseT=0;
   if(ARX&&t.mob)mobDeathFx(t,src);
   else{burstE(t.x,t.y,t.def.color||t.def.col,28);fxE('die',{id:t.id,x:t.x|0,y:t.y|0});}
-  if(t.zombie){if(src&&src.hero){gainXp(src,t.def.xp*1.4*(t.scale||1)+6*src.lvl);zombieLoot(t,src)}if(!ARX)sndAt('zdie',t.x,t.y);t.deadAt=gameT;return}
-  if(t.mob){if(src&&src.hero)gainXp(src,t.def.xp*1.6*(t.scale||1)+8*src.lvl);if(!ARX)sndAt(t.boss||t.golem?'roar':'mdie',t.x,t.y);
+  // fight XP: a kept Boss Hunt hero (arena-hunt.js) gets HUNT.XP of it, so its levels last
+  const fxp=MC.hunt&&typeof HUNT!=='undefined'?HUNT.XP:1;
+  if(t.zombie){if(src&&src.hero){gainXp(src,(t.def.xp*1.4*(t.scale||1)+6*src.lvl)*fxp);zombieLoot(t,src)}if(!ARX)sndAt('zdie',t.x,t.y);t.deadAt=gameT;return}
+  if(t.mob){if(src&&src.hero)gainXp(src,(t.def.xp*1.6*(t.scale||1)+8*src.lvl)*fxp);if(!ARX)sndAt(t.boss||t.golem?'roar':'mdie',t.x,t.y);
     if(t.boss){const C=WD.castle;const k=C.keep;const fx=k.x+k.w/2,fy=k.y+k.h/2;const tx=lerp(fx,t.x,.45),ty=lerp(fy,t.y,.45);
       dropItem({k:'a',x:t.x,y:t.y});dropItem({k:'c',x:tx+60,y:ty,n:3,gold:true});dropItem({k:'w',x:tx-60,y:ty,wk:WK[Math.floor(Math.random()*WK.length)],tier:3});dropItem({k:'r',x:tx,y:ty+60,tier:4});dropItem({k:'i',x:tx,y:ty-60,it:'tome'});
       emit({t:'f',s:`🐉 ${src&&src.hero?src.name:'ใครบางคน'} ปราบมังกรเพลิง! สมบัติอยู่ในปราสาท`});emit({t:'a',s:'🐉 มังกรเพลิงพ่ายแพ้!',d:3})}
@@ -1524,6 +1534,8 @@ function kill(t,src){if(!t||t.dead)return;   // once only: a second kill would c
     const c=WD.camps[t.camp];if(c&&c.mem.every(id=>{const m=UMAP.get(id);return !m||m.dead}))c.deadAt=gameT;
     return}
   if(state==='bossTrial')return; // Trial challengers use their own victory condition.
+  // the Boss Hunt: nobody is out and nothing drops; the hero gets up again in a village (arena-hunt.js)
+  if(MC.hunt&&typeof ArenaHunt!=='undefined'){ArenaHunt.down(t,src);return}
   const killer=src&&src.hero&&isEnemy(src,t)?src:(t.lastHit&&gameT-t.lastHit.time<8&&!t.lastHit.src.dead?t.lastHit.src:null);
   alive=units.filter(u=>u.hero&&(!u.dead||u.reviveT>0)).length;t.rank=alive+1;deathOrder.push(t.id);   // counted, not decremented: it can never drift from who is really leftsndAt('death',t.x,t.y);
   KLOG.push({t:Math.round(gameT),v:(t.wk||'none')+t.lvl,k:killer?(killer.wk||'none')+killer.lvl:(src?src.kind||src.type:'zone'),zone:!src});
@@ -2130,7 +2142,7 @@ function zSpot(){const ok=p=>walkable(p.x,p.y,34)&&!inWater(p.x,p.y)&&!houseAt(p
   if(WD.graves.length&&Math.random()<.4){const gs=WD.graves.filter(g=>inZone(g,200));if(gs.length){const g=gs[Math.floor(Math.random()*gs.length)];for(let t=0;t<12;t++){const a=Math.random()*6.3,d=rand(20,160);const p={x:g.x+Math.cos(a)*d,y:g.y+Math.sin(a)*d};if(ok(p))return p}}}
   const hs=units.filter(u=>u.hero&&!u.dead);if(!hs.length)return null;const h=hs[Math.floor(Math.random()*hs.length)];
   for(let t=0;t<16;t++){const a=Math.random()*6.3,d=rand(visionR()+120,visionR()+650);const p={x:h.x+Math.cos(a)*d,y:h.y+Math.sin(a)*d};if(ok(p)&&!units.some(o=>o.hero&&!o.dead&&dist(o,p)<visionR()))return p}return null}
-function spawnZombie(kind,p){const sc=1+Math.min(2.6,gameT/420);const u=mkZombie(zid++,kind,p.x,p.y,sc);u.atkDmg*=(1+.8*(sc-1))/sc;addUnit(u);fxE('rise',{x:p.x|0,y:p.y|0,big:CREEPS[kind].big?1:0});sndAt('rise',p.x,p.y);return u}
+function spawnZombie(kind,p){const sc=MC.hunt&&typeof ArenaHunt!=='undefined'?ArenaHunt.power():1+Math.min(2.6,gameT/420);const u=mkZombie(zid++,kind,p.x,p.y,sc);u.atkDmg*=(1+.8*(sc-1))/sc;addUnit(u);fxE('rise',{x:p.x|0,y:p.y|0,big:CREEPS[kind].big?1:0});sndAt('rise',p.x,p.y);return u}
 function nightTick(dt){
   if(zWave){zWave.t-=dt;if(zWave.t<=0&&zWave.left>0&&isNight()){zWave.t=rand(.28,.65);
       const cap=Math.min(100,6+Math.round(alive*2.7));if(zAlive()<cap){const p=zSpot();if(p){const r=Math.random(),late=nightN>=2;
@@ -2208,10 +2220,11 @@ function mobScale(m,k){const f=m.dead?1:m.hp/Math.max(1,m.maxHp);setMobStats(m,k
 let mobGrowT=0;
 function campTick(){const P=mobPow(gameT),grow=(mobGrowT-=1)<=0&&P>1;if(grow)mobGrowT=6;
   for(const c of WD.camps){
-    if(c.deadAt<0){if(grow)for(const id of c.mem){const m=UMAP.get(id);if(!m||m.dead||m.aggro||m.pet)continue;const k=Math.min(mobCap(m),P*(c.sc||1));if(k>(m.scale||1)*1.03)mobScale(m,k)}continue}
-    if(c.respawns>=c.maxRespawn)continue;const wait=c.tier==='boss'?240:75;
+    // m.hk: a strength fixed for the match (the Boss Hunt's bosses); c.wait: the camp's own respawn time
+    if(c.deadAt<0){if(grow)for(const id of c.mem){const m=UMAP.get(id);if(!m||m.dead||m.aggro||m.pet)continue;const k=m.hk||Math.min(mobCap(m),P*(c.sc||1));if(k>(m.scale||1)*1.03)mobScale(m,k)}continue}
+    if(c.respawns>=c.maxRespawn)continue;const wait=c.wait||(c.tier==='boss'?240:75);
   if(gameT-c.deadAt>wait&&!units.some(u=>u.hero&&!u.dead&&dist(u,c)<750)){const sc=Math.max(1.15,P*1.1);
-    for(const id of c.mem){const m=UMAP.get(id);if(!m)continue;mobScale(m,Math.min(mobCap(m),sc*(c.sc||1)));m.dead=false;m.x=m.home.x;m.y=m.home.y;m.aggro=null;m.stunT=0;m.rootT=0;m.slowT=0;m.burnT=0;m.kb=null}
+    for(const id of c.mem){const m=UMAP.get(id);if(!m)continue;mobScale(m,m.hk||Math.min(mobCap(m),sc*(c.sc||1)));m.dead=false;m.x=m.home.x;m.y=m.home.y;m.aggro=null;m.stunT=0;m.rootT=0;m.slowT=0;m.burnT=0;m.kb=null}
     c.deadAt=-1;c.respawns++;if(c.tier==='boss')emit({t:'f',s:'🐉 มังกรเพลิงกลับมาเฝ้าปราสาท!'})}}}
 let avgLvl=1,frameN=0;
 const HEROES=[],tickHeroes=[];
@@ -2254,7 +2267,7 @@ function hostUpdate(dt){
       let hr=u.hpRegen;const ooc=gameT-u.lastDmgT;if(ooc>6)hr+=u.maxHp*.01;if(u.rotT>0)hr*=.5;
       u.hp=Math.min(u.maxHp,u.hp+hr*dt);u.mp=Math.min(u.maxMp,u.mp+u.mpRegen*dt);
       for(const s of WD.shrines)if(Math.abs(u.x-s.x)<s.r&&dist(u,s)<s.r&&ooc>3){u.hp=Math.min(u.maxHp,u.hp+u.maxHp*.06*dt);u.mp=Math.min(u.maxMp,u.mp+u.maxMp*.06*dt);if(Math.random()<dt*5)burstE(u.x,u.y,'#8cffb0',3)}
-      gainXp(u,3.2*dt*(1+.12*Math.max(0,avgLvl-u.lvl)));
+      if(!MC.hunt)gainXp(u,3.2*dt*(1+.12*Math.max(0,avgLvl-u.lvl)));   // a kept Boss Hunt hero levels from fighting, not from waiting
       if(u.spinT>0){u.spinT-=dt;u.spinTick-=dt;if(u.spinTick<=0){u.spinTick=.25;let tot=0;const sr=u.spinR||190;for(const o of units){if(o.dead||!isEnemy(u,o)||Math.abs(o.x-u.x)>sr+60||dist(u,o)>sr+o.r*.6)continue;
         const hp=o.hp,damage=dealDamage(o,u.spinDmg,'p',u,true);tot+=damage;
         if(ARX&&damage>0)damageNumber(o,damage,'p',u,false,o.hp===hp,false)}if(tot>0){heal(u,tot*.15);sndAt('hit',u.x,u.y)}}}
@@ -2812,14 +2825,16 @@ function broadcastSnaps(){for(const cid in net.cl){const c=net.cl[cid];try{net.t
 function withLoading(fn){$('loading').classList.remove('hidden');setTimeout(()=>{try{fn()}finally{$('loading').classList.add('hidden')}},40)}
 function hostStartMatch(){if(net.starting)return;net.starting=true;withLoading(()=>{try{hostStartMatch2()}finally{net.starting=false}})}
 function hostStartMatch2(){
-  const players=net.mode==='host'?net.lobby.slice(0,MAX_HUMANS):[{ctrl:'host',name:myName(),look:chosenLook}];
-  let ms;if(typeof R3!=='undefined'&&R3.menuReady&&!R3.menuUsed&&view3D){ms=R3.menuSeed;R3.menuUsed=true}
-  let cfg={n:TOTAL_HEROES,size:'L'};
+  const hunt=ARX&&net.mode!=='host'&&!!window.ArenaHunt?.pending();   // the Boss Hunt, alone: the kept hero on its own world (arena-hunt.js)
+  const players=net.mode==='host'?net.lobby.slice(0,MAX_HUMANS):hunt?ArenaHunt.players():[{ctrl:'host',name:myName(),look:chosenLook}];
+  // the menu's world is ready to play: a battle royale or a new hunt hero takes it; a kept hunt hero goes back to its own world
+  let ms;if(!(hunt&&ArenaHunt.hasSeed())&&typeof R3!=='undefined'&&R3.menuReady&&!R3.menuUsed&&view3D){ms=R3.menuSeed;R3.menuUsed=true}
+  let cfg=hunt?ArenaHunt.cfg(players.length):{n:TOTAL_HEROES,size:'L'};
   if(net.mode==='host'&&net.qm)cfg={n:Math.max(QM_TOTAL,players.length),size:'A'};
   else if(net.mode==='host'){if(!(net.cfg.fill|0)&&players.length<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 คน — รอเพื่อนหรือเปิดบอท');return}
     fixTeams();if((net.cfg.ts|0)>1&&!(net.cfg.fill|0)&&new Set(players.map(p=>p.team|0)).size<2){menuMsg('ปิดบอทอยู่ ต้องมีผู้เล่นอย่างน้อย 2 ทีม');return}cfg=cfgGame(net.cfg,players.length)}
   const project=ARX?ArenaProject.forMatch():null;net.pv=ARX?ArenaProject.lastVersion():0;   // the game data version: players load the same
-  const seed=hostNewGame(players,project?.seed??ms,cfg,project);if(view3D&&has3D()&&R3.ok)R3.sync();
+  const seed=hostNewGame(players,project?.seed??(hunt?ArenaHunt.seed(ms):ms),cfg,project);if(view3D&&has3D()&&R3.ok)R3.sync();
   // building the world can freeze a slow device for many seconds: nobody is dropped for silence while the match loads
   for(const cid in net.cl){const c=net.cl[cid];c.q=[];c.seq=0;c.ea=0;if(c.seen)c.seen=Math.max(c.seen,performance.now()+30000);const u=units.find(u=>u.ctrl===cid);net.tr.send(cid,{t:'start',seed,...(WD.lootSeed===undefined?{}:{lootSeed:WD.lootSeed}),...(net.pv?{pv:net.pv}:{}),cfg:MC,you:u?u.id:0,heroes:units.filter(u=>u.hero).map(u=>[u.id,u.name,u.look,u.ctrl?1:0,u.team])})}
   enterPlay();if(net.tr)net.tr.setState('play');
@@ -3023,8 +3038,10 @@ function drawHUD(){
   // match status sits under the minimap: players left · clock · kills, then the zone and fusion lines
   {const x=mmR.x-2,st=(t,y,f,c,al)=>{ctx.font=f;ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.8)';ctx.globalAlpha=al===undefined?1:al;ctx.strokeText(t,x,y);ctx.fillStyle=c;ctx.fillText(t,x,y);ctx.globalAlpha=1};let y=mmR.y+mmR.h+15*s;
     ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.lineJoin='round';
-    st(`${MC.ts>1?'🛡️ '+teamsLeft()+' ทีม':'👥 '+alive}   ${isNight()?'🌙':'☀️'} ${fmtT(gameT)}   💀 ${me.kills}`,y,`bold ${12.5*s}px system-ui,sans-serif`,'#e8e4d8');y+=15*s;
-    const zt=zone.st==='wait'?`⏳ วงหดใน ${Math.ceil(zone.t)} วิ`:zone.st==='shrink'?'⚠️ วงกำลังหด':'🔥 วงสุดท้าย';st(zt,y,`bold ${11*s}px system-ui,sans-serif`,zone.st==='shrink'?'#ffb0f0':'#d8d8d8');y+=14*s;
+    // the Boss Hunt (arena-hunt.js) has no circle and nobody left to count: bosses beaten and the boss being tracked instead
+    const hunt=MC.hunt&&typeof ArenaHunt!=='undefined';
+    st(hunt?ArenaHunt.status(me):`${MC.ts>1?'🛡️ '+teamsLeft()+' ทีม':'👥 '+alive}   ${isNight()?'🌙':'☀️'} ${fmtT(gameT)}   💀 ${me.kills}`,y,`bold ${12.5*s}px system-ui,sans-serif`,'#e8e4d8');y+=15*s;
+    const zt=hunt?ArenaHunt.line(me):zone.st==='wait'?`⏳ วงหดใน ${Math.ceil(zone.t)} วิ`:zone.st==='shrink'?'⚠️ วงกำลังหด':'🔥 วงสุดท้าย';st(zt,y,`bold ${11*s}px system-ui,sans-serif`,hunt?'#ffd9a0':zone.st==='shrink'?'#ffb0f0':'#d8d8d8');y+=14*s;
     const fl=fuseLine(me);if(fl&&!me.dead){const parts=fl.t.split(' · ');for(const p of parts){st(p,y,`bold ${10*s}px system-ui,sans-serif`,fl.c,fl.p?.65+.35*Math.sin(performance.now()/150):.92);y+=12.5*s}}}
   drawTarget(me,s,fr);drawCombo(s);drawFury(me,s);
   if(scrFl.a>0){ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.1,W/2,H/2,Math.max(W,H)*.7);g.addColorStop(0,hexA(scrFl.c,0));g.addColorStop(1,hexA(scrFl.c,scrFl.a));ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.restore()}
@@ -4465,12 +4482,13 @@ Object.assign(R3,{
     if(!this.ok)return draw2D();this.sync();this.kkLoad();
     ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);
     if(H>W*1.05&&state!=='editor'){ctx.fillStyle='#0a1214';ctx.fillRect(0,0,W,H);ctx.fillStyle='#ffd35a';ctx.font='bold 22px sans-serif';ctx.textAlign='center';ctx.fillText('📱 หมุนมือถือเป็นแนวนอน',W/2,H/2);return}
-    this.t+=dt;const T=this.t,me=ME(),L=listener()||me;if(!L)return;const G=this.G;
+    // cine: the Boss Hunt's cutscene camera (arena-hunt-boss.js): where to look, from which side, how high, how near and how far up the boss
+    this.t+=dt;const T=this.t,me=ME(),cine=window.ArenaHuntBoss?.cine?.()||null,L=cine||listener()||me;if(!L)return;const G=this.G;
     const k=1-Math.pow(.0008,dt);this.tx=this.tx?lerp(this.tx,L.x,k):L.x;this.ty=this.ty?lerp(this.ty,L.y,k):L.y;if(Math.hypot(this.tx-L.x,this.ty-L.y)>900){this.tx=L.x;this.ty=L.y}
     const gyL=Math.max(this.gY(this.tx,this.ty),-8);this.ly=this.ly===undefined?gyL:lerp(this.ly,gyL,1-Math.pow(.02,dt));
     const studio=(state==='editor'||state==='bossTrial')&&window.ArenaBossTrial?.camera;
-    const yaw=studio?studio.yaw:0,D=(studio?studio.distance:1)*(camNear?.76:1)*1060*(W/H<1.6?1.16:1)*(this.camK||1),el=studio?studio.pitch:camNear?1.04:1.0;/* camK: arena-drop.js pulls the camera far out for the sky drop */const sx=(Math.random()-.5)*shakeA,sy=(Math.random()-.5)*shakeA;
-    this.cam.position.set(this.tx+sx+Math.sin(yaw)*Math.cos(el)*D,this.ly+Math.sin(el)*D+sy,this.ty+Math.cos(yaw)*Math.cos(el)*D);this.cam.lookAt(this.tx+sx,this.ly,this.ty);
+    const yaw=studio?studio.yaw:cine?cine.yaw:0,D=(studio?studio.distance:1)*(camNear?.76:1)*1060*(W/H<1.6?1.16:1)*(this.camK||1)*(cine?cine.k:1),el=studio?studio.pitch:cine?cine.el:camNear?1.04:1.0,lift=cine&&cine.lift||0;/* camK: arena-drop.js pulls the camera far out for the sky drop; lift: the cutscene looks at a boss's body, not its feet */const sx=(Math.random()-.5)*shakeA,sy=(Math.random()-.5)*shakeA;
+    this.cam.position.set(this.tx+sx+Math.sin(yaw)*Math.cos(el)*D,this.ly+lift+Math.sin(el)*D+sy,this.ty+Math.cos(yaw)*Math.cos(el)*D);this.cam.lookAt(this.tx+sx,this.ly+lift,this.ty);
     // day / night / dusk
     const dk=this.dayK(),du=this.duskK(),inCave=WD.caves.some(c=>dist(L,c)<c.R+6)||inDG(L);
     this.sun.color.copy(this.c1.set('#8aa4ff')).lerp(this.c2.set('#fff0d8'),dk).lerp(this.c2.set('#ffb070'),du*.6);this.sun.intensity=lerp(inCave?.2:.8,inCave?.35:2.8,dk);
@@ -4551,7 +4569,7 @@ Object.assign(R3,{
     if(isNight()&&this.graveFx)for(const g of this.graveFx){if(Math.abs(g.x-L.x)>1700||Math.abs(g.y-L.y)>1300)continue;if(Math.random()<dt*7)this.sp(false,{x:g.x+rand(-170,170),y:this.gY(g.x,g.y)+rand(5,25),z:g.y+rand(-170,170),vx:rand(-15,15),vz:rand(-15,15),vy:rand(2,8),l:rand(2,3.5),s:60,s1:150,c:'#8affa0',a:.16,sp:2,dr:.2})}
     this.effects(T,dt,me,L);this.stepP(this.PA,dt);this.stepP(this.PB,dt);this.stepDecals(dt);this.stepTrails(dt);
     this.draw();
-    if(state!=='editor'){this.overlay(me,L);if(state==='bossTrial')this.eclHud?.(me,L,dt);else drawHUD()}
+    if(state!=='editor'){if(!cine)this.overlay(me,L);/* the cutscene shows no health bars */if(state==='bossTrial')this.eclHud?.(me,L,dt);else drawHUD()}
   },
   animHum(o,u,T,dt){const k=o.mvK,ph=o.walk,s=Math.sin(ph);const A=o.arms;const R=A[0],Lh=A[1];
     if(o.legs&&o.legs.length){o.legs[0].hip.rotation.x=-s*.72*k;o.legs[1].hip.rotation.x=s*.72*k;o.legs[0].knee.rotation.x=Math.max(0,s)*1.0*k+.05;o.legs[1].knee.rotation.x=Math.max(0,-s)*1.0*k+.05}
@@ -8975,7 +8993,8 @@ function drawArenaForge2D(listener,visible){
     const sun = this.sun, hemi = this.hemi, fog = this.scene.fog;
     const outdoors = sun.intensity > 0.4;
     const day = state === 'play' ? this.dayK() : 1;
-    if (state === 'play' && camNear) {
+    // the Boss Hunt's cutscene (arena-hunt-boss.js) turns the camera round the boss: this straight-ahead aim would undo the turn
+    if (state === 'play' && camNear && !window.ArenaHuntBoss?.cine?.()) {
       // Keep the same camera for the render, HUD projection, and aim rays.
       const camera = this.cam;
       camera.position.y = this.ly + (camera.position.y - this.ly) * .94;
@@ -11602,7 +11621,7 @@ DROP.toFall=function(){const taken=[],L=new Map(),heroes=units.filter(u=>u.hero&
   const me=ME();if(me&&typeof cam!=='undefined'){cam.x=me.x-W/2/Z;cam.y=me.y-H/2/Z}};
 DROP.skip=function(){if(this.st!=='pick'&&this.st!=='fall'&&this.st!=='wait')return;if(net.mode==='client'){this.st='off';this.fall=null;return}if(this.st==='pick')this.toFall();
   if(this.fall)for(const q of this.fall.L.values())q.d=-9;this.st='done';this.bcast()};
-{const _nb=hostNewGame;hostNewGame=function(players,seed,cfg){const r=_nb.apply(this,arguments);try{if(typeof simMode!=='undefined'&&simMode)DROP.st='off';else DROP.start()}catch(e){DROP.st='off'}return r}}
+{const _nb=hostNewGame;hostNewGame=function(players,seed,cfg){const r=_nb.apply(this,arguments);try{if(typeof simMode!=='undefined'&&simMode||MC.hunt/* the Boss Hunt starts in a village (arena-hunt.js) */)DROP.st='off';else DROP.start()}catch(e){DROP.st='off'}return r}}
 {const _hu=hostUpdate;hostUpdate=function(dt){if(DROP.st!=='pick'&&DROP.st!=='fall')return _hu(dt);
   DROP.t-=dt;DROP.bc-=dt;
   if(DROP.st==='pick'){for(const u of units)if(u.hero&&!isHuman(u)&&u.dropAt!==undefined&&DROP.tot-DROP.t>=u.dropAt&&!DROP.picks.has(u.id)){const p=dropRandomLand();if(MC.ts===1)DROP.picks.set(u.id,clampZ(p))}
@@ -12097,6 +12116,24 @@ function createArenaCatalog(){
     for(const k of Object.keys(LOOT))bind(add('loot',k,where[k]||k),LOOT,k,'w',[0,1000],'tierWeights');
     each(add('loot','odds','โอกาสดรอป|Drop chances'),LOOT_ODDS,[['chest',unit,'oddsChest'],['vaultWeaponSsr',unit,'oddsVaultWeapon'],
       ['vaultArmorSsr',unit,'oddsVaultArmor'],['wardenSsr',unit,'oddsWarden'],['zombieSsr',[0,.09],'oddsZombie']]);
+  }
+  // the Boss Hunt (arena-hunt.js, owner 2026-12-07): its rules, and each boss's name, recommended level and strength
+  // read through window: a catalog built while the page is still loading (a published project with tuning) skips it instead of
+  // touching the const before arena-hunt.js has run
+  const HUNT=window.HUNT;
+  if(HUNT){
+    each(add('hunt','rules','กติกาโหมดล่าบอส|Boss Hunt rules'),HUNT,[['MAXL',[18,60,1],'huntMaxLevel'],['XP',[.01,5],'huntXp'],['MOB',[.2,5],'huntMob'],
+      ['REVIVE',[1,60],'huntRevive'],['BOSSWAIT',[10,3600,1],'huntBossWait'],['SAVE',[5,300],'huntSave']]);
+    const english={magma:'Lava Titan',zlord:'Zombie King',titan:'Ancient Lava Titan',overlord:'Celestial Overlord',queen:'Snow Queen'};
+    // the boss fights (arena-hunt-boss.js, part 2): the wind-up, the flasks, the roll and stamina, the cutscene and its camera; each boss's
+    // title and how tall it stands for that camera
+    const HUNTB=window.HUNTB;
+    if(HUNTB)each(add('hunt','fight','การต่อสู้กับบอส|Boss fights'),HUNTB,[['WIND',[.3,3],'huntWind'],['FLASK',[0,9,1],'huntFlask'],['FLASKMAX',[1,9,1],'huntFlaskMax'],
+      ['ROLL',[0,100],'huntRoll'],['ROLLCD',[.1,10],'huntRollCd'],['STAREG',[1,200],'huntStaRegen'],['STARGT',[0,5],'huntStaRest'],['INTRO',[1,12],'huntIntro'],['SHORT',[.5,6],'huntShort'],
+      ['CAMD',[1,6],'huntCamDist'],['LIFT',[0,1],'huntCamLift'],['EL',[.15,1.4],'huntCamEl']]);
+    for(const B of HUNT.BOSS){const e=add('hunt',B.key,B.n+'|'+(english[B.key]||B.key));each(e,B,[['n',null,'huntBossName'],['rec',[1,60,1],'huntBossRec'],['k',[.2,9],'huntBossK']]);
+      if(HUNTB&&Object.hasOwn(HUNTB.TITLE,B.key))bind(e,HUNTB.TITLE,B.key,'title',null,'huntBossTitle');
+      if(HUNTB&&HUNTB.CAM&&Object.hasOwn(HUNTB.CAM,B.key))bind(e,HUNTB.CAM,B.key,'cam',[40,1200],'huntBossCam')}
   }
   if(typeof BOTX!=='undefined')each(add('bots','behavior','พฤติกรรมบอท|Bot behaviour'),BOTX,
     [['think',[.3,4],'botThink'],['skill',[0,4],'botSkill'],['grace',[0,900,1],'botGrace'],['engage',unit,'botEngage'],['far',unit,'botFar'],
@@ -13335,6 +13372,7 @@ window.installArenaMenuUX=function(){
       picture:'M3 5h18v14H3V5Zm0 10 5-5 5 5 3-3 5 5M16 8h.01',
       control:'M8 8h8a6 6 0 0 1 6 6l-1 5h-4l-3-3h-4l-3 3H3l-1-5a6 6 0 0 1 6-6Zm-2 4v4m-2-2h4m9-1h.01M19 15h.01',
       audio:'M3 9h5l5-5v16l-5-5H3V9Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
+      skull:'M12 3a8 8 0 0 0-8 8c0 2.8 1.4 4.6 3.5 5.6V20h9v-3.4c2.1-1 3.5-2.8 3.5-5.6a8 8 0 0 0-8-8Zm-3 7a1.6 1.6 0 1 0 0 3.2A1.6 1.6 0 0 0 9 10Zm6 0a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm-4.5 10v-2.2m3 2.2v-2.2M3 4l3 3m15-3-3 3',
       arrow:'M4 12h16m-6-6 6 6-6 6'
     };
     const icon=key=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.35');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[key]);svg.appendChild(path);return svg;};
@@ -13361,6 +13399,8 @@ window.installArenaMenuUX=function(){
     menu.querySelector('.moonfall-cloak')?.remove();
     for(const [id,graphic,label,description] of [
       ['soloBtn','sword','เข้าสู่สนาม','เล่นคนเดียว · ฝึกฝนกับบอท'],
+      // the Boss Hunt (arena-hunt.js): the description shows the kept hero once there is one
+      ['huntBtn','skull','ล่าบอส','เก็บเวล · ตัวละครถาวร · บอส 5 ตัว'],
       ['qmBtn','people','จับคู่ด่วน','ออนไลน์ · ผู้เล่นจริง'],
       ['roomsBtn','gate','ห้องออนไลน์','สร้างห้อง · เล่นกับเพื่อน']
     ]){
@@ -13807,7 +13847,7 @@ const SUP = { list: [], next: 0, AT: [150, 300, 450, 0, 0, 0], WARN: 25, FALL: 8
     emit({ t: 'f', s: '📦 กล่องเสบียงจะลงในอีก ' + SUP.WARN + ' วินาที' });
   }
   function tick() {
-    if (state !== 'play' || gameOver || sim() || !WD || !zone) return;
+    if (state !== 'play' || gameOver || sim() || !WD || !zone || MC.hunt) return;   // no crates in the Boss Hunt
     const at = SUP.AT.filter(t => t > 0).sort((a, b) => a - b);
     if (SUP.next < at.length && gameT >= at[SUP.next] - SUP.WARN) {
       SUP.next++;
@@ -14019,7 +14059,7 @@ const BTY = { id: 0, k: 0, MIN: 3, G0: 60, GK: 30, XK: 60, t: 0, gold: k => BTY.
     return a && a.kills >= BTY.MIN && a.kills > second ? a : null;
   }
   function tick(dt) {
-    if (state !== 'play' || gameOver || sim()) return;
+    if (state !== 'play' || gameOver || sim() || MC.hunt) return;   // the Boss Hunt has no rivals to put a price on
     if ((BTY.t -= dt || 0) > 0) return;
     BTY.t = 1;
     const L = leader(), id = L ? L.id : 0, k = L ? L.kills : 0;
@@ -14154,6 +14194,406 @@ const ArenaLive = (() => {
   return { load, use, published, whenSettled, get settled() { return settled } };
 })();
 if (typeof window !== 'undefined') window.ArenaLive = ArenaLive;
+
+// ===================== BOSS HUNT · ล่าบอส (Arena Royale, owner 2026-12-07) =====================
+// Owner: "อยากได้โหมดใหม่ ทำเป็นเกม เก็บเวลล่าบอส" — chose: alone and with friends (friends come in part 3), the hero and everything it
+// carries kept from day to day, the five bosses the game already has, and getting up again in a village (part 2 adds the bosses'
+// cutscene and a Souls-style fight).
+// Part 1 (this file): alone, on the whole map with no other heroes, no storm, no crates, no bounty and no sky drop: the hero starts in
+// a village. Every camp keeps coming back. Monsters grow with the hero's level instead of the clock; each boss keeps the strength HUNT
+// gives it, so a stronger hero beats it more easily. A kept hero levels past a match's 18 (HUNT.MAXL), from fighting only (no XP for
+// waiting), and more slowly (HUNT.XP; past 18 each level is a quarter harder, b.js needXp).
+// Falling: nothing drops and nobody is out (b.js kill hands the hero here); a few seconds later the hero gets up in the village nearest
+// to where it fell (to the dungeon's nearest stair when it fell below ground), with everything it had.
+// Kept in this browser (localStorage ar_hunt): level, xp, skill points and ranks, the five bonuses, both weapons with their traits and
+// runes, armour, bag, coins, the special skill and its rank, the bosses beaten (and whose cutscene was seen), monsters slain and time
+// played; the world's seed too. The boss fights themselves are arena-hunt-boss.js (part 2).
+// Saved every HUNT.SAVE s, on a level, on a boss, when the hero falls, on leaving and when the page goes. Starting a new hero keeps the
+// last one in ar_hunt_prev.
+const HUNT=window.HUNT={MAXL:30,XP:.25,MOB:1,REVIVE:6,BOSSWAIT:180,SAVE:15,
+  // the bosses in the order the tracker suggests them: kind (CREEPS / the Eclipse kinds), recommended level, strength (a fixed scale).
+  // Checked 2026-12-07 with a bot hero (no dodging, no runes or special skill) standing by each boss: at its level with a weapon and
+  // armour of the tiers noted it wins Lava Titan Lv5 T1 33 s · Zombie King Lv10 T2 53 s · Ancient Lava Titan Lv15 T2 68 s ·
+  // Overlord Lv21 T3 86 s (every potion) · Snow Queen Lv28 T4 80 s (Lv26 T4 falls at 16%)
+  BOSS:[{key:'magma',kind:'magma',n:'ไททันลาวา',rec:5,k:1.3},{key:'zlord',kind:'zlord',n:'ราชาซอมบี้',rec:10,k:2.2},
+    {key:'titan',kind:'boss',n:'ไททันลาวาบรรพกาล',rec:15,k:2},{key:'overlord',kind:'overlord',n:'จอมราชันย์สุริยคราส',rec:21,k:2},
+    {key:'queen',kind:'snowqueen',n:'ราชินีหิมะ',rec:27,k:2}]};
+const ArenaHunt=window.ArenaHunt=(()=>{
+  'use strict';
+  const KEY='ar_hunt',PREV='ar_hunt_prev';
+  let req=null,S=null,saveT=0,homeT=0,lastLvl=0,err=0,warned=new Set(),ui=null,uiT=0;
+  const hero=()=>UMAP.get(myId);
+  const num=(v,a,b,d)=>{v=+v;return Number.isFinite(v)?clamp(v,a,b):d};
+  const int=(v,a,b,d)=>Math.round(num(v,a,b,d));
+  const byKey=k=>HUNT.BOSS.find(B=>B.key===k);
+  const beatenN=s=>HUNT.BOSS.filter(B=>s&&s.beat[B.key]).length;
+
+  // ---------------------------------------------------------------- the kept hero ----------------------------------------------------------------
+  function fresh(){return{v:1,seed:null,name:myName(),look:chosenLook,lvl:1,xp:0,pts:1,skl:[0,0,0],b:[0,0,0,0,0],wk:null,wt:-1,wv:0,wk2:null,wt2:-1,wv2:0,
+    at:-1,bag:[1,1,0,0],gold:0,xs:0,xl:0,beat:{},seen:{},kills:{},mk:0,home:-1,play:0,made:Date.now(),saved:0}}
+  // what comes back from storage is checked like anything else from outside: a bad field falls back, a bad file is no hero
+  function check(o){
+    if(!o||typeof o!=='object'||o.v!==1)return null;const s=fresh();
+    s.seed=Number.isInteger(o.seed)?o.seed:null;
+    s.name=typeof o.name==='string'&&o.name.trim()?o.name.trim().slice(0,12):s.name;s.look=int(o.look,0,LOOKS.length-1,0);
+    s.lvl=int(o.lvl,1,99,1);s.xp=num(o.xp,0,1e8,0);s.pts=int(o.pts,0,99,0);s.skl=[0,1,2].map(i=>int(o.skl&&o.skl[i],0,i<2?4:3,0));
+    s.b=[0,1,2,3,4].map(i=>num(o.b&&o.b[i],-.9,9,0));
+    const wk=k=>typeof k==='string'&&Object.hasOwn(WEAPONS,k)?k:null;
+    s.wk=wk(o.wk);s.wt=s.wk?int(o.wt,0,TIERS.length-1,0):-1;s.wv=s.wk?int(o.wv,0,2147483647,0):0;
+    s.wk2=wk(o.wk2);s.wt2=s.wk2?int(o.wt2,0,TIERS.length-1,0):-1;s.wv2=s.wk2?int(o.wv2,0,2147483647,0):0;
+    s.at=int(o.at,-1,ARMORS.length-1,-1);s.bag=[0,1,2,3].map(i=>int(o.bag&&o.bag[i],0,BAG[i]?BAG[i].max:9,0));s.gold=int(o.gold,0,1e9,0);
+    s.xs=SPX[int(o.xs,0,SPX.length-1,0)]?int(o.xs,0,SPX.length-1,0):0;s.xl=s.xs?int(o.xl,1,3,1):0;
+    // seen: the bosses whose full cutscene this hero has watched (arena-hunt-boss.js)
+    for(const B of HUNT.BOSS){if(o.beat&&o.beat[B.key])s.beat[B.key]=1;if(o.seen&&o.seen[B.key])s.seen[B.key]=1;const k=int(o.kills&&o.kills[B.key],0,1e6,0);if(k)s.kills[B.key]=k}
+    if(typeof o.track==='string'&&byKey(o.track))s.track=o.track;
+    s.mk=int(o.mk,0,1e9,0);s.home=int(o.home,-1,999,-1);s.play=num(o.play,0,1e10,0);s.made=num(o.made,0,1e15,Date.now());s.saved=num(o.saved,0,1e15,0);
+    return s}
+  function load(){try{return check(JSON.parse(lsGet(KEY,'null')))}catch(e){return null}}
+  function put(u){
+    S.lvl=u.lvl;S.xp=Math.round(u.xp);S.pts=u.pts|0;S.skl=u.skl.slice(0,3);S.b=[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB].map(v=>+(+v||0).toFixed(4));
+    S.wk=u.wk;S.wt=u.wt;S.wv=u.wv|0;S.wk2=u.wk2;S.wt2=u.wt2;S.wv2=u.wv2|0;S.at=u.at;S.bag=u.bag.slice(0,4);S.gold=Math.floor(u.gold||0);S.xs=u.xs|0;S.xl=u.xl|0}
+  function save(){
+    if(!S||!MC.hunt||state!=='play')return false;const u=hero();if(!u||!u.hero)return false;
+    put(u);if(!u.dead)S.home=nearVillage(u);S.saved=Date.now();saveT=0;lsSet(KEY,JSON.stringify(S));return true}
+  function give(u,s){
+    u.lvl=Math.min(s.lvl,MAXL);u.xp=u.lvl>=MAXL?0:s.xp;u.pts=s.pts;u.skl=s.skl.slice();[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB]=s.b;
+    u.wk=s.wk;u.wt=s.wt;u.wv=s.wv;u.wk2=s.wk2;u.wt2=s.wt2;u.wv2=s.wv2;u.at=s.at;u.bag=s.bag.slice();u.gold=s.gold;u.xs=s.xs;u.xl=s.xl;
+    u.xcd=0;u.sta=100;u.blkT=0;u.rollT=0;u.erT=6+Math.random()*6;recalc(u,true)}
+
+  // ---------------------------------------------------------------- villages ----------------------------------------------------------------
+  function nearVillage(p){const V=WD.villages;if(!V||!V.length)return -1;
+    // below ground the nearest village is the one nearest to the stair you came down
+    if(inDG(p)&&WD.dg&&WD.dg.ents.length){let e=WD.dg.ents[0];for(const q of WD.dg.ents)if(dist(q,p)<dist(e,p))e=q;p=e}
+    let b=0;for(let i=1;i<V.length;i++)if(dist(V[i],p)<dist(V[b],p))b=i;return b}
+  function spot(v){for(let k=0;k<60;k++){const a=k*2.39,d=k?50+k*16:0,p={x:v.x+Math.cos(a)*d,y:v.y+Math.sin(a)*d};
+      if(walkable(p.x,p.y,32)&&!inWater(p.x,p.y)&&!houseAt(p))return p}return{x:v.x,y:v.y}}
+  function place(u,i){const V=WD.villages,v=V[i>=0&&i<V.length?i:Math.max(0,V.findIndex(q=>q.main))]||{x:CX,y:CY};const p=spot(v);
+    u.x=u.tx=p.x;u.y=u.ty=p.y;u.dash=null;u.leap=null;u.kb=null;return v}
+
+  // ---------------------------------------------------------------- the match ----------------------------------------------------------------
+  // monsters: as strong as a match would make them by the time a hero reaches this level (b.js mobPow), past 18 a little more each level
+  function power(){let L=1;for(const u of units)if(u.hero&&u.lvl>L)L=u.lvl;return(1+3*clamp((L-1)/17,0,1)+.15*Math.max(0,L-18))*HUNT.MOB}
+  {const mp=mobPow;mobPow=function(t){return MC.hunt?power():mp(t)}}
+  // the boss units: the vault's Zombie King, not the ones the night raises; the Overlord, not what it summons
+  const isBoss=(m,B)=>m.mob&&m.kind===B.kind&&m.camp!==undefined&&m.camp>=0;
+  function begin(){
+    const s=req;req=null;S=s||fresh();warned=new Set();saveT=0;homeT=0;
+    // no storm (the d.js balance sims use the same still circle)
+    // phase 0: the music's battle heat (a.js battleHeat) and the final-circle checks read the phase
+    zone={x:CX,y:CY,r:99999,sx:CX,sy:CY,sr:99999,tx:CX,ty:CY,tr:99999,ph:0,st:'done',t:0,end:{x:CX,y:CY}};
+    for(const c of WD.camps){c.maxRespawn=1e9}   // every camp keeps coming back
+    for(const B of HUNT.BOSS)for(const m of units)if(isBoss(m,B)){m.hb=B.key;m.hk=B.k;mobScale(m,B.k);const c=WD.camps[m.camp];if(c)c.wait=HUNT.BOSSWAIT}
+    for(const u of units)if(u.hero)u.team=1;   // one side: the friends of part 3 never hurt each other
+    const u=hero();if(!u)return;give(u,S);const v=place(u,S.home);lastLvl=u.lvl;
+    if(typeof cam!=='undefined'){cam.x=u.x-W/2/Z;cam.y=u.y-H/2/Z}
+    announce={txt:S.saved?`⚔️ ยินดีต้อนรับกลับ · ${v.name||''} · Lv ${u.lvl}`:'⚔️ ล่าบอส · ฟาร์มมอนสเตอร์เก็บเวล แล้วปราบบอสทั้ง 5',t:6};
+    if(!S.saved)saveT=HUNT.SAVE}   // a new hero is kept on its first frame (the match is not playing yet here)
+  {const nb=hostNewGame;hostNewGame=function(players,seed,cfg){const r=nb.apply(this,arguments);if(MC.hunt)try{begin()}catch(e){console.warn('hunt',e)}return r}}
+  // a hunt start that never reached the world (an error, a menu click) must not turn the next match into a hunt
+  {const h2=hostStartMatch2;hostStartMatch2=function(){try{return h2.apply(this,arguments)}finally{req=null}}}
+  // b.js kill(): a hero of the hunt is down, not out
+  function down(t,src){t.huntT=HUNT.REVIVE;t.deadAt=gameT;sndAt('death',t.x,t.y);
+    emit({t:'f',s:`💀 ${t.name} ล้มลง`+(src&&src.mob&&src.name?` · ${src.name}`:''),v:[t.id]});
+    if(isHuman(t))save()}
+  function revive(u){const v=place(u,nearVillage(u));
+    u.dead=false;u.huntT=0;u.reviveT=0;u.hp=u.maxHp;u.mp=u.maxMp;u.stunT=0;u.rootT=0;u.slowT=0;u.burnT=0;u.ignT=0;u.ign=0;u.rotT=0;u.chillT=0;u.chill=0;
+    u.spinT=0;u.lotusT=0;u.rapid=null;u.shieldHp=0;u.shieldT=0;u.lastDmgT=-99;u.atkCd=0;
+    burstE(u.x,u.y,'#ffe27a',30);sndAt('revive',u.x,u.y);fxE('lvl',{id:u.id,x:u.x|0,y:u.y|0});fxE('tp',{x:u.x|0,y:u.y|0});
+    emit({t:'a',s:'🏡 ฟื้นคืนชีพ'+(v.name?' · '+v.name:''),d:2.5,v:[u.id]});if(isHuman(u))save()}
+  {const k0=kill;kill=function(t,src){const live=!!t&&!t.dead,r=k0.apply(this,arguments);
+    if(live&&t.dead&&MC.hunt&&S&&t.mob)try{
+      if(src&&src.hero&&isHuman(src))S.mk++;
+      const B=t.hb&&byKey(t.hb);if(B){const first=!S.beat[B.key];S.beat[B.key]=1;S.kills[B.key]=(S.kills[B.key]|0)+1;
+        emit({t:'a',s:`⚔️ ${B.n} พ่ายแพ้!`+(first?` · ปราบแล้ว ${beatenN(S)}/${HUNT.BOSS.length}`:''),d:4});
+        if(first&&beatenN(S)===HUNT.BOSS.length)emit({t:'f',s:'👑 ปราบบอสครบทั้ง 5 ตัว! คุณคือตำนานนักล่า'});
+        if(first&&S.track===B.key)delete S.track;save()}}catch(e){}
+    return r}}
+  function tick(dt){
+    for(const u of units)if(u.hero&&u.dead&&u.huntT>0){u.huntT-=dt;if(u.huntT<=0)revive(u)}
+    const u=hero();if(!S||!u)return;S.play+=dt;
+    if(u.lvl!==lastLvl){lastLvl=u.lvl;save()}
+    if((saveT+=dt)>=HUNT.SAVE)save();
+    // a boss well above the hero: say so once a visit, as the hero comes near
+    if((homeT+=dt)>=1){homeT=0;if(!u.dead)for(const m of units){if(!m.hb||m.dead||dist(m,u)>1100)continue;const B=byKey(m.hb);
+      if(u.lvl<B.rec-2&&!warned.has(B.key)){warned.add(B.key);emit({t:'a',s:`⚠️ ${B.n} · เลเวลแนะนำ ${B.rec} · เลเวลคุณ ${u.lvl}`,d:3.5,v:[u.id]})}}}}
+  {const hu=hostUpdate;hostUpdate=function(dt){const r=hu.apply(this,arguments);if(MC.hunt&&state==='play'&&!gameOver)try{tick(dt)}catch(e){if(!err){err=1;console.warn('hunt',e)}}return r}}
+  addEventListener('pagehide',()=>save());
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save()});
+
+  // ---------------------------------------------------------------- where to go ----------------------------------------------------------------
+  function tracked(){if(!S)return null;const t=S.track&&byKey(S.track);return t||HUNT.BOSS.find(B=>!S.beat[B.key])||null}
+  // the point the tracker leads to: the nearest standing body of that boss (or where it will come back); a stair first when the boss is
+  // below ground and the hero is not, or the other way round
+  function goal(B,u){let best=null,bd=1e18,live=false;
+    for(const m of units){if(!m.hb||m.hb!==B.key)continue;const p=m.dead?m.home:m,d=(p.x-u.x)**2+(p.y-u.y)**2,ok=!m.dead;
+      if(ok&&!live||ok===live&&d<bd){best=m;bd=d;live=ok}}
+    if(!best)return null;const p=best.dead?best.home:best,D=WD.dg;
+    if(D&&inDG(p)!==inDG(u)){const L=inDG(u)?D.ports:D.ents;let e=null,ed=1e18;for(const q of L){const d=(q.x-u.x)**2+(q.y-u.y)**2;if(d<ed){ed=d;e=q}}
+      if(e)return{x:e.x,y:e.y,stair:inDG(u)?'up':'down',m:best}}
+    return{x:p.x,y:p.y,m:best}}
+  const meters=d=>{const m=d/10;return m>=1000?(m/1000).toFixed(1)+' km':Math.round(m/10)*10+' m'};   // Latin units: no short Thai keys in the dictionary
+  // a boss of the hunt is fighting a hero: the music turns to the final-circle track (a.js pickMusic)
+  const bossFight=()=>units.some(m=>m.hb&&!m.dead&&m.aggro&&m.aggro.hero&&!m.aggro.dead);
+  function status(me){return`⚔️ บอส ${beatenN(S)}/${HUNT.BOSS.length}   ${isNight()?'🌙':'☀️'} ${fmtT(gameT)}   👹 ${S?S.mk:0}`}
+  function line(me){const B=tracked();if(!B)return'👑 ปราบบอสครบแล้ว · ล่าซ้ำได้';return`🎯 ${B.n} · เลเวลแนะนำ ${B.rec}`+(me&&me.lvl<B.rec?' ⚠️':'')}
+
+  // ---------------------------------------------------------------- HUD ----------------------------------------------------------------
+  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+  function build(){
+    const root=el('section','hunt-panel');root.id='huntPanel';root.setAttribute('aria-label','ล่าบอส');
+    const head=el('div','hunt-head'),title=el('span','hunt-title','⚔️ ล่าบอส'),count=el('span','hunt-count'),quit=el('button','hunt-quit','บันทึกและออก');
+    quit.type='button';quit.id='huntQuit';head.append(title,count,quit);
+    const list=el('ol','hunt-list');const rows=HUNT.BOSS.map(B=>{const li=el('li','hunt-boss'),nm=el('span','hunt-name',B.n),meta=el('span','hunt-meta'),arrow=el('span','hunt-arrow','➤');
+      arrow.setAttribute('aria-hidden','true');li.append(arrow,nm,meta);li.dataset.key=B.key;li.tabIndex=0;li.setAttribute('role','button');
+      const pick=e=>{e.preventDefault();e.stopPropagation();if(!S)return;if(S.track===B.key)delete S.track;else S.track=B.key;uiT=0};
+      li.addEventListener('pointerdown',pick);li.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')pick(e)});list.append(li);return{B,li,meta,arrow}});
+    const fell=el('div','hunt-fell');fell.setAttribute('aria-live','polite');
+    quit.addEventListener('pointerdown',e=>{e.stopPropagation()});quit.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();leave()});
+    root.append(head,list);document.body.append(root,fell);return{root,count,list,rows,fell}}
+  function paint(){
+    // booleans only: classList.toggle with an undefined force flips the class (MC.hunt is undefined in a battle royale)
+    const me=hero(),on=!!(MC.hunt&&state==='play'&&S&&me);if(!ui){if(!on)return;ui=build()}
+    ui.root.classList.toggle('on',on);ui.fell.classList.toggle('on',!!(on&&me.dead));if(!on)return;
+    const now=performance.now();if(now-uiT<200)return;uiT=now;
+    ui.count.textContent=beatenN(S)+'/'+HUNT.BOSS.length;const T=tracked();
+    for(const r of ui.rows){const B=r.B,done=!!S.beat[B.key],tgt=T===B;r.li.classList.toggle('beat',done);r.li.classList.toggle('target',tgt);
+      r.li.classList.toggle('low',!done&&me.lvl<B.rec);r.li.setAttribute('aria-pressed',tgt?'true':'false');
+      if(tgt){const g=goal(B,me);if(g){const d=Math.hypot(g.x-me.x,g.y-me.y);
+          r.meta.textContent=(g.stair==='down'?'ลงคุกใต้ดิน · ':g.stair==='up'?'ขึ้นจากคุกใต้ดิน · ':'')+(d<300?'ใกล้แล้ว':meters(d))+(done?' · ✓':' · Lv '+B.rec);
+          r.arrow.style.transform=`rotate(${Math.atan2(g.y-me.y,g.x-me.x)}rad)`}else r.meta.textContent='Lv '+B.rec}
+      else r.meta.textContent=done?'✓ ปราบแล้ว':'Lv '+B.rec}
+    if(me.dead)ui.fell.textContent=`💀 คุณล้มลง · ฟื้นที่หมู่บ้านใน ${Math.max(1,Math.ceil(me.huntT||0))} วิ`}
+  {const dh=drawHUD;drawHUD=function(){const r=dh.apply(this,arguments);try{paint()}catch(e){if(!err){err=1;console.warn('hunt hud',e)}}return r}}
+  // the minimap: each boss a skull (grey once beaten); the one being tracked pulses; a boss below ground shows at the stairs while above
+  {const dm=drawMinimap;drawMinimap=function(me,s){const R=dm.apply(this,arguments);
+    try{if(!MC.hunt||!S||!me||!R)return R;const k=R.w/WORLD,T=tracked(),t=performance.now()/1000;ctx.save();ctx.beginPath();ctx.rect(R.x,R.y,R.w,R.h);ctx.clip();
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`${10*s}px system-ui,sans-serif`;
+      for(const B of HUNT.BOSS){const g=goal(B,me);if(!g)continue;const x=R.x+g.x*k,y=R.y+g.y*k,tg=B===T,done=S.beat[B.key];
+        if(tg){ctx.strokeStyle='#ffcf6a';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(x,y,6+4*(.5+.5*Math.sin(t*4)),0,7);ctx.stroke()}
+        ctx.globalAlpha=done&&!tg?.45:1;ctx.fillStyle='rgba(0,0,0,.65)';ctx.beginPath();ctx.arc(x,y,6*s,0,7);ctx.fill();
+        ctx.fillStyle=tg?'#ffd87a':done?'#c9c9c9':'#ff8a7a';ctx.fillText(g.stair?'⛓':'☠',x,y+.5);ctx.globalAlpha=1}
+      ctx.restore()}catch(e){}
+    return R}}
+  // the feed (arena-hud.js) is written from y 115 down the right edge, where the tracker sits: below the tracker while it shows
+  {const df=drawArenaFeed;drawArenaFeed=function(s){
+    const box=MC.hunt&&ui&&ui.root.classList.contains('on')&&feedList.length?ui.root.getBoundingClientRect():null,dy=box&&box.bottom>0?box.bottom+8-115:0;
+    if(dy<=0)return df.apply(this,arguments);ctx.save();ctx.translate(0,dy);try{return df.apply(this,arguments)}finally{ctx.restore()}}}
+  function leave(){if(!S||state!=='play')return;AU.play('click');save();S=null;if(ui){ui.root.classList.remove('on');ui.fell.classList.remove('on')}leaveNet();showMenu();card()}
+
+  // ---------------------------------------------------------------- the menu ----------------------------------------------------------------
+  const huntBtn=$('huntBtn');
+  // a hero's name is the player's own words: never through the dictionary (translate="no")
+  const who=s=>{const n=el('span','hunt-who',s.name);n.setAttribute('translate','no');return n};
+  function card(){const d=huntBtn&&huntBtn.querySelector&&huntBtn.querySelector('.arena-action-description');if(!d)return;const s=load();
+    if(s)d.replaceChildren('เล่นต่อ · ',who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length}`);else d.textContent='เก็บเวล · ตัวละครถาวร · บอส 5 ตัว'}
+  let dlg=null,sure=false;
+  function dialog(s){
+    if(!dlg){dlg=el('dialog','hunt-dialog');dlg.id='huntDialog';dlg.setAttribute('aria-labelledby','huntDialogTitle');
+      const h=el('h2','','⚔️ ล่าบอส');h.id='huntDialogTitle';const sub=el('p','hunt-dialog-sub','ตัวละครที่บันทึกไว้ในเครื่องนี้'),info=el('div','hunt-save');info.id='huntSave';
+      const go=el('button','go hunt-go','เล่นต่อ'),nw=el('button','go ghost hunt-new','เริ่มตัวละครใหม่'),no=el('button','go ghost small hunt-cancel','ยกเลิก');
+      go.id='huntGo';nw.id='huntNew';no.id='huntCancel';for(const b of [go,nw,no])b.type='button';const warn=el('p','hunt-warn');warn.id='huntWarn';
+      go.onclick=()=>{dlg.close();start(false)};no.onclick=()=>dlg.close();
+      nw.onclick=()=>{if(!sure){sure=true;warn.textContent='แตะอีกครั้งเพื่อยืนยัน · ตัวละครเดิมจะถูกแทนที่';nw.classList.add('sure');return}dlg.close();start(true)};
+      dlg.addEventListener('close',()=>{sure=false;warn.textContent='';nw.classList.remove('sure')});
+      dlg.append(h,sub,info,go,nw,warn,no);document.body.append(dlg)}
+    const h=Math.floor(s.play/3600),m=Math.floor(s.play%3600/60);
+    $('huntSave').replaceChildren(who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length} · เล่นไป ${h?h+' ชั่วโมง ':''}${m} นาที`);
+    if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');$('huntGo').focus()}
+  function start(anew){
+    if(state!=='menu')return;let s=anew?null:load();
+    if(anew){const old=lsGet(KEY,null);if(old)lsSet(PREV,old)}
+    if(!s)s=fresh();req=s;AU.init();AU.play('click');lsSet('ar_name',myName());leaveNet();net.qm=false;hostStartMatch()}
+  if(huntBtn)huntBtn.onclick=()=>{AU.init();AU.play('click');const s=load();if(s)dialog(s);else start(false)};
+  // a battle royale picked after a hunt was asked for (or failed) is a battle royale
+  for(const id of ['soloBtn','qmBtn','roomsBtn']){const b=$(id);if(b&&b.addEventListener)b.addEventListener('click',()=>{req=null},true)}
+  {const sm=showMenu;showMenu=function(){const r=sm.apply(this,arguments);try{card()}catch(e){}return r}}
+  setTimeout(card,60);
+
+  return{pending:()=>!!req,players:()=>[{ctrl:'host',name:req.name,look:req.look}],cfg:n=>({n:Math.max(1,n),size:'L',hunt:1}),
+    seed(ms){if(!Number.isInteger(req.seed))req.seed=Number.isInteger(ms)?ms:Math.floor(Math.random()*1e9);return req.seed},
+    hasSeed:()=>!!req&&Number.isInteger(req.seed),
+    down,power,status,line,save,load,leave,start,tracked,goal,bossFight,get state(){return S}};
+})();
+
+// ===================== BOSS HUNT · the boss fights (part 2): cutscene, a wall of mist and a Souls-style fight (owner 2026-12-07) =====================
+// Owner: "เกิดที่หมู่บ้าน แต่ตอนสู้บอสอยากได้เข้าคัทชีน และการต่อสู้แบบเกม soul"
+//  · a boss's ground is a circle round where it lives (its leash + 100, kept between 420 and 950, so a hero inside is always one it
+//    chases). A hero walking in starts the fight: a cutscene the first time this hero meets that boss (letterbox bars, the camera flies
+//    to the boss and circles it, its name and title, a roar; a tap or any key skips) and a short name card on later tries. Alone, the
+//    world holds still meanwhile; the boss is then set on whoever walked in.
+//  · a wall of mist closes the circle: nobody inside gets out until the boss or every hero inside falls. The boss's health is a long
+//    bar at the bottom of the screen, with the damage just taken shown fading.
+//  · the boss's swing winds up for HUNTB.WIND s with a red sector filling on the ground under it (arena-feel.js's wind-up, stretched)
+//  · the hero's dash (Shift) becomes a roll paid from stamina instead of a 45 s cooldown, in the whole hunt: still untouchable while
+//    rolling, and a perfect roll still makes the next blow critical (t1.js tpsGuard). Stamina is a thin bar under the hero frame and
+//    comes back after a short breath.
+//  · health potions are the flasks: walking into any village tops them up to 3 + one per boss ever beaten (at most 9)
+//  · every hero inside falls: "สิ้นชีพ"; the boss heals in full and goes home, the mist lifts; the heroes get up in a village as usual
+//    (arena-hunt.js). The boss falls: "ปราบสำเร็จ" and its name; the mist lifts.
+// Host-side state (fights) is read directly by the views alone; the friends of part 3 will get it in the snapshots.
+// CAM: how tall each boss's model stands (world units). The cutscene looks at LIFT of that height, from CAMD heights away and EL
+// (radians) above the ground, so a man-sized zombie king and a towering titan both fill the frame whole.
+const HUNTB=window.HUNTB={WIND:.8,FLASK:3,FLASKMAX:9,ROLL:28,ROLLCD:.5,ROLLT:.24,STAREG:36,STARGT:.8,INTRO:4.8,SHORT:1.8,BANNER:3.6,
+  CAMD:2.7,LIFT:.3,EL:.5,CAM:{magma:200,zlord:200,titan:390,overlord:350,queen:280},
+  TITLE:{magma:'ผู้พิทักษ์แดนเถ้าถ่าน',zlord:'จ้าวแห่งห้องสมบัติใต้ดิน',titan:'ผู้เฝ้าปราสาทลาวา',overlord:'เจ้าแห่งแท่นสุริยคราส',queen:'ผู้ครองบัลลังก์น้ำแข็ง'},
+  TINT:{magma:'#ff9a5a',zlord:'#a8ffa0',titan:'#ff7a4a',overlord:'#c2a8ff',queen:'#a8dcff'}};
+const ArenaHuntBoss=window.ArenaHuntBoss=(()=>{
+  'use strict';
+  const fights=new Map();   // boss id → {m,B,x,y,R,st:'intro'|'fight',t,T,full,ids}
+  let banner=null,err=0,ui=null,skipAsk=false;
+  const byKey=k=>HUNT.BOSS.find(B=>B.key===k);
+  const alone=()=>!Object.keys(net.cl||{}).length;
+  const radius=m=>clamp(((m.def&&m.def.leash)||420)+100,420,950);
+  const hunters=()=>units.filter(u=>u.hero&&!u.dead&&isHuman(u));
+  const mine=()=>{for(const f of fights.values())if(f.ids.has(myId))return f;return null};
+  const flasks=()=>{const S=ArenaHunt.state;const n=S?HUNT.BOSS.filter(B=>S.beat[B.key]).length:0;return Math.min(HUNTB.FLASKMAX,HUNTB.FLASK+n)};
+
+  // ---------------------------------------------------------------- the fight (host) ----------------------------------------------------------------
+  function open(m){
+    const B=byKey(m.hb),S=ArenaHunt.state;if(!B)return;const full=!(S&&S.seen&&S.seen[B.key]);
+    const f={m,B,x:m.home.x,y:m.home.y,R:radius(m),st:'intro',t:0,T:full?HUNTB.INTRO:HUNTB.SHORT,full,ids:new Set()};
+    for(const u of hunters())if(dist(u,f)<f.R)f.ids.add(u.id);if(!f.ids.size)return;
+    fights.set(m.id,f);if(S&&full){S.seen=S.seen||{};S.seen[B.key]=1}
+    // the boss turns to the hero who walked in (r4.js eases its turn), so the cutscene meets its face, not its back
+    const h=hunters().filter(u=>f.ids.has(u.id)).sort((a,b)=>dist(a,m)-dist(b,m))[0],d=h&&Math.hypot(h.x-m.x,h.y-m.y);
+    if(d>1){m.fx=(h.x-m.x)/d;m.fy=(h.y-m.y)/d}
+    m.aggro=null;m.fw=null;skipAsk=false}
+  function engage(f){f.st='fight';f.t=0;const h=[...f.ids].map(id=>UMAP.get(id)).find(u=>u&&!u.dead);
+    if(h&&!f.m.dead)f.m.aggro=h;sndAt('roar',f.m.x,f.m.y);emit({t:'k',a:9,x:f.m.x|0,y:f.m.y|0})}
+  // the boss gets back up, whole, at home: its phases, cooldowns and strength as when the hunt began
+  function reset(m){mobScale(m,m.hk||m.scale||1);m.hp=m.maxHp;m.aggro=null;m.fw=null;m.combo=null;m.busyT=0;m.stunT=0;m.rootT=0;m.slowT=0;
+    m.burnT=0;m.ignT=0;m.ign=0;m.rotT=0;m.chillT=0;m.kb=null;m.dash=null;m.x=m.home.x;m.y=m.home.y}
+  function close(f,won){fights.delete(f.m.id);const me=f.ids.has(myId);
+    if(!won)reset(f.m);
+    if(me)banner={won,name:f.B.n,t0:performance.now()};
+    emit({t:'f',s:won?`⚔️ ปราบสำเร็จ · ${f.B.n}`:`💀 สิ้นชีพ · ${f.B.n} กลับสู่ที่มั่น`})}
+  function tick(dt){
+    // a hero walks onto a boss's ground
+    for(const m of units){if(!m.hb||m.dead||fights.has(m.id))continue;const R=radius(m);
+      for(const u of hunters())if(Math.abs(u.x-m.home.x)<R&&Math.abs(u.y-m.home.y)<R&&Math.hypot(u.x-m.home.x,u.y-m.home.y)<R-20){open(m);break}}
+    for(const f of [...fights.values()]){
+      if(f.st==='intro'){f.t+=dt;f.m.aggro=null;f.m.fw=null;if(f.t>=f.T)engage(f);continue}
+      f.t+=dt;
+      // late comers join; nobody inside leaves through the mist
+      for(const u of units){if(!u.hero||u.dead||!isHuman(u))continue;const d=Math.hypot(u.x-f.x,u.y-f.y);
+        if(!f.ids.has(u.id)){if(d<f.R-20)f.ids.add(u.id);continue}
+        const lim=f.R-u.r-4;if(d>lim){const k=lim/d;u.x=f.x+(u.x-f.x)*k;u.y=f.y+(u.y-f.y)*k;u.kb=null}}
+      if(f.m.dead){close(f,true);continue}
+      const up=[...f.ids].map(id=>UMAP.get(id)).filter(u=>u&&!u.dead);
+      if(!up.length){close(f,false);continue}
+      if(!f.m.aggro||f.m.aggro.dead||!f.ids.has(f.m.aggro.id))f.m.aggro=up[0]}
+    // the boss's swing winds up longer than a camp's: arena-feel.js starts it (u.fw, t = T) inside its own block, where a wrapper of
+    // feelWindOf never reaches, so a new wind-up is stretched here on the frame it began (nothing has counted it down yet)
+    for(const m of units){const F=m.fw;if(!m.hb||!F||F.hx||m.dead)continue;F.hx=1;if(F.T<HUNTB.WIND){F.t+=HUNTB.WIND-F.T;F.T=HUNTB.WIND;m.atkCd=Math.max(m.atkCd,HUNTB.WIND+.5);m.atkAnim=.3+HUNTB.WIND}}
+    // stamina comes back after a breath; flasks fill in the villages
+    for(const u of units){if(!u.hero||u.dead)continue;if(u.sta===undefined)u.sta=100;
+      if(gameT-(u.staT??-9)>HUNTB.STARGT&&!u.blk)u.sta=Math.min(100,u.sta+HUNTB.STAREG*dt)}
+    if((tick.v=(tick.v||0)+dt)>=1){tick.v=0;const N=flasks();
+      for(const u of hunters()){if(u.bag[0]>=N||gameT-u.lastDmgT<2||[...fights.values()].some(f=>f.ids.has(u.id)))continue;
+        if(!WD.villages.some(v=>dist(u,v)<(v.r||400)))continue;u.bag[0]=N;sndAt('chest',u.x,u.y);
+        fxTextFor(u.x,u.y-84,`🧪 เติมยาที่หมู่บ้าน ${N}/${N}`,'#a8ffbc',1.6,[u.id])}}}
+  // alone, the world holds still while the cutscene plays (the outermost hostUpdate: nothing else runs)
+  {const hu=hostUpdate;hostUpdate=function(dt){
+    if(MC.hunt&&state==='play'&&!gameOver&&alone()){const f=mine();if(f&&f.st==='intro'){f.t+=dt;if(skipAsk||f.t>=f.T){skipAsk=false;engage(f)}return}}
+    const r=hu.apply(this,arguments);
+    if(MC.hunt&&state==='play'&&!gameOver)try{tick(dt)}catch(e){if(!err){err=1;console.warn('hunt boss',e)}}
+    return r}}
+  {const nb=hostNewGame;hostNewGame=function(){fights.clear();banner=null;skipAsk=false;return nb.apply(this,arguments)}}
+  // the dash becomes a roll paid from stamina (t1.js): the 45 s cooldown is the roll's own short one
+  {const td=tpsDodge;tpsDodge=function(u,dx,dy){
+    if(!MC.hunt||!u||!u.hero)return td.apply(this,arguments);
+    if(u.dead||u.stunT>0||u.dash||u.leap||u.kb||u.fuseT>0||u.rootT>0||u.dgcd>0)return;
+    const sta=u.sta??100;if(sta<HUNTB.ROLL*.5){if(isHuman(u))fxTextFor(u.x,u.y-84,'เหนื่อย!','#ffb0a0',.7,[u.id]);return}
+    const cd=DASH_CD;DASH_CD=HUNTB.ROLLCD;try{td.call(this,u,dx,dy)}finally{DASH_CD=cd}
+    if(u.dash){u.dash.t=HUNTB.ROLLT;u.sta=Math.max(0,sta-HUNTB.ROLL);u.staT=gameT}}}
+
+  // ---------------------------------------------------------------- the cutscene camera (r4.js reads it) ----------------------------------------------------------------
+  // the full cutscene: the camera leaves the hero, glides round to the hero's side of the boss, comes down to HUNTB.EL and circles a
+  // little while the name shows, then flies back. k scales r4.js' play distance (camNear .76 × 1060) to HUNTB.CAMD boss heights.
+  const ease=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+  let side=null;   // {f,yaw}: the side the camera comes from, fixed when the cutscene starts
+  function cine(){if(!MC.hunt||state!=='play')return null;const f=mine();if(!f||f.st!=='intro')return null;
+    const h=UMAP.get(myId)||f.m,b=f.m,k=clamp(f.t/f.T,0,1);
+    if(!f.full)return{x:lerp(h.x,b.x,.35),y:lerp(h.y,b.y,.35),yaw:0,el:.9,k:.82,lift:0};
+    if(!side||side.f!==f)side={f,yaw:Math.atan2(h.x-b.x,h.y-b.y)};
+    const p=k<.28?ease(k/.28):k<.8?1:1-ease((k-.8)/.2),H=(HUNTB.CAM&&HUNTB.CAM[f.B.key])||b.r*5,
+      base=(camNear?.76:1)*1060,orbit=.35*(clamp((k-.1)/.8,0,1)-.5);
+    return{x:lerp(h.x,b.x,p),y:lerp(h.y,b.y,p),yaw:p*(side.yaw+orbit),el:lerp(camNear?1.04:1,HUNTB.EL,p),k:lerp(1,H*HUNTB.CAMD/base,p),lift:p*H*HUNTB.LIFT}}
+  function skip(){const f=mine();if(f&&f.st==='intro'){if(alone())skipAsk=true;else f.t=Math.max(f.t,f.T-.3)}}
+  addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;if(cine()){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)skip()}},true);
+
+  // ---------------------------------------------------------------- the views ----------------------------------------------------------------
+  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+  function build(){
+    const cineEl=el('div','hunt-cine'),top=el('div','hunt-cine-bar top'),bot=el('div','hunt-cine-bar bottom'),card=el('div','hunt-cine-card'),
+      name=el('h2','hunt-cine-name'),title=el('p','hunt-cine-title'),skipB=el('button','hunt-skip','ข้าม ▸');
+    skipB.type='button';skipB.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();skip()});card.append(name,title);cineEl.append(top,bot,card,skipB);
+    cineEl.addEventListener('pointerdown',e=>{e.preventDefault();skip()});
+    const bar=el('div','hunt-bossbar'),bn=el('div','hunt-bossbar-name'),track=el('div','hunt-bossbar-track'),chip=el('div','hunt-bossbar-chip'),fill=el('div','hunt-bossbar-fill');
+    track.append(chip,fill);bar.append(bn,track);
+    const ban=el('div','hunt-banner'),bt=el('div','hunt-banner-text'),bs=el('div','hunt-banner-sub');ban.append(bt,bs);
+    document.body.append(cineEl,bar,ban);return{cineEl,name,title,card,bar,bn,fill,chip,ban,bt,bs,chipV:1,lastHp:1}}
+  function paint(){
+    const on=!!(MC.hunt&&state==='play');if(!ui){if(!on)return;ui=build()}
+    const f=on?mine():null,intro=!!(f&&f.st==='intro'),fight=!!(f&&f.st==='fight');
+    ui.cineEl.classList.toggle('on',intro);ui.cineEl.classList.toggle('short',!!(intro&&!f.full));
+    if(intro){const k=f.t/f.T,showCard=!f.full||k>.3&&k<.9;ui.card.classList.toggle('on',showCard);
+      if(ui.name.dataset.key!==f.B.key){ui.name.dataset.key=f.B.key;ui.name.textContent=f.B.n;ui.title.textContent=HUNTB.TITLE[f.B.key]||'';
+        ui.card.style.setProperty('--tint',HUNTB.TINT[f.B.key]||'#ffd77a')}}
+    ui.bar.classList.toggle('on',fight);
+    if(fight){const m=f.m,v=clamp(m.hp/Math.max(1,m.maxHp),0,1);if(ui.bn.dataset.key!==f.B.key){ui.bn.dataset.key=f.B.key;ui.bn.textContent=f.B.n;ui.chipV=v}
+      // the damage just taken stays light for a moment, then drains to the bar
+      if(v<ui.lastHp)ui.hitT=performance.now();ui.lastHp=v;if(performance.now()-(ui.hitT||0)>700)ui.chipV=Math.max(v,ui.chipV-.015);if(ui.chipV<v)ui.chipV=v;
+      ui.fill.style.transform=`scaleX(${v})`;ui.chip.style.transform=`scaleX(${ui.chipV})`}
+    // the banner's clock starts when it first shows (a slow frame must not eat its fade-in); it fades in, holds and fades out
+    const now=performance.now();if(banner&&!banner.shown)banner.shown=now;
+    const age=banner?(now-banner.shown)/1000:99,b=on&&age<HUNTB.BANNER?banner:null;ui.ban.classList.toggle('on',!!b);
+    if(b){ui.ban.classList.toggle('won',b.won);ui.ban.classList.toggle('died',!b.won);ui.bt.textContent=b.won?'ปราบสำเร็จ':'สิ้นชีพ';ui.bs.textContent=b.name;
+      ui.ban.style.opacity=String(clamp(Math.min(age/.45,(HUNTB.BANNER-age)/.7),0,1))}
+    // the cutscene owns the screen: the HUD's buttons step aside (the canvas HUD is not drawn, below)
+    document.body.classList.toggle('hunt-cine-on',intro)}
+  {const dh=drawHUD;drawHUD=function(){
+    if(cine()){try{paint()}catch(e){if(!err){err=1;console.warn('hunt boss hud',e)}}return}
+    const r=dh.apply(this,arguments);try{paint()}catch(e){if(!err){err=1;console.warn('hunt boss hud',e)}}return r}}
+  // stamina: a thin bar under the hero frame (arena-vitals.js draws the frame)
+  {const df=drawFrame;drawFrame=function(me,s){const r=df.apply(this,arguments);
+    try{if(MC.hunt&&me&&!me.dead&&r&&r.w){const sta=me.sta??100,x=r.x+r.h*.92+10*s,w=r.x+r.w-12*s-x,y=r.y+r.h+2*s,h=3.5*s,low=sta<HUNTB.ROLL*.5;
+      ctx.save();ctx.fillStyle='rgba(4,8,14,.85)';ctx.fillRect(x-1,y-1,w+2,h+2);ctx.fillStyle=low?'#c8564a':'#8ed06a';ctx.fillRect(x,y,w*clamp(sta/100,0,1),h);ctx.restore()}}catch(e){}
+    return r}}
+
+  // ---------------------------------------------------------------- 3D: the mist wall and the wind-up sectors ----------------------------------------------------------------
+  const three=()=>typeof R3!=='undefined'&&R3.ok&&R3.scene&&typeof THREE!=='undefined';
+  const walls=new Map(),sectors=new Map();
+  function wall(f,T){let w=walls.get(f.m.id);
+    if(!w){const c=HUNTB.TINT[f.B.key]||'#dfe6ff',mat=new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false});
+      const mesh=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,96,1,true),mat),ring=new THREE.Mesh(new THREE.RingGeometry(.985,1.015,96),
+        new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));
+      mesh.userData.ownMat=1;ring.userData.ownMat=1;ring.rotation.x=Math.PI/2;w={mesh,ring,t0:T,f};walls.set(f.m.id,w)}
+    if(w.mesh.parent!==R3.scene){R3.scene.add(w.mesh);R3.scene.add(w.ring)}
+    const gy=R3.gY(f.x,f.y),H=380;w.mesh.position.set(f.x,gy+H/2-10,f.y);w.mesh.scale.set(f.R,H,f.R);w.ring.position.set(f.x,gy+4,f.y);w.ring.scale.set(f.R,f.R,f.R);
+    const up=clamp((T-w.t0)/.7,0,1);w.mesh.material.opacity=up*(.2+.05*Math.sin(T*2.2));w.ring.material.opacity=up*.6;w.seen=T}
+  function dropWall(id,w){R3.scene.remove(w.mesh);R3.scene.remove(w.ring);w.mesh.geometry.dispose();w.mesh.material.dispose();w.ring.geometry.dispose();w.ring.material.dispose();walls.delete(id)}
+  function sector(u,T){let s=sectors.get(u.id);
+    if(!s){const mk=o=>{const m=new THREE.Mesh(new THREE.CircleGeometry(1,40,-.9,1.8),new THREE.MeshBasicMaterial({color:'#ff3b2a',transparent:true,opacity:o,side:THREE.DoubleSide,depthWrite:false}));
+        m.rotation.x=Math.PI/2;m.userData.ownMat=1;return m};s={edge:mk(.16),fill:mk(.42)};sectors.set(u.id,s)}
+    if(s.edge.parent!==R3.scene){R3.scene.add(s.edge);R3.scene.add(s.fill)}
+    const F=u.fw,reach=u.range+40+(u.r||30)*.5,k=clamp(1-F.t/Math.max(.01,F.T),0,1),gy=R3.gY(u.x,u.y)+5;
+    // CircleGeometry spans -0.9..0.9 rad round +x. The Euler order XYZ turns it about z first (by the swing's angle) and then lays it
+    // flat (x = π/2 takes local (x, y) to the ground's (x, z) = the game's (x, y)), so the sector points where the swing goes
+    for(const [m,r] of [[s.edge,reach],[s.fill,reach*(.15+.85*k)]]){m.visible=true;m.position.set(u.x,gy+(m===s.fill?1:0),u.y);m.scale.set(r,r,1);m.rotation.z=F.ang}
+    s.fill.material.opacity=.25+.35*k;s.seen=T}
+  {const fr=R3.frame;R3.frame=function(dt){
+    try{if(three()){const T=performance.now()/1000;
+      if(MC.hunt&&state==='play'){for(const f of fights.values())if(f.st==='fight')wall(f,T);for(const u of units)if(u.hb&&u.fw&&!u.dead)sector(u,T)}
+      for(const [id,w] of walls)if(w.seen!==T){const left=clamp(w.mesh.material.opacity-dt*.5,0,1);w.mesh.material.opacity=left;w.ring.material.opacity=left*2;if(left<=0||!MC.hunt||state!=='play')dropWall(id,w)}
+      for(const [id,s] of sectors)if(s.seen!==T){s.edge.visible=false;s.fill.visible=false;if(!MC.hunt||!UMAP.get(id)){R3.scene.remove(s.edge);R3.scene.remove(s.fill);for(const m of [s.edge,s.fill]){m.geometry.dispose();m.material.dispose()}sectors.delete(id)}}}}
+    catch(e){if(!err){err=1;console.warn('hunt boss 3d',e)}}
+    return fr.apply(this,arguments)}}
+
+  return{cine,skip,flasks,radius,fights:()=>[...fights.values()],mine,get banner(){return banner},
+    // for the tests: the mist walls and wind-up sectors on screen
+    get drawn(){return{walls:walls.size,sectors:[...sectors.values()].filter(s=>s.edge.visible).length}}};
+})();
 
 // Skill slots (owner 2026-12-05: "ปรับระยะสกิว เปลี่ยนสกิว"): a weapon's Q / E / R running another weapon's skill, as the World
 // Editor sets it (SKILL_SLOT in a.js · ข้อมูลเกม → สกิลอาวุธ → ใช้สกิลของ). For the moment of the cast the hero holds that skill's
