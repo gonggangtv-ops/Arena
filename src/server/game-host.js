@@ -58,7 +58,8 @@ return {
   // the version the match plays (0 = the build's own) and why a published one was turned down
   project() { return { v: ArenaProject.liveVersion(), err: projErr } },
   // ch: in the online world, the player's character as their account keeps it (null: a new one)
-  join(cid, hello, ch) { if (world) ArenaMMO.join(cid, hello, ch); else hostJoin(cid, hello) },
+  // ex: what the room knows of the player's account (top: its highest level, for the online world's hybrid class)
+  join(cid, hello, ch, ex) { if (world) ArenaMMO.join(cid, hello, ch, ex); else hostJoin(cid, hello) },
   msg(cid, d) { hostOnData(cid, d) },
   knows(cid) { return !!net.cl[cid] },
   // a player whose hero is still in the match: worth keeping the room for when they leave (arena-rejoin.js brings them back)
@@ -105,7 +106,9 @@ return {
     if (!world || !WD) return null;
     const t = WD.villages.find(v => v.main) || WD.villages[0];
     const heroes = units.filter(u => u.hero).map(u => ({ name: u.name, lvl: u.lvl, wt: u.wt, gold: u.gold | 0, village: ArenaHunt.nearVillage(u),
-      town: Math.round(Math.hypot(u.x - t.x, u.y - t.y)) }));
+      town: Math.round(Math.hypot(u.x - t.x, u.y - t.y)), id: u.id, ctrl: u.ctrl, cls: u.cls || null, st: u.st ? u.st.slice() : null, free: ArenaClass.free(u),
+      wk: u.wk, wk2: u.wk2 || null, hp: u.maxHp, mp: u.maxMp, dmg: +u.atkDmg.toFixed(1), armor: +u.armorV.toFixed(2), cd: +u.atkCdBase.toFixed(3),
+      sp: +spellAmp(u).toFixed(3), spd: +u.spdBase.toFixed(1), x: u.x | 0, y: u.y | 0 }));
     let near = null, far = null, off = 0;
     for (const c of WD.camps) {
       if (c.tier === 'boss') continue;
@@ -123,6 +126,22 @@ return {
     return { heroes, maxl: MAXL, wk: WK[0], zones: { near, far, off: +off.toFixed(3), greyXp: m0 ? +ArenaMMO.xpK(m0, { lvl: 30 }).toFixed(2) : null, fairXp: m0 ? ArenaMMO.xpK(m0, { lvl: 4 }) : null } };
   },
   // the day/night clock's shift, for the tests
+  // the online world's class rules, for the tests (the room never calls this): put a weapon of kind arg at a hero's feet, give it XP,
+  // or have it beat the arg nearest monsters (what they drop comes back)
+  mmoDo(cid, what, arg) {
+    const u = units.find(q => q.hero && q.ctrl === cid);
+    if (!world || !u) return null;
+    if (what === 'item') { dropItem({ k: 'w', x: u.x + 12, y: u.y, wk: arg, tier: 1 }); return items[items.length - 1].id }
+    if (what === 'xp') { gainXp(u, arg); return u.lvl }
+    if (what === 'kill') {
+      const n0 = nextItemId, got = [];
+      const mobs = units.filter(q => q.mob && !q.dead && !q.hb && !q.pet && q.camp >= 0).sort((a, b) => dist(a, u) - dist(b, u)).slice(0, arg | 0);
+      for (const m of mobs) kill(m, u);
+      for (const i of items) if (i.id >= n0 && i.k === 'w') got.push(i.wk);
+      return got;
+    }
+    return null;
+  },
   clock() { return { night: isNight(), off: DN_OFF, zone: zone.st, zt: zone.t } },
   // the numbers this match runs with that the World Editor sets (match events, loot, bots), for the tests
   tuning() {

@@ -56,11 +56,13 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     for(const B of HUNT.BOSS){if(o.beat&&o.beat[B.key])s.beat[B.key]=1;if(o.seen&&o.seen[B.key])s.seen[B.key]=1;const k=int(o.kills&&o.kills[B.key],0,1e6,0);if(k)s.kills[B.key]=k}
     if(typeof o.track==='string'&&byKey(o.track))s.track=o.track;
     s.mk=int(o.mk,0,1e9,0);s.home=int(o.home,-1,999,-1);s.play=num(o.play,0,1e10,0);s.made=num(o.made,0,1e15,Date.now());s.saved=num(o.saved,0,1e15,0);
+    if(window.ArenaClass)ArenaClass.checkSave(o,s);   // the online world's class and stat points
     return s}
   function load(){try{return check(JSON.parse(lsGet(KEY,'null')))}catch(e){return null}}
   function put(u,s){
     s.lvl=u.lvl;s.xp=Math.round(u.xp);s.pts=u.pts|0;s.skl=u.skl.slice(0,3);s.b=[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB].map(v=>+(+v||0).toFixed(4));
-    s.wk=u.wk;s.wt=u.wt;s.wv=u.wv|0;s.wk2=u.wk2;s.wt2=u.wt2;s.wv2=u.wv2|0;s.at=u.at;s.bag=u.bag.slice(0,4);s.gold=Math.floor(u.gold||0);s.xs=u.xs|0;s.xl=u.xl|0}
+    s.wk=u.wk;s.wt=u.wt;s.wv=u.wv|0;s.wk2=u.wk2;s.wt2=u.wt2;s.wv2=u.wv2|0;s.at=u.at;s.bag=u.bag.slice(0,4);s.gold=Math.floor(u.gold||0);s.xs=u.xs|0;s.xl=u.xl|0;
+    if(u.cls&&Array.isArray(u.st)){s.cls=u.cls;s.st=u.st.slice(0,4)}}   // the online world's class and stat points (arena-class.js)
   function save(){
     if(!S||!MC.hunt||state!=='play')return false;
     // a friend's browser keeps the hero as the host sent it last (its own copy of the unit lacks what snapshots leave out)
@@ -69,7 +71,7 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     for(const v of units)if(v.hero&&v.hs)sendBack(v);
     saveT=0;return!!(u&&u.hero)}
   // in the online world (arena-mmo.js) this browser keeps only a copy of its character, for the menu (MMO.KEY), never the offline hero
-  function keep(){S.saved=Date.now();lsSet(MC.mmo&&window.MMO?MMO.KEY:KEY,JSON.stringify(S))}
+  function keep(){S.saved=Date.now();if(MC.mmo&&window.ArenaMMO){ArenaMMO.keep(S);return}lsSet(KEY,JSON.stringify(S))}
   // one hero's save after something it did (a fall, getting up, a level, a boss): this browser's own, or a friend's sent back
   function saveHero(u){if(!S||!MC.hunt||state!=='play'||!u||!u.hero)return;
     if(u.id===myId){if(net.mode==='client'){keep();return}put(u,S);if(!u.dead)S.home=nearVillage(u);keep();return}
@@ -78,6 +80,7 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   function give(u,s){
     u.lvl=Math.min(s.lvl,MAXL);u.xp=u.lvl>=MAXL?0:s.xp;u.pts=s.pts;u.skl=s.skl.slice();[u.dmgB,u.spdB,u.hpB,u.armorB,u.mrB]=s.b;
     u.wk=s.wk;u.wt=s.wt;u.wv=s.wv;u.wk2=s.wk2;u.wt2=s.wt2;u.wv2=s.wv2;u.at=s.at;u.bag=s.bag.slice();u.gold=s.gold;u.xs=s.xs;u.xl=s.xl;
+    u.cls=s.cls&&window.CLS&&Object.hasOwn(CLS.K,s.cls)?s.cls:null;u.st=u.cls&&Array.isArray(s.st)?s.st.slice(0,4):null;
     u.xcd=0;u.sta=100;u.blkT=0;u.rollT=0;u.erT=6+Math.random()*6;recalc(u,true)}
 
   // ---------------------------------------------------------------- villages ----------------------------------------------------------------
@@ -272,31 +275,29 @@ const ArenaHunt=window.ArenaHunt=(()=>{
   // the card: the online world's character (arena-mmo.js), else the hero kept in this browser, else what the mode is
   function card(){const d=huntBtn&&huntBtn.querySelector&&huntBtn.querySelector('.arena-action-description');if(!d)return;
     const w=window.ArenaMMO&&ArenaMMO.cached(),s=load();
-    if(w)d.replaceChildren('ออนไลน์ · ',who(w),` · Lv ${w.lvl} · บอส ${beatOf(w)}/${HUNT.BOSS.length}`);
+    if(w)d.replaceChildren('ออนไลน์ · ',...(w.cls&&window.CLS&&CLS.K[w.cls]?[CLS.K[w.cls].ic+' ']:[]),who(w),` · Lv ${w.lvl} · บอส ${beatOf(w)}/${HUNT.BOSS.length}`);
     else if(s)d.replaceChildren('ออฟไลน์ · ',who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length}`);
     else d.textContent='MMORPG · เก็บเวลไปเรื่อยๆ · บอส 5 ตัว'}
   let dlg=null,sure=false;
-  // the dialog: the online world first (the server keeps that character), then the hero kept in this browser: alone, or with friends
+  // the dialog: the online world first (its character window, arena-mmo-chars.js: the server keeps those characters), then the hero
+  // kept in this browser: alone, or with friends
   function dialog(){
     if(!dlg){dlg=el('dialog','hunt-dialog');dlg.id='huntDialog';dlg.setAttribute('aria-labelledby','huntDialogTitle');
       const h=el('h2','','🌍 โลกออนไลน์');h.id='huntDialogTitle';
-      const wsub=el('p','hunt-dialog-sub','MMORPG · ผู้เล่นทุกคนอยู่ในโลกเดียวกัน · ตัวละครเก็บบนเซิร์ฟเวอร์'),winfo=el('div','hunt-save hunt-world-save');winfo.id='huntWorldSave';
-      const wgo=el('button','go hunt-world','🌍 เข้าโลกออนไลน์');wgo.id='huntWorld';
+      const wsub=el('p','hunt-dialog-sub','MMORPG · ผู้เล่นทุกคนอยู่ในโลกเดียวกัน · ตัวละครเก็บบนเซิร์ฟเวอร์'),wbox=el('div','hunt-world-box');wbox.id='huntWorldBox';
       const off=el('h3','hunt-dialog-part','เล่นออฟไลน์ · ตัวละครในเครื่องนี้'),info=el('div','hunt-save');info.id='huntSave';
       const go=el('button','go ghost hunt-go','เล่นคนเดียว'),fr=el('button','go ghost hunt-friends','👥 เล่นกับเพื่อน'),nw=el('button','go ghost hunt-new','เริ่มตัวละครใหม่'),no=el('button','go ghost small hunt-cancel','ยกเลิก');
-      go.id='huntGo';fr.id='huntFriends';nw.id='huntNew';no.id='huntCancel';for(const b of [wgo,go,fr,nw,no])b.type='button';const warn=el('p','hunt-warn');warn.id='huntWarn';
-      wgo.onclick=()=>{dlg.close();if(window.ArenaMMO)ArenaMMO.enter()};
+      go.id='huntGo';fr.id='huntFriends';nw.id='huntNew';no.id='huntCancel';for(const b of [go,fr,nw,no])b.type='button';const warn=el('p','hunt-warn');warn.id='huntWarn';
       go.onclick=()=>{dlg.close();start(false)};fr.onclick=()=>{dlg.close();room()};no.onclick=()=>dlg.close();
       nw.onclick=()=>{if(!sure){sure=true;warn.textContent='แตะอีกครั้งเพื่อยืนยัน · ตัวละครเดิมจะถูกแทนที่';nw.classList.add('sure');return}dlg.close();start(true)};
       dlg.addEventListener('close',()=>{sure=false;warn.textContent='';nw.classList.remove('sure')});
       const row=el('div','hunt-offline');row.append(go,fr,nw);
-      dlg.append(h,wsub,winfo,wgo,off,info,row,warn,no);document.body.append(dlg)}
-    const world=w=>$('huntWorldSave').replaceChildren(...(w?[who(w),` · Lv ${w.lvl} · บอส ${beatOf(w)}/${HUNT.BOSS.length} · ${played(w)}`]:['ยังไม่มีตัวละครออนไลน์ · สร้างให้เมื่อเข้าโลก']));
-    world(window.ArenaMMO?ArenaMMO.cached():null);if(window.ArenaMMO)ArenaMMO.info(w=>{if(dlg.open)world(w)});   // the copy first, the server's word when it comes
+      dlg.append(h,wsub,wbox,off,info,row,warn,no);document.body.append(dlg)}
+    if(window.ArenaChars)ArenaChars.mount($('huntWorldBox'),()=>dlg.close());   // the copy first, the server's list when it comes
     const s=load();
     $('huntSave').replaceChildren(...(s?[who(s),` · Lv ${s.lvl} · บอส ${beatenN(s)}/${HUNT.BOSS.length} · ${played(s)}`]:['ยังไม่มีตัวละครในเครื่อง · เล่นคนเดียวเพื่อเริ่มตัวใหม่']));
     $('huntGo').textContent=s?'เล่นคนเดียว':'เล่นคนเดียว (ตัวใหม่)';$('huntNew').classList.toggle('hidden',!s);
-    if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');$('huntWorld').focus()}
+    if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');const f=$('huntWorld');if(f)f.focus()}
   function start(anew){
     if(state!=='menu')return;let s=anew?null:load();
     if(anew){const old=lsGet(KEY,null);if(old)lsSet(PREV,old)}
@@ -314,5 +315,5 @@ const ArenaHunt=window.ArenaHunt=(()=>{
     hasSeed:()=>!!req&&Number.isInteger(req.seed),
     down,power,status,line,save,load,leave,start,tracked,goal,bossFight,forRoom,saveOf,check,room,
     // for the online world (arena-mmo.js)
-    fresh,give,place,sendBack,nearVillage,card,get state(){return S}};
+    fresh,give,place,sendBack,nearVillage,card,openDialog:()=>dialog(),get state(){return S}};
 })();

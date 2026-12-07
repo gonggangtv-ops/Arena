@@ -25,7 +25,7 @@ assert.equal(st.state, 'play'); assert.equal(st.units > 50, true, 'the world has
 assert.deepEqual(g.card(), { world: 1, srv: 1, v: g.ver, n: 0, max: 3, st: 'play' });
 
 // a new player: a new level-1 character in the starting town
-g.join('ann', { t: 'hello', v: g.ver, name: 'Ann', look: 1 }, null);
+g.join('ann', { t: 'hello', v: g.ver, name: 'Ann', look: 1, cls: 'knight' }, null);   // every hero has a class (arena-class.js)
 const sa = msgs('ann', 'start')[0], hsA = msgs('ann', 'hs')[0];
 assert.ok(sa && sa.cfg.mmo === 1 && sa.cfg.hunt === 1 && sa.heroes.length === 1 && sa.ch === 'WRL01' && sa.rj, JSON.stringify(sa && { cfg: sa.cfg, heroes: sa.heroes }));
 assert.ok(hsA && hsA.s.lvl === 1 && hsA.s.name === 'Ann' && hsA.s.made > 0, JSON.stringify(hsA));
@@ -59,8 +59,8 @@ const snap = (out.snaps || []).filter(([c]) => c === 'bo').pop();
 assert.ok(snap && snap[1].hu && typeof snap[1].hu.s === 'number', 'hu in the snapshot');
 
 // the channel's size, and another version
-g.join('cy', { t: 'hello', v: g.ver, name: 'Cy', look: 2 }, null);
-g.join('di', { t: 'hello', v: g.ver, name: 'Di', look: 2 }, null);
+g.join('cy', { t: 'hello', v: g.ver, name: 'Cy', look: 2, cls: 'elf' }, null);
+g.join('di', { t: 'hello', v: g.ver, name: 'Di', look: 2, cls: 'elf' }, null);
 assert.ok(msgs('di', 'full').length === 1 && out.kicked.includes('di'), 'a full channel turns the next player away');
 g.join('ed', { t: 'hello', v: 'old', name: 'Ed', look: 2 }, null);
 assert.ok(msgs('ed', 'ver').length === 1 && out.kicked.includes('ed'));

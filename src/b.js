@@ -141,7 +141,7 @@ const isHuman=u=>!!u.ctrl;
 const armorRed=a=>.06*a/(1+.06*Math.abs(a));
 // the Boss Hunt's kept heroes (arena-hunt.js) climb past 18, each level a quarter harder than the last
 const needXp=L=>(90+45*L)*(MC.hunt&&L>=18?1+(L-17)*.25:1);
-const spellAmp=u=>u.hero?(.012*u.lvl+(u.wk&&u.wt>=0?TIERS[u.wt].sa:0)+u.dmgB):0;
+const spellAmp=u=>u.hero?(.012*u.lvl+(u.wk&&u.wt>=0?TIERS[u.wt].sa:0)+u.dmgB+(u.spA||0)):0;   // spA: the online world's class and ENE (arena-class.js)
 const cdMul=u=>u.wk&&u.wt>=3?(u.wt===4?.78:.85):1;
 function speedOf(u){let s=u.spdBase*(1+u.spdB);if(u.spdPT>0)s*=1.35;if(u.mob&&!u.zombie&&isNight())s*=1.15;if(u.slowT>0)s*=1-u.slowAmt;if(u.atkSlowT>0)s*=.5;if(u.buffT>0)s*=1.3;if(u.invisT>0)s*=1+u.invisSpd;if(u.spinT>0)s*=.85;if(u.wet)s*=.72;return s}
 function canLearn(u,i){if(!u||!u.hero||u.pts<=0)return false;const L=u.skl[i];if(i<2)return L<4&&L<Math.ceil(u.lvl/2);return L<3&&u.lvl>=[6,11,16][L]}
@@ -284,7 +284,7 @@ function basic(u,ft){
   let nx=u.fx,ny=u.fy;if(t){const d=dist(u,t)||1;nx=(t.x-u.x)/d;ny=(t.y-u.y)/d;u.fx=nx;u.fy=ny}
   if(u.invisT>0){u.invisT=0;u.bsReady=true}
   u.revealT=1;u.atkAnim=.28;
-  let dmg=u.atkDmg*(1+FURY_DMG*(u.fury||0)),crit=false;if(u.critNext||Math.random()<(Wp.crit||0)+CRIT_BASE){dmg*=(Wp.critM||1.6)+CRIT_BONUS+.02*u.lvl;crit=true;u.critNext=false}
+  let dmg=u.atkDmg*(1+FURY_DMG*(u.fury||0)),crit=false;if(u.critNext||Math.random()<(Wp.crit||0)+CRIT_BASE+(u.crB||0)){dmg*=(Wp.critM||1.6)+CRIT_BONUS+.02*u.lvl;crit=true;u.critNext=false}
   if(u.bonusNext){dmg+=u.bonusNext;u.bonusNext=0}
   if(u.bsReady&&t){dmg+=u.bsDmg;u.bsReady=false;crit=true;fxE('stab',{x:t.x|0,y:t.y|0})}
   if(!u.melee)u.atkSlowT=.25;
